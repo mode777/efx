@@ -325,6 +325,10 @@ edge.
 - **Depth-comparison sampler + depth texture on all four backends** → Sokol
   and sokol-shdc support the path, but validate it with a small spike before
   the full feature; the R32F color-target fallback remains available.
+- **Depth-only pass store action on Metal** → the pass must set
+  `SG_STOREACTION_STORE`; Metal defaults an attachment to DontCare, so sampling
+  the map after the pass reads undefined memory (observed as a nearly fully
+  shadowed macOS golden until fixed).
 - **Y-flip/depth-remap sign errors** → pure-C known-point tests plus a golden
   that would show a vertically mirrored or offset shadow; the convention is
   folded once in the platform layer.

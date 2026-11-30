@@ -54,7 +54,10 @@ render-target y-flip. Full process record:
   kernel (manual taps; D32F is not guaranteed filterable on WebGL2), a
   world-space normal offset of about `1.5 × texel_world`, and a small
   normalized-depth bias. No backend depth-bias units and no script-facing
-  quality knobs.
+  quality knobs. The depth-only pass explicitly sets
+  `SG_STOREACTION_STORE`: Metal's default store action is DontCare, which
+  leaves the sampled shadow map undefined after the pass (the macOS golden
+  showed an almost fully shadowed scene until this was set).
 
 ## Consequences
 

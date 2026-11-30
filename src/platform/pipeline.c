@@ -1204,6 +1204,9 @@ static void shadow_play(const efx_record *records, int count) {
     sg_pass_action pa;
     memset(&pa, 0, sizeof(pa));
     pa.depth.load_action = SG_LOADACTION_CLEAR;
+    /* Metal defaults an attachment to DontCare, which leaves the sampled map
+       undefined after the pass; explicitly store the cleared/written depth. */
+    pa.depth.store_action = SG_STOREACTION_STORE;
     pa.depth.clear_value = 1.0f;
     sg_begin_pass(&(sg_pass){
         .action = pa,
