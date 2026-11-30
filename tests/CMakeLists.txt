@@ -295,7 +295,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 particles noise quad_degenerate texture_update video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
-                 fog_linear fog_exp2)
+                 fog_linear fog_exp2 shadow_directional)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)
             add_test(NAME golden_${SCENE}
                 COMMAND ${CMAKE_COMMAND}
