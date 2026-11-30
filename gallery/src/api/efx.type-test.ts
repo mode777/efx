@@ -11,6 +11,8 @@ efx.graphics.setDirectionalLight({ dir: [-0.4, -1, -0.3], color: [0.2, 0.2, 0.3,
 efx.graphics.setFog({ color: [0.55, 0.65, 0.75, 1], near: 8, far: 60 });
 efx.graphics.setFog({ color: [0.1, 0.12, 0.15, 1], mode: 'exp2', density: 0.035 });
 efx.graphics.setFog(null);
+efx.graphics.setShadows(true);
+efx.graphics.setShadows(false);
 
 const cube: EfxMesh = efx.graphics.createMesh(efx.graphics.makeCube({ size: 1 }));
 cube.setSurfaceMaterial(0, {

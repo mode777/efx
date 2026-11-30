@@ -111,7 +111,10 @@ behavior.
   `DrawQuadOptions.blend`, `DrawSpritesOptions.blend`, `Material.blend`, and
   `DrawBillboardOptions.blend`. A particle system with no configured `blend`
   inherits the state at `drawParticles` time. Clear color, cameras, and lights
-  remain plain state that persists until changed.
+  remain plain state that persists until changed. `setShadows` is the same kind
+  of plain state, but it is a frame-global renderer effect (like the post
+  chain), not per-draw state: one shadow map is generated per frame and the
+  toggle persists until changed or a game swap resets it off.
 - **Material appearance flags.** `Material.unlit` (default `false`) bypasses
   the lighting equation: the surface shows its `diffuse` color × its `diffuse`
   map × the albedo with no light contribution, while `alphaMask` and `blend`

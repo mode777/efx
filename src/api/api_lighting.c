@@ -164,3 +164,20 @@ JSValue efx_js_setMeshSurfaceMaterial(JSContext *ctx, JSValueConst this_val,
     }
     return JS_UNDEFINED;
 }
+
+/* (enabled) — frame-global directional shadow state; the shared prelude
+ * validates the boolean, so this wire is marshal-only. */
+JSValue efx_js_set_shadows_wire(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 1) {
+        return efx_api_type_error(ctx,
+                          "setShadows wire native requires 1 argument");
+    }
+    int32_t enabled = 0;
+    if (JS_ToInt32(ctx, &enabled, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    efx_render_set_shadows(enabled != 0);
+    return JS_UNDEFINED;
+}

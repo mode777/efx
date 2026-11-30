@@ -464,6 +464,10 @@ EMSCRIPTEN_KEEPALIVE void efx_bridge_set_fog(int enabled, int mode, float r,
     efx_render_set_fog(&f);
 }
 
+EMSCRIPTEN_KEEPALIVE void efx_bridge_set_shadows(int enabled) {
+    efx_render_set_shadows(enabled != 0);
+}
+
 EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_set_material(double handle, int index,
                                                       const float *mat,
                                                       const double *maps,

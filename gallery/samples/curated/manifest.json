@@ -102,6 +102,12 @@
     "description": "A flat blob shadow under a moving character, drawn as a ground-plane billboard (facing:'plane') with alpha blending and a small lift, using a radial texture generated at runtime with createImageData. The camera orbits to show the shadow stays flat on the ground."
   },
   {
+    "dir": "shadow-showcase",
+    "title": "Directional Shadows",
+    "category": "Showcase",
+    "description": "Real directional shadow mapping behind one setShadows(true) toggle: an opaque cube and sphere cast, an alpha-masked checker panel keeps its cutout shadow, and a point light still illuminates the shadowed ground. The camera orbits so the automatically fitted map can be inspected."
+  },
+  {
     "dir": "game-neon-pong",
     "title": "Neon Pong",
     "category": "Games",

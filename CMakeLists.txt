@@ -108,6 +108,7 @@ set(EFX_RENDER_CORE_SOURCES
     src/render/render_texture.c
     src/render/render_target.c
     src/render/render_post.c
+    src/render/render_shadow.c
     src/render/render_mesh.c
     src/render/render_heightfield.c
     src/render/render_particles.c
@@ -249,7 +250,7 @@ add_library(efx_platform STATIC
 target_include_directories(efx_platform PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR}/vendor/sokol
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/vendor/minigamepad)
-target_link_libraries(efx_platform PUBLIC efx_math)
+target_link_libraries(efx_platform PUBLIC efx_core efx_math)
 if(APPLE)
     # minigamepad's macOS backend talks to the IOKit HID manager;
     # sokol_audio's CoreAudio backend needs AudioToolbox
@@ -412,10 +413,10 @@ endif() # NOT EFX_HEADLESS
 
 option(EFX_BUILD_DEV_HARNESS "Build the temporary dev harness (F1 implementation aid)" OFF)
 
-# regenerate shaders/quad.h + shaders/mesh.h when the pinned sokol-shdc
-# binary is provided:
+# regenerate the committed shader headers when the pinned sokol-shdc binary
+# is provided:
 #   cmake -B build -DEFX_SHDC=/path/to/sokol-shdc ...
-set(EFX_SHDC "" CACHE FILEPATH "Path to the pinned sokol-shdc binary (regenerates shaders/quad.h and shaders/mesh.h)")
+set(EFX_SHDC "" CACHE FILEPATH "Path to the pinned sokol-shdc binary (regenerates shaders/quad.h, shaders/mesh.h, shaders/shadow.h and shaders/post.h)")
 if(EFX_SHDC)
     add_custom_target(regen_shaders
         COMMAND ${EFX_SHDC} -i ${CMAKE_CURRENT_SOURCE_DIR}/shaders/quad.glsl
@@ -424,13 +425,17 @@ if(EFX_SHDC)
         COMMAND ${EFX_SHDC} -i ${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh.glsl
                 -o ${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh.h
                 --slang glsl410:glsl300es:hlsl4:metal_macos -f sokol_impl
+        COMMAND ${EFX_SHDC} -i ${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow.glsl
+                -o ${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow.h
+                --slang glsl410:glsl300es:hlsl4:metal_macos -f sokol_impl
         COMMAND ${EFX_SHDC} -i ${CMAKE_CURRENT_SOURCE_DIR}/shaders/post.glsl
                 -o ${CMAKE_CURRENT_SOURCE_DIR}/shaders/post.h
                 --slang glsl410:glsl300es:hlsl4:metal_macos -f sokol_impl
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/quad.glsl
                 ${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh.glsl
+                ${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow.glsl
                 ${CMAKE_CURRENT_SOURCE_DIR}/shaders/post.glsl
-        COMMENT "Regenerating shaders/quad.h, shaders/mesh.h and shaders/post.h via sokol-shdc")
+        COMMENT "Regenerating shaders/quad.h, shaders/mesh.h, shaders/shadow.h and shaders/post.h via sokol-shdc")
 endif()
 
 enable_testing()
