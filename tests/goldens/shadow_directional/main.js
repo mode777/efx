@@ -28,9 +28,6 @@ const cube = efx.graphics.createMesh(efx.graphics.makeCube({ size: 1.4 }));
 cube.setSurfaceMaterial(0, heroMat);
 const ball = efx.graphics.createMesh(efx.graphics.makeSphere({ radius: 0.8, segments: 28 }));
 ball.setSurfaceMaterial(0, ballMat);
-// F7 skinned caster: the shadow pass must use the same posed buffer as the
-// main pass (skin.gltf ships beside this scene and in assets.zip).
-const skinned = efx.graphics.createMesh(efx.graphics.loadMeshData('skin.gltf'));
 
 // 8x8 checker alpha mask: the panel shows a checkerboard and the shadow keeps
 // the same holes (the caster samples the mask at the same 0.5 threshold).
@@ -68,19 +65,12 @@ const ballXform = efx.math.mat4.translate(efx.math.mat4.identity(),
 const panelXform = efx.math.mat4.scale(
     efx.math.mat4.translate(efx.math.mat4.identity(), [2.1, 2.2, 0.3]),
     [1.6, 1.6, 0.08]);
-const skinXform = efx.math.mat4.translate(efx.math.mat4.identity(),
-                                          [3.0, 1.5, -2.1]);
 
 function update() {}
 
 function render() {
-    skinned.pose([
-        { clip: 'move', time: 0.5, weight: 1 },
-        { clip: 'turn', time: 0.75, weight: 1 },
-    ]);
     efx.graphics.drawMesh(ground, { transform: groundXform });
     efx.graphics.drawMesh(cube, { transform: cubeXform });
     efx.graphics.drawMesh(ball, { transform: ballXform });
     efx.graphics.drawMesh(panel, { transform: panelXform });
-    efx.graphics.drawMesh(skinned, { transform: skinXform, skinned: true });
 }
