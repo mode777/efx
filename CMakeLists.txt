@@ -250,7 +250,7 @@ add_library(efx_platform STATIC
 target_include_directories(efx_platform PUBLIC src ${CMAKE_CURRENT_SOURCE_DIR}/vendor/sokol
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/vendor/minigamepad)
-target_link_libraries(efx_platform PUBLIC efx_math)
+target_link_libraries(efx_platform PUBLIC efx_core efx_math)
 if(APPLE)
     # minigamepad's macOS backend talks to the IOKit HID manager;
     # sokol_audio's CoreAudio backend needs AudioToolbox
