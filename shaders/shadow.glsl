@@ -17,11 +17,9 @@ layout(binding=0) uniform shadow_vs_params {
     mat4 light_mvp; /* light view-projection * model */
 };
 
-/* all four slots are declared so the pipeline input layout matches the
-   generated signature on D3D11/Metal; normal/color are unused here */
+/* only the attributes the depth pass consumes: the pipeline layout below is
+   the matching subset of the 48-byte mesh vertex */
 in vec3 a_pos;
-in vec4 a_color;
-in vec3 a_normal;
 in vec2 a_uv;
 
 out vec2 efx_uv;
