@@ -221,6 +221,9 @@
             bridge['_efx_bridge_set_fog'](enabled, mode, r, g, b, a,
                                           nearZ, farZ, density);
         },
+        setShadows: function (enabled) {
+            bridge['_efx_bridge_set_shadows'](enabled);
+        },
         setCamera2D: function (frameW, frameH, x, y, zoom, rotation) {
             bridge['_efx_bridge_set_camera'](frameW, frameH, x, y, zoom,
                                              rotation);

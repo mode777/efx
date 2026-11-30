@@ -3,11 +3,16 @@
  * Usage: efx_render_tests [<case-name>] ; exit 0 = pass.
  */
 #include "render/render.h"
+#include "render/render_shadow.h"
 #include "render/skin.h"
 
 #include <stdlib.h>
 
 #include "../test_support.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 /* mock sink --------------------------------------------------------- */
 
@@ -1343,6 +1348,199 @@ static int light_snapshot(void) {
     return 0;
 }
 
+/* --- shadow fit / matrix helpers ----------------------------------- */
+
+static void t_cross(float out[3], const float a[3], const float b[3]) {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+static void t_normalize(float v[3]) {
+    float len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (len > 0) {
+        v[0] /= len;
+        v[1] /= len;
+        v[2] /= len;
+    }
+}
+
+static void t_identity(float m[16]) {
+    memset(m, 0, sizeof(float) * 16);
+    m[0] = m[5] = m[10] = m[15] = 1.0f;
+}
+
+static int shadow_fit(void) {
+    efx_camera3d cam;
+    memset(&cam, 0, sizeof(cam));
+    cam.pos[0] = 0; cam.pos[1] = 0.5f; cam.pos[2] = 6;
+    cam.target[0] = 0; cam.target[1] = 0; cam.target[2] = 0;
+    cam.fov = 55;
+    cam.near_z = 0.1f;
+    cam.far_z = 50;
+    const float light[3] = {-0.5f, -1.0f, -0.3f};
+    const float aspect = 4.0f / 3.0f;
+
+    efx_shadow_fit fit0, fit_d, fit_f;
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0,
+                               EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
+        return fail("fit failed");
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0,
+                               EFX_SHADOW_MAP_SIZE, 1, 0, &fit_d))
+        return fail("fit depth remap failed");
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0,
+                               EFX_SHADOW_MAP_SIZE, 0, 1, &fit_f))
+        return fail("fit rt flip failed");
+
+    if (!(fit0.extent > 0) || !(fit0.texel_world > 0) ||
+        !(fit0.normal_bias > 0) || !(fit0.depth_bias > 0))
+        return fail("fit constants");
+    if (memcmp(fit0.lookup, fit_d.lookup, sizeof(fit0.lookup)) != 0 ||
+        memcmp(fit0.lookup, fit_f.lookup, sizeof(fit0.lookup)) != 0)
+        return fail("lookup must not depend on backend folds");
+    for (int c = 0; c < 4; c++) {
+        float want_d = 0.5f * fit0.raster[c * 4 + 2] +
+                       0.5f * fit0.raster[c * 4 + 3];
+        if (!feq(fit_d.raster[c * 4 + 2], want_d))
+            return fail("depth fold row");
+        if (!feq(fit_f.raster[c * 4 + 1], -fit0.raster[c * 4 + 1]))
+            return fail("rt flip row");
+    }
+
+    /* The camera target is inside the fitted view. */
+    float p[3] = {0, 0, 0}, uvz[3];
+    if (!efx_shadow_transform_point(fit0.lookup, p, uvz))
+        return fail("target transform");
+    if (uvz[0] < 0 || uvz[0] > 1 || uvz[1] < 0 || uvz[1] > 1 ||
+        uvz[2] < 0 || uvz[2] > 1)
+        return fail("target outside map");
+
+    /* All eight frustum corners stay inside x/y/z. */
+    float fwd[3] = {cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1],
+                    cam.target[2] - cam.pos[2]};
+    t_normalize(fwd);
+    float upw[3] = {0, 1, 0};
+    float right[3], up[3];
+    t_cross(right, fwd, upw);
+    t_normalize(right);
+    t_cross(up, right, fwd);
+    t_normalize(up);
+    float t = tanf(cam.fov * (float)(M_PI / 180.0) * 0.5f);
+    for (int i = 0; i < 8; i++) {
+        float d = (i & 4) ? cam.far_z : cam.near_z;
+        float hh = t * d, hw = hh * aspect;
+        float sx = (i & 1) ? 1.0f : -1.0f;
+        float sy = (i & 2) ? 1.0f : -1.0f;
+        float c[3] = {
+            cam.pos[0] + fwd[0] * d + right[0] * (sx * hw) + up[0] * (sy * hh),
+            cam.pos[1] + fwd[1] * d + right[1] * (sx * hw) + up[1] * (sy * hh),
+            cam.pos[2] + fwd[2] * d + right[2] * (sx * hw) + up[2] * (sy * hh),
+        };
+        if (!efx_shadow_transform_point(fit0.lookup, c, uvz))
+            return fail("corner transform");
+        if (uvz[0] < 0 || uvz[0] > 1 || uvz[1] < 0 || uvz[1] > 1 ||
+            uvz[2] < 0 || uvz[2] > 1)
+            return fail("frustum corner outside map");
+
+        /* The raster matrices must put the same corners in clip space:
+           x/y in [-1,1]; z in [-1,1] on GL, [0,1] after the depth fold. */
+        if (!efx_shadow_transform_point(fit0.raster, c, uvz))
+            return fail("raster transform");
+        if (uvz[0] < -1 || uvz[0] > 1 || uvz[1] < -1 || uvz[1] > 1 ||
+            uvz[2] < -1 || uvz[2] > 1)
+            return fail("GL raster corner outside clip");
+        if (!efx_shadow_transform_point(fit_d.raster, c, uvz))
+            return fail("folded raster transform");
+        if (uvz[2] < 0 || uvz[2] > 1)
+            return fail("folded raster corner outside clip");
+        if (!efx_shadow_transform_point(fit_f.raster, c, uvz))
+            return fail("flipped raster transform");
+        if (uvz[1] < -1 || uvz[1] > 1)
+            return fail("flipped raster corner outside clip");
+    }
+
+    /* Caster depth coverage: a caster behind the camera still lands in z. */
+    efx_shadow_bounds caster = {{-1, 0, 9}, {1, 3, 11}};
+    efx_shadow_fit fitc;
+    if (!efx_shadow_fit_camera(&cam, aspect, light, &caster, 1,
+                               EFX_SHADOW_MAP_SIZE, 0, 0, &fitc))
+        return fail("fit with caster failed");
+    float cc[3] = {0, 1.5f, 10};
+    if (!efx_shadow_transform_point(fitc.lookup, cc, uvz))
+        return fail("caster transform");
+    if (uvz[2] < 0 || uvz[2] > 1)
+        return fail("caster depth outside map");
+
+    /* Vertical / near-vertical light uses the +Z fallback up. */
+    const float vertical[3] = {0, -1, 0};
+    const float near_vertical[3] = {0.001f, -1, 0};
+    if (!efx_shadow_fit_camera(&cam, aspect, vertical, NULL, 0,
+                               EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
+        return fail("vertical light fit");
+    if (!efx_shadow_fit_camera(&cam, aspect, near_vertical, NULL, 0,
+                               EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
+        return fail("near-vertical light fit");
+
+    /* Texel snap: the light-space box center is a whole-texel multiple. */
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, 16, 0, 0,
+                               &fit0))
+        return fail("texel-snap fit");
+    for (int k = 0; k < 2; k++) {
+        float units = fit0.light_center[k] / fit0.texel_world;
+        if (fabsf(units - roundf(units)) > 1e-3f)
+            return fail("texel snap center");
+    }
+
+    /* Degenerate inputs fail closed. */
+    if (efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, 0, 0, 0, &fit0))
+        return fail("zero map size accepted");
+    if (efx_shadow_fit_camera(&cam, 0, light, NULL, 0, 16, 0, 0, &fit0))
+        return fail("zero aspect accepted");
+    const float zero_dir[3] = {0, 0, 0};
+    if (efx_shadow_fit_camera(&cam, aspect, zero_dir, NULL, 0, 16, 0, 0,
+                              &fit0))
+        return fail("zero light dir accepted");
+
+    float bmin[3] = {-1, -1, -1}, bmax[3] = {1, 1, 1};
+    float ident[16], tmin[3], tmax[3];
+    t_identity(ident);
+    if (!efx_shadow_world_bounds(ident, bmin, bmax, tmin, tmax))
+        return fail("world bounds identity");
+    if (!feq(tmin[0], -1) || !feq(tmax[2], 1))
+        return fail("world bounds values");
+    ident[12] = 5;
+    if (!efx_shadow_world_bounds(ident, bmin, bmax, tmin, tmax))
+        return fail("world bounds translate");
+    if (!feq(tmin[0], 4) || !feq(tmax[0], 6))
+        return fail("world bounds translated values");
+    float p2[3] = {1, 2, 3}, out2[3];
+    t_identity(ident);
+    if (!efx_shadow_transform_point(ident, p2, out2) ||
+        !feq(out2[0], 1) || !feq(out2[1], 2) || !feq(out2[2], 3))
+        return fail("point transform");
+    memset(ident, 0, sizeof(ident));
+    if (efx_shadow_world_bounds(ident, bmin, bmax, tmin, tmax))
+        return fail("zero-w bounds accepted");
+    return 0;
+}
+
+static int shadows_state(void) {
+    install_mock_sink();
+    if (efx_render_shadows()) return fail("shadows default disabled");
+    efx_render_set_shadows(1);
+    if (!efx_render_shadows()) return fail("shadows enable");
+    /* frame rewind does not reset engine state (like lights/camera) */
+    efx_render_begin_frame();
+    if (!efx_render_shadows()) return fail("shadows persist across frame");
+    /* explicit reset returns the documented default */
+    efx_render_reset_state();
+    if (efx_render_shadows()) return fail("shadows reset off");
+    efx_render_set_shadows(0);
+    if (efx_render_shadows()) return fail("shadows disable");
+    efx_render_shutdown();
+    return 0;
+}
+
 static int fog_state(void) {
     install_mock_sink();
     efx_fog f;
@@ -1491,7 +1689,7 @@ static int fog_reference(void) {
     f.enabled = 1;
     f.mode = EFX_FOG_LINEAR;
     f.near_z = 1; f.far_z = 10;
-    if (efx_lighting_shade(&mat, NULL, wp, n, cp, alb, NULL, out) != 0)
+    if (efx_lighting_shade(&mat, NULL, wp, n, cp, alb, NULL, 1.0f, out) != 0)
         return fail("unlit shade rc");
     if (!feq(out[0], 1) || !feq(out[2], 1)) return fail("unlit unfogged rgb");
     if (!feq(out[3], 1)) return fail("unlit alpha");
@@ -1566,7 +1764,7 @@ static int lighting_reference(void) {
 
     /* no lights: default material is black */
     float n[3] = {0, 0, 1};
-    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 0) || !feq(out[1], 0) || !feq(out[2], 0))
         return fail("no lights -> black");
     if (!feq(out[3], 1)) return fail("alpha = albedo alpha");
@@ -1576,18 +1774,18 @@ static int lighting_reference(void) {
     ls.points[0].pos[0] = 0; ls.points[0].pos[1] = 0; ls.points[0].pos[2] = 1;
     ls.points[0].color[0] = 1; ls.points[0].color[1] = 1; ls.points[0].color[2] = 1;
     ls.points[0].range = 0;
-    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 1) || !feq(out[1], 1) || !feq(out[2], 1))
         return fail("diffuse maximum");
 
     /* facing away: zero diffuse */
     float back[3] = {0, 0, -1};
-    efx_lighting_shade(&mat, &ls, world, back, cam, alb, NULL, out);
+    efx_lighting_shade(&mat, &ls, world, back, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 0)) return fail("zero diffuse facing away");
 
     /* white albedo scaled by tint */
     float grey[4] = {0.5f, 0.5f, 0.5f, 1};
-    efx_lighting_shade(&mat, &ls, world, n, cam, grey, NULL, out);
+    efx_lighting_shade(&mat, &ls, world, n, cam, grey, NULL, 1.0f, out);
     if (!feq(out[0], 0.5f)) return fail("albedo scales diffuse");
 
     /* ambient-only flat */
@@ -1596,7 +1794,7 @@ static int lighting_reference(void) {
     amb.ambient[0] = 0.5f; amb.ambient[1] = 0.5f; amb.ambient[2] = 0.5f;
     efx_light_set none;
     memset(&none, 0, sizeof(none));
-    efx_lighting_shade(&amb, &none, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&amb, &none, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 0.5f) || !feq(out[1], 0.5f)) return fail("ambient flat");
 
     /* emissive unmodulated by a dark albedo */
@@ -1605,7 +1803,7 @@ static int lighting_reference(void) {
     em.diffuse[0] = em.diffuse[1] = em.diffuse[2] = 0;
     em.emissive[0] = 0.25f;
     float zero[4] = {0, 0, 0, 1};
-    efx_lighting_shade(&em, &none, world, n, cam, zero, NULL, out);
+    efx_lighting_shade(&em, &none, world, n, cam, zero, NULL, 1.0f, out);
     if (!feq(out[0], 0.25f)) return fail("emissive unmodulated");
 
     /* specular peak: H == N when L == V == N */
@@ -1614,16 +1812,16 @@ static int lighting_reference(void) {
     spec.diffuse[0] = spec.diffuse[1] = spec.diffuse[2] = 0;
     spec.specular[0] = spec.specular[1] = spec.specular[2] = 1;
     spec.shininess = 32;
-    efx_lighting_shade(&spec, &ls, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&spec, &ls, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 1)) return fail("specular peak");
 
     /* attenuation reaches zero at range */
     ls.points[0].pos[2] = 4;   /* distance 4 */
     ls.points[0].range = 4;    /* atten = 1 - 4/4 = 0 */
-    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 0)) return fail("atten zero at range");
     ls.points[0].pos[2] = 2;   /* distance 2, range 4 -> atten 0.5 */
-    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 0.5f)) return fail("atten half at range/2");
 
     /* directional-only: dir travels -Z, so L = +Z */
@@ -1632,8 +1830,36 @@ static int lighting_reference(void) {
     dls.directional.enabled = 1;
     dls.directional.dir[0] = 0; dls.directional.dir[1] = 0; dls.directional.dir[2] = -1;
     dls.directional.color[0] = 1; dls.directional.color[1] = 0; dls.directional.color[2] = 0;
-    efx_lighting_shade(&mat, &dls, world, n, cam, alb, NULL, out);
+    efx_lighting_shade(&mat, &dls, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 1) || !feq(out[1], 0)) return fail("directional");
+
+    /* shadow factor scales only the directional diffuse/specular term */
+    efx_light_set sls;
+    memset(&sls, 0, sizeof(sls));
+    sls.points[0].enabled = 1;
+    sls.points[0].pos[0] = 0; sls.points[0].pos[1] = 0; sls.points[0].pos[2] = 1;
+    sls.points[0].color[0] = 0.2f; sls.points[0].color[1] = 0.2f;
+    sls.points[0].color[2] = 0.2f; sls.points[0].range = 0;
+    sls.directional.enabled = 1;
+    sls.directional.dir[0] = 0; sls.directional.dir[1] = 0;
+    sls.directional.dir[2] = -1;
+    sls.directional.color[0] = 0.6f; sls.directional.color[1] = 0.6f;
+    sls.directional.color[2] = 0.6f;
+    efx_material sm;
+    efx_material_default(&sm);
+    sm.ambient[0] = sm.ambient[1] = sm.ambient[2] = 0.1f;
+    sm.diffuse[0] = sm.diffuse[1] = sm.diffuse[2] = 0.5f;
+    float lit[4], dark[4], half_lit[4];
+    efx_lighting_shade(&sm, &sls, world, n, cam, alb, NULL, 1.0f, lit);
+    efx_lighting_shade(&sm, &sls, world, n, cam, alb, NULL, 0.0f, dark);
+    efx_lighting_shade(&sm, &sls, world, n, cam, alb, NULL, 0.5f, half_lit);
+    for (int c = 0; c < 3; c++) {
+        float dir = lit[c] - dark[c];
+        if (!feq(half_lit[c] - dark[c], dir * 0.5f))
+            return fail("shadow factor scales directional term");
+        if (!(dark[c] > 0.0f))
+            return fail("point/ambient survive shadow");
+    }
 
     /* unlit bypass: diffuse × map × albedo, lights/ambient/emissive ignored */
     efx_material un;
@@ -1643,7 +1869,7 @@ static int lighting_reference(void) {
     un.ambient[0] = un.ambient[1] = un.ambient[2] = 1.0f;
     un.emissive[0] = un.emissive[1] = un.emissive[2] = 1.0f;
     float half[4] = {0.5f, 0.5f, 0.5f, 1};
-    efx_lighting_shade(&un, &ls, world, back, cam, half, NULL, out);
+    efx_lighting_shade(&un, &ls, world, back, cam, half, NULL, 1.0f, out);
     if (!feq(out[0], 0.125f) || !feq(out[1], 0.25f) || !feq(out[2], 0.375f))
         return fail("unlit diffuse x albedo, lights ignored");
     efx_map_samples um;
@@ -1655,7 +1881,7 @@ static int lighting_reference(void) {
     }
     um.mask_alpha = 1.0f;
     um.has_mask = 0;
-    efx_lighting_shade(&un, &none, world, n, cam, alb, &um, out);
+    efx_lighting_shade(&un, &none, world, n, cam, alb, &um, 1.0f, out);
     if (!feq(out[0], 0.125f) || !feq(out[1], 0.25f) || !feq(out[2], 0.375f))
         return fail("unlit map multiplies diffuse");
     return 0;
@@ -1788,9 +2014,9 @@ static int lighting_maps(void) {
 
     /* neutral explicit samples equal the NULL (F4a) path */
     float ref[4];
-    if (efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, ref) != 0)
+    if (efx_lighting_shade(&mat, &ls, world, n, cam, alb, NULL, 1.0f, ref) != 0)
         return fail("NULL maps not discarded");
-    if (efx_lighting_shade(&mat, &ls, world, n, cam, alb, &neutral, out) != 0)
+    if (efx_lighting_shade(&mat, &ls, world, n, cam, alb, &neutral, 1.0f, out) != 0)
         return fail("neutral maps not discarded");
     if (!feq(out[0], ref[0]) || !feq(out[1], ref[1]) || !feq(out[2], ref[2]))
         return fail("neutral maps equal NULL");
@@ -1798,7 +2024,7 @@ static int lighting_maps(void) {
     /* a diffuse map scales exactly the diffuse channel */
     efx_map_samples maps = neutral;
     maps.diffuse[0] = 0.25f; maps.diffuse[1] = 0.5f; maps.diffuse[2] = 0.75f;
-    efx_lighting_shade(&mat, &ls, world, n, cam, alb, &maps, out);
+    efx_lighting_shade(&mat, &ls, world, n, cam, alb, &maps, 1.0f, out);
     if (!feq(out[0], 0.25f) || !feq(out[1], 0.5f) || !feq(out[2], 0.75f))
         return fail("diffuse map scales diffuse");
 
@@ -1811,7 +2037,7 @@ static int lighting_maps(void) {
     memset(&none, 0, sizeof(none));
     efx_map_samples emap = neutral;
     emap.emissive[0] = 0.5f;
-    efx_lighting_shade(&em, &none, world, n, cam, alb, &emap, out);
+    efx_lighting_shade(&em, &none, world, n, cam, alb, &emap, 1.0f, out);
     if (!feq(out[0], 0.5f)) return fail("emissive map scales emissive");
 
     /* ambient map scales ambient */
@@ -1820,7 +2046,7 @@ static int lighting_maps(void) {
     am.ambient[0] = am.ambient[1] = am.ambient[2] = 1.0f;
     efx_map_samples amap = neutral;
     amap.ambient[0] = 0.25f;
-    efx_lighting_shade(&am, &none, world, n, cam, alb, &amap, out);
+    efx_lighting_shade(&am, &none, world, n, cam, alb, &amap, 1.0f, out);
     if (!feq(out[0], 0.25f) || !feq(out[1], 1.0f)) return fail("ambient map scales ambient");
 
     /* specular map scales exactly the specular peak */
@@ -1830,7 +2056,7 @@ static int lighting_maps(void) {
     sp.specular[0] = sp.specular[1] = sp.specular[2] = 1.0f;
     efx_map_samples smap = neutral;
     smap.specular[0] = 0.5f;
-    efx_lighting_shade(&sp, &ls, world, n, cam, alb, &smap, out);
+    efx_lighting_shade(&sp, &ls, world, n, cam, alb, &smap, 1.0f, out);
     if (!feq(out[0], 0.5f)) return fail("specular map scales specular");
 
     /* alpha-mask boundary: < 0.5 discards, >= 0.5 keeps the fragment.
@@ -1839,11 +2065,11 @@ static int lighting_maps(void) {
     efx_map_samples mask = neutral;
     mask.has_mask = 1;
     mask.mask_alpha = 0.49f;
-    if (efx_lighting_shade(&mat, &ls, world, n, cam, alb, &mask, out) != 1)
+    if (efx_lighting_shade(&mat, &ls, world, n, cam, alb, &mask, 1.0f, out) != 1)
         return fail("mask below 0.5 discards");
     mask.mask_alpha = 0.5f;
     float half_alpha[4] = {1, 1, 1, 0.5f};
-    if (efx_lighting_shade(&mat, &ls, world, n, cam, half_alpha, &mask, out) != 0)
+    if (efx_lighting_shade(&mat, &ls, world, n, cam, half_alpha, &mask, 1.0f, out) != 0)
         return fail("mask at 0.5 keeps");
     if (!feq(out[3], 1.0f)) return fail("opaque mode saturates alpha");
 
@@ -1854,18 +2080,18 @@ static int lighting_maps(void) {
     bm.diffuse[3] = 0.5f;
     float vert_alpha[4] = {1, 1, 1, 0.8f};
     mask.mask_alpha = 0.0f; /* would discard in opaque/mask */
-    if (efx_lighting_shade(&bm, &ls, world, n, cam, vert_alpha, &mask, out) != 0)
+    if (efx_lighting_shade(&bm, &ls, world, n, cam, vert_alpha, &mask, 1.0f, out) != 0)
         return fail("blend mode ignores mask discard");
     if (!feq(out[3], 0.4f)) return fail("blend alpha = diffuse x albedo alpha");
     bm.diffuse[3] = 0.9f;
-    if (efx_lighting_shade(&bm, &ls, world, n, cam, vert_alpha, &mask, out) != 0)
+    if (efx_lighting_shade(&bm, &ls, world, n, cam, vert_alpha, &mask, 1.0f, out) != 0)
         return fail("blend shade");
     if (!feq(out[3], 0.72f)) return fail("blend alpha clamps at 1 via product");
     /* mask mode still discards on the same sample */
     efx_material mm;
     efx_material_default(&mm);
     mm.alpha_mode = EFX_ALPHA_MASK;
-    if (efx_lighting_shade(&mm, &ls, world, n, cam, alb, &mask, out) != 1)
+    if (efx_lighting_shade(&mm, &ls, world, n, cam, alb, &mask, 1.0f, out) != 1)
         return fail("mask mode discards below 0.5");
     return 0;
 }
@@ -3061,6 +3287,8 @@ static const efx_test_case cases[] = {
     EFX_CASE(mesh_cull_skinned),
     EFX_CASE(lights_state),
     EFX_CASE(light_snapshot),
+    EFX_CASE(shadow_fit),
+    EFX_CASE(shadows_state),
     EFX_CASE(fog_state),
     EFX_CASE(fog_reference),
     EFX_CASE(material_binding),

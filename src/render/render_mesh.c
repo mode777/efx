@@ -893,7 +893,8 @@ static void lighting_term(const efx_material *mat, const efx_map_samples *maps,
 int efx_lighting_shade(const efx_material *mat, const efx_light_set *lights,
                        const float world_pos[3], const float normal[3],
                        const float camera_pos[3], const float albedo[4],
-                       const efx_map_samples *maps, float out[4]) {
+                       const efx_map_samples *maps, float shadow,
+                       float out[4]) {
     efx_material def;
     efx_light_set empty;
     efx_map_samples neutral;
@@ -972,7 +973,10 @@ int efx_lighting_shade(const efx_material *mat, const efx_light_set *lights,
         const efx_dir_light *dl = &lights->directional;
         float L[3] = {-dl->dir[0], -dl->dir[1], -dl->dir[2]};
         lnormalize3(L, L);
-        lighting_term(mat, maps, dl->color, 1.0f, N, V, L, albedo, col);
+        float s = lclampf(shadow, 0.0f, 1.0f);
+        float contrib[3] = {dl->color[0] * s, dl->color[1] * s,
+                            dl->color[2] * s};
+        lighting_term(mat, maps, contrib, 1.0f, N, V, L, albedo, col);
     }
     out[0] = lclampf(col[0], 0.0f, 1.0f);
     out[1] = lclampf(col[1], 0.0f, 1.0f);

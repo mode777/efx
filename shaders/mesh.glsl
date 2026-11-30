@@ -29,6 +29,8 @@ layout(binding=0) uniform vs_params {
     mat4 mvp;         /* clip = mvp * pos (premultiplied VP × model) */
     mat4 model;       /* object -> world */
     mat4 normal_mat;  /* transpose(inverse(mat3(model))) as mat4 */
+    mat4 shadow_matrix; /* world -> shadow uvz (0..1, backend-folded on CPU) */
+    vec4 shadow_vs;   /* x = world-space normal offset, yzw reserved */
 };
 
 /* Slot order is consumed-first (pos, color, then normal, uv): every slot is
@@ -43,13 +45,22 @@ out vec3 efx_world_pos;
 out vec3 efx_normal;
 out vec4 efx_color;
 out vec2 efx_uv;
+out vec4 efx_shadow_pos;
 
 void main() {
     vec4 wp = model * vec4(a_pos, 1.0);
+    vec3 wn = (normal_mat * vec4(a_normal, 0.0)).xyz;
     efx_world_pos = wp.xyz;
-    efx_normal = (normal_mat * vec4(a_normal, 0.0)).xyz;
+    efx_normal = wn;
     efx_color = a_color;
     efx_uv = a_uv;
+    /* Normal offset before projection reduces self-shadow acne without a
+       backend depth-bias unit. The matrix already carries the y-flip and
+       depth-range folds for this backend. */
+    float wn_len = length(wn);
+    vec3 n = wn_len > 0.0 ? wn / wn_len : vec3(0.0);
+    vec3 sw = wp.xyz + n * shadow_vs.x;
+    efx_shadow_pos = shadow_matrix * vec4(sw, 1.0);
     gl_Position = mvp * vec4(a_pos, 1.0);
 }
 @end
@@ -72,6 +83,8 @@ layout(binding=1) uniform fs_params {
     vec4 fog_params;      /* x = mode (0 linear, 1 exp, 2 exp2), y = density,
                              z = near, w = far (lit path only; unlit is
                              fog-free — skyboxes render unlit) */
+    vec4 shadow_params;   /* x = shadows enabled (1/0), y = depth bias,
+                             z = shadow texel size, w reserved */
 };
 
 layout(binding=0) uniform texture2D efx_map_ambient;
@@ -84,13 +97,42 @@ layout(binding=3) uniform texture2D efx_map_emissive;
 layout(binding=3) uniform sampler efx_smp_emissive;
 layout(binding=4) uniform texture2D efx_map_alpha;
 layout(binding=4) uniform sampler efx_smp_alpha;
+@sampler_type efx_smp_shadow comparison
+layout(binding=5) uniform texture2D efx_map_shadow;
+layout(binding=5) uniform sampler efx_smp_shadow;
 
 in vec3 efx_world_pos;
 in vec3 efx_normal;
 in vec4 efx_color;
 in vec2 efx_uv;
+in vec4 efx_shadow_pos;
 
 out vec4 frag_color;
+
+/* 3x3 percentage-closer filter around the projected fragment. The comparison
+   sampler is configured LESS_EQUAL: 1 = lit, 0 = occluded. Out-of-map
+   fragments are treated as fully lit. */
+float efx_shadow_factor() {
+    if (shadow_params.x < 0.5 || efx_shadow_pos.w <= 0.0) {
+        return 1.0;
+    }
+    vec3 uvd = efx_shadow_pos.xyz / efx_shadow_pos.w;
+    if (uvd.x < 0.0 || uvd.x > 1.0 || uvd.y < 0.0 || uvd.y > 1.0 ||
+        uvd.z > 1.0) {
+        return 1.0;
+    }
+    float ref = clamp(uvd.z - shadow_params.y, 0.0, 1.0);
+    vec2 texel = vec2(shadow_params.z);
+    float sum = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 offset = vec2(float(x), float(y)) * texel;
+            sum += texture(sampler2DShadow(efx_map_shadow, efx_smp_shadow),
+                           vec3(uvd.xy + offset, ref));
+        }
+    }
+    return sum / 9.0;
+}
 
 /* one light contribution: albedo already includes material diffuse ×
    vertex color × tint; specular is not modulated by the albedo; the
@@ -149,7 +191,7 @@ void main() {
     if (dir_dir.w > 0.5) {
         vec3 L = normalize(-dir_dir.xyz);
         col += efx_light_term(N, V, L, 1.0, dir_color.rgb, albedo,
-                              diff_c, spec_c);
+                              diff_c, spec_c) * efx_shadow_factor();
     }
     vec3 lit = clamp(col, 0.0, 1.0);
     if (fog_color.a > 0.5) {

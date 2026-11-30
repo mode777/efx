@@ -40,6 +40,7 @@ static void apply_default_state(void) {
     R.camera3d_set = 0;
     memset(&R.lights, 0, sizeof(R.lights)); /* every light disabled */
     memset(&R.fog, 0, sizeof(R.fog));       /* fog disabled */
+    R.shadows_enabled = 0;                  /* directional shadows disabled */
     R.clear_color[0] = 0.0f;
     R.clear_color[1] = 0.0f;
     R.clear_color[2] = 0.0f;
@@ -364,6 +365,16 @@ void efx_render_fog(efx_fog *out) {
     if (out) {
         *out = R.fog;
     }
+}
+
+void efx_render_set_shadows(int enabled) {
+    ensure_state();
+    R.shadows_enabled = enabled ? 1 : 0;
+}
+
+int efx_render_shadows(void) {
+    ensure_state();
+    return R.shadows_enabled;
 }
 
 void efx_render_clear_color(float out_rgba[4]) {

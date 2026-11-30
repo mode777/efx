@@ -118,6 +118,8 @@ video.texture-destroyed: TypeError: using a destroyed resource
 4a.fog-bad-mode: TypeError: mode must be 'linear', 'exp' or 'exp2'
 4a.fog-unknown: TypeError: unknown setFog option 'fog'
 4a.fog-null-ok: none: 
+4a.shadows-missing: TypeError: setShadows requires a boolean
+4a.shadows-type: TypeError: enabled must be a boolean
 4a.md-mat-length: RangeError: materials must have one entry per surface
 4a.md-mat-not-array: TypeError: materials must be an array
 4a.md-mat-bad-entry: TypeError: material must be an object

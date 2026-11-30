@@ -2186,6 +2186,19 @@ function __efxPreludeInstall(efx, natives) {
                            near, far, density);
         };
     }
+    if (natives && natives.setShadows) {
+        /* frame-global directional shadow state: plain value state, persists
+         * until changed, default off; no resource handle */
+        g.setShadows = function (enabled) {
+            if (arguments.length < 1) {
+                throw new TypeError('setShadows requires a boolean');
+            }
+            if (typeof enabled !== 'boolean') {
+                throw new TypeError('enabled must be a boolean');
+            }
+            natives.setShadows(enabled ? 1 : 0);
+        };
+    }
     if (natives && natives.setCamera2D) {
         g.setCamera2D = function (opts) {
             if (arguments.length < 1 || !__efxIsObject(opts)) {

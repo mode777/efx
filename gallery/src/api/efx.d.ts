@@ -2577,6 +2577,23 @@ interface EfxGraphics {
    * @param opts - Fog options, or `null` to disable fog (the default).
    */
   setFog(opts: FogOptions | null): void;
+  /**
+   * Enable or disable the directional-light shadow map.
+   *
+   * Shadowing is a frame-global renderer effect, not a per-draw option: the
+   * state persists across frames until changed (like the cameras and lights)
+   * and a game swap turns it off. When enabled and a directional light is
+   * present, the engine renders one automatically fitted shadow map per frame
+   * and darkens only the directional light's contribution; ambient, emissive,
+   * point lights, and fog are unchanged. Opaque and alpha-mask meshes cast
+   * (including skinned meshes); `'blend'` surfaces and `depthWrite: false`
+   * draws do not. Unlit materials do not receive shadows, while unlit opaque
+   * geometry still casts. There is no shadow-map resource, resolution, bias,
+   * or shadow camera exposed to scripts.
+   *
+   * @param enabled - Whether directional shadows are enabled.
+   */
+  setShadows(enabled: boolean): void;
 
   // Render targets
 

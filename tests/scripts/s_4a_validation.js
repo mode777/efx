@@ -81,4 +81,11 @@ expectThrow('fog-near-in-exp', TE, () => efx.graphics.setFog({ color: [1, 1, 1, 
 expectThrow('fog-bad-mode', TE, () => efx.graphics.setFog({ color: [1, 1, 1, 1], mode: 'volumetric', density: 1 }));
 expectThrow('fog-unknown', TE, () => efx.graphics.setFog({ color: [1, 1, 1, 1], near: 1, far: 2, fog: 1 }));
 
+// setShadows: plain boolean state, no resource
+efx.graphics.setShadows(true);
+efx.graphics.setShadows(false);
+expectThrow('shadows-missing', TE, () => efx.graphics.setShadows());
+expectThrow('shadows-type', TE, () => efx.graphics.setShadows(1));
+expectThrow('shadows-string', TE, () => efx.graphics.setShadows('true'));
+
 efx.log('s-4a-validation-ok');

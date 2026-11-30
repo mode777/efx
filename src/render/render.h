@@ -465,6 +465,11 @@ void efx_render_lights(efx_light_set *out);
 void efx_render_set_fog(const efx_fog *fog);
 void efx_render_fog(efx_fog *out);
 
+/* frame-global directional shadow mapping (see the `shadows` capability).
+ * Plain value state, default off; read once at playback. No resource handle. */
+void efx_render_set_shadows(int enabled);
+int efx_render_shadows(void);
+
 /* texture sampler options (F6b). Wrap: repeat (default) / clamp / mirror.
  * Filter names reuse EFX_FILTER_NEAREST / EFX_FILTER_LINEAR. Out-of-range
  * values fall back to the defaults rather than failing. */
@@ -670,14 +675,16 @@ efx_affine efx_quad_matrix(float x, float y,
 /* CPU reference implementation of the lighting equation (ADR 0026/0027):
  * `normal` may be non-unit (normalized
  * internally); `albedo` is the per-fragment vertex color × tint; `maps` is
- * the optional F4b map-sample set (NULL = neutral). Returns 1 when the
- * fragment is discarded by the alpha mask (opaque/mask modes only), else 0;
- * out[4] receives the per-channel clamped lit color with out[3] = 1 in
+ * the optional F4b map-sample set (NULL = neutral); `shadow` is the
+ * directional-light shadow factor in [0,1] (1 = fully lit). Returns 1 when
+ * the fragment is discarded by the alpha mask (opaque/mask modes only), else
+ * 0; out[4] receives the per-channel clamped lit color with out[3] = 1 in
  * opaque/mask mode and clamp(diffuse.a × albedo[3]) in blend mode. */
 int efx_lighting_shade(const efx_material *mat, const efx_light_set *lights,
                         const float world_pos[3], const float normal[3],
                         const float camera_pos[3], const float albedo[4],
-                        const efx_map_samples *maps, float out[4]);
+                        const efx_map_samples *maps, float shadow,
+                        float out[4]);
 
 /* Fog application (fog requirement): blends color[0..2] toward the fog color
  * by the mode's distance factor (linear near/far ramp, exp, exp2 — the exact

@@ -651,6 +651,7 @@ static int f4a_js(void) {
     const char *code =
         "efx.graphics.setLight(0, { pos: [3,4,2], color: [1,0.95,0.9,1], range: 20 });"
         "efx.graphics.setDirectionalLight({ dir: [-0.5,-1,-0.3], color: [0.2,0.25,0.35,1] });"
+        "efx.graphics.setShadows(true);"
         "const P=[0,0,0, 1,0,0, 0,1,0];"
         "const M={ ambient:{color:[0.05,0.05,0.05,1]},"
         "  diffuse:{color:[0.8,0.3,0.2,1]},"
@@ -663,6 +664,8 @@ static int f4a_js(void) {
         "efx.graphics.setCamera3D([0,2,5], [0,0,0], 60);"
         "efx.graphics.drawMesh(mesh);"
         T_HELPER
+        "t(()=>efx.graphics.setShadows(), TypeError);"
+        "t(()=>efx.graphics.setShadows(1), TypeError);"
         "t(()=>efx.graphics.setLight(4,{pos:[0,0,0],color:[1,1,1,1]}), RangeError);"
         "t(()=>efx.graphics.setLight(0,{color:[1,1,1,1]}), TypeError);"
         "t(()=>efx.graphics.setLight(0,{pos:[0,0,0],color:[1,1,1,1],range:-1}), RangeError);"
@@ -673,6 +676,7 @@ static int f4a_js(void) {
         "t(()=>efx.graphics.createMeshData([{positions:P}], [{specular:{color:[1,1,1,1],shininess:0}}]), RangeError);"
         "mesh.destroy(); md.destroy();";
     REQUIRE(!ok_js(code), "f4a js");
+    REQUIRE(efx_render_shadows(), "shadow state set from js");
     const efx_record *r = efx_render_records(NULL);
     int n = rec_count();
     REQUIRE(n == 1 && r[0].type == EFX_RECORD_MESH, "f4a record");
@@ -2052,7 +2056,7 @@ static int destroy_no_pending_exception(void) {    static const struct {
     return failures ? fail("destroy left an exception pending") : 0;
 }
 
-/* ADR 0050/0051 guard: efx.graphics holds exactly the 33 functions plus the
+/* ADR 0050/0051 guard: efx.graphics holds exactly the 34 functions plus the
  * whiteTexture property; efx.math/efx.io/efx.color hold exactly their
  * members; efx.args is a read-only array; the root keeps only the lifecycle
  * members and the domain sub-namespaces. */
@@ -2070,7 +2074,7 @@ static int graphics_ns_js(void) {
         "  'screenRay',"
         "  'setBlendMode', 'setCamera2D', 'setCamera3D',"
          "  'setClearColor', 'setDirectionalLight', 'setFog', 'setLight',"
-        "  'setPostEffects', 'setRenderScale'];"
+        "  'setPostEffects', 'setRenderScale', 'setShadows'];"
         "for (var i = 0; i < names.length; i++) {"
         "  if (typeof g[names[i]] !== 'function')"
         "    throw new Error('efx.graphics missing ' + names[i]);"

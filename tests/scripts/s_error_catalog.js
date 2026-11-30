@@ -233,6 +233,8 @@ C('4a.fog-near-in-exp', function () { efx.graphics.setFog({ color: [1, 1, 1, 1],
 C('4a.fog-bad-mode', function () { efx.graphics.setFog({ color: [1, 1, 1, 1], mode: 'volumetric', density: 1 }); });
 C('4a.fog-unknown', function () { efx.graphics.setFog({ color: [1, 1, 1, 1], near: 1, far: 2, fog: 1 }); });
 C('4a.fog-null-ok', function () { efx.graphics.setFog(null); });
+C('4a.shadows-missing', function () { efx.graphics.setShadows(); });
+C('4a.shadows-type', function () { efx.graphics.setShadows(1); });
 C('4a.md-mat-length', function () {
     efx.graphics.createMeshData([{ positions: P, indices: [0, 1, 2] }], []);
 });
