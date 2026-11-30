@@ -45,9 +45,11 @@ render-target y-flip. Full process record:
 - **Routing.** Opaque and alpha-mask mesh surfaces with `depthWrite: true`
   cast (skinned draws use the posed buffer; unlit opaque geometry still casts).
   `'blend'` surfaces, `depthWrite: false` draws, quads, billboards, and
-  particles do not cast. Lit mesh surfaces receive; the PCF shadow factor
-  multiplies only the directional light's diffuse/specular term. Ambient,
-  emissive, point lights, fog, and the unlit path are unchanged.
+  particles do not cast. The caster pass is two-sided: a single-sided or posed
+  quad can face away from the light while still needing to cast. Lit mesh
+  surfaces receive; the PCF shadow factor multiplies only the directional
+  light's diffuse/specular term. Ambient, emissive, point lights, fog, and the
+  unlit path are unchanged.
 - **Fixed quality.** A `NEAREST` comparison sampler plus a fixed 3×3 PCF
   kernel (manual taps; D32F is not guaranteed filterable on WebGL2), a
   world-space normal offset of about `1.5 × texel_world`, and a small
@@ -88,8 +90,10 @@ render-target y-flip. Full process record:
 - **Reuse the script-visible RenderTarget registry** — would consume a target
   slot, require a depth-sampling API, and create an engine resource with no
   script owner; the RT lifecycle is the wrong model.
-- **Front-face culling in the shadow pass** — reduces acne on closed meshes but
-  removes single-sided planes, heightfields, and terrain from the map.
+- **Face culling in the shadow pass** — back-face culling drops a single-sided
+  or posed quad facing away from the light; front-face culling removes
+  single-sided planes, heightfields, and terrain. Two-sided casting plus
+  receiver bias is robust for both.
 - **LINEAR comparison filtering** — not reliably filterable for D32F on
   WebGL2; manual PCF over `NEAREST` comparisons is portable and deterministic.
 - **A color R32F shadow target** — a viable fallback if a backend mishandles

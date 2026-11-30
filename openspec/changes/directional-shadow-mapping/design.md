@@ -158,17 +158,20 @@ Alternatives rejected:
 
 The map is an `SG_PIXELFORMAT_DEPTH` (D32F) image with a depth-attachment view
 and a texture view, cleared to 1.0. The caster pipeline is depth-only
-(`color_count == 0`) with `LESS_EQUAL`, depth writes on, back-face culling,
-and a uint32 index type. The receiver uses a comparison sampler
-(`LESS_EQUAL`, `NEAREST` filters, clamp-to-edge). `NEAREST` avoids WebGL2's
-D32F filterability limits; the shader performs a fixed 3×3 PCF tap pattern
-with a 1-texel step manually.
+(`color_count == 0`) with `LESS_EQUAL`, depth writes on, no face culling, and
+a uint32 index type. The receiver uses a comparison sampler (`LESS_EQUAL`,
+`NEAREST` filters, clamp-to-edge). `NEAREST` avoids WebGL2's D32F
+filterability limits; the shader performs a fixed 3×3 PCF tap pattern with a
+1-texel step manually.
 
 Bias is receiver-side and backend-independent: a world-space normal offset of
 about `1.5 × texel_world` before projecting, plus a small normalized-depth
 bias derived from the fit's depth span. The caster pass does not rely on
-backend depth-bias units. Back-face culling is kept (rather than front-face
-culling) so single-sided terrain, planes, and heightfields still cast.
+backend depth-bias units. It is two-sided: a single-sided or posed quad can
+face away from the light while still needing to cast (observed with the
+skinned-quad golden), and the normal/depth bias handles the extra near/far
+depth pair on closed meshes. Front-face culling would silently drop some
+casters, so it is not used.
 
 A 1×1 depth image is created at install and bound as the shader's shadow view
 whenever shadows are off or the map is not allocated, so the mesh shader has
@@ -178,8 +181,10 @@ Alternatives rejected:
 
 - **LINEAR comparison filtering** — not reliably filterable for D32F on
   WebGL2; manual PCF with `NEAREST` is portable and deterministic.
-- **Front-face culling in the shadow pass** — a strong acne reducer for closed
-  meshes but silently removes single-sided ground/terrain casters.
+- **Face culling in the shadow pass** — back-face culling drops a single-sided
+  or posed quad when it faces away from the light (observed with the skinned
+  golden); front-face culling silently removes single-sided ground/terrain
+  casters. Two-sided casting plus receiver bias is the robust choice.
 - **Backend depth-bias settings** — constant/slope units differ across APIs;
   a shader-space bias is easier to keep within golden tolerance.
 - **A color R32F shadow target** — kept as a fallback, not the default.
@@ -236,8 +241,11 @@ Alternatives rejected:
 
 `shaders/shadow.glsl` is a new depth-only caster shader: VS transforms by
 `light_vp × model`; FS samples the optional alpha mask and discards below
-`0.5`. It declares the full mesh vertex layout (all four attributes) so the
-input layout matches the generated shader signature, as D3D11 requires.
+`0.5`. It declares only the attributes the depth pass consumes (`a_pos`,
+`a_uv`), and the caster pipeline layout is the matching two-slot subset of the
+48-byte mesh vertex. That avoids a GL "attribute not found in shader" warning
+while still covering every input the shader signature uses (D3D11 rejects
+partial coverage, not extra stride).
 
 `pipeline.c` always binds the shadow view/sampler for mesh draws (real map or
 the 1×1 dummy), so there is one mesh pipeline family, not a shadow-on/off

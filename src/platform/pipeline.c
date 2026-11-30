@@ -612,8 +612,10 @@ void efx_pipeline_install(void) {
         .depth = {.pixel_format = SG_PIXELFORMAT_DEPTH,
                   .compare = SG_COMPAREFUNC_LESS_EQUAL,
                   .write_enabled = true},
-        .cull_mode = SG_CULLMODE_BACK,
-        .face_winding = SG_FACEWINDING_CCW,
+        /* two-sided: a single-sided or posed quad can face away from the
+           light while still needing to cast; the receiver normal/depth bias
+           handles the extra near/far depth pair on closed meshes */
+        .cull_mode = SG_CULLMODE_NONE,
         .sample_count = 1,
     });
 
