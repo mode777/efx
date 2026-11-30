@@ -259,11 +259,19 @@ map sample, each enabled light contributes:
 
 - **ambient** = `material.ambient.color × M_ambient × albedo` (flat,
   independent of lights);
-- **diffuse** = `material.diffuse.color × M_diffuse × albedo × Σ (lightColor.rgb × max(N·L, 0) × atten)`;
-- **specular** = `material.specular.color × M_specular × Σ (lightColor.rgb × max(N·H, 0)^shininess × atten)`
+- **diffuse** = `material.diffuse.color × M_diffuse × albedo × Σ (lightColor.rgb × max(N·L, 0) × atten × S_light)`;
+- **specular** = `material.specular.color × M_specular × Σ (lightColor.rgb × max(N·H, 0)^shininess × atten × S_light)`
   where `H = normalize(L + V)` (Blinn-Phong);
 - **emissive** = `material.emissive.color × M_emissive` (added directly,
   **not** modulated by the albedo).
+
+`S_light` SHALL be `1` for every point light. For the directional light it
+SHALL be the shadow factor `S` defined by the `shadows` capability: a filtered
+value in `[0, 1]` where `1` is fully lit and `0` fully shadowed. `S` SHALL be
+`1` when shadow mapping is disabled, when no shadow map applies to the frame,
+or when the fragment's shadow coordinates fall outside the map. When shadow
+mapping is disabled, the equation SHALL reduce exactly to the pre-change
+unshadowed result.
 
 The final fragment color SHALL be `ambient + diffuse + specular + emissive`,
 clamped to `[0, 1]` per channel; there is no HDR or tonemapping. For a point
@@ -271,6 +279,8 @@ light, `L` is the unit direction from the fragment to the light's world
 position, `d` is the distance, and attenuation is `atten = 1` when `range` is
 `0`, else `atten = clamp(1 - d / range, 0, 1)`. For the directional light, `L`
 is the unit direction toward the light (`normalize(-dir)`) and `atten = 1`.
+The shadow factor SHALL be applied before fog: fog still blends the shadowed
+lit color toward the fog color.
 
 The fragment's **output alpha** SHALL be selected by the material's
 `alphaMode`. In `'opaque'` and `'mask'` mode the output alpha SHALL be `1`:
@@ -299,7 +309,7 @@ mode SHALL behave exactly as in the lit path; `ambient`, `specular`,
 with `unlit: true` and no `diffuse.map` therefore renders its `diffuse` color
 scaled by the albedo, and a material with no lights enabled but `unlit: false`
 continues to render its lit result (which is black except for its emissive
-term).
+term). An unlit surface SHALL NOT receive shadows.
 
 A surface without `normals` SHALL use the F3 default normal `(0, 0, 1)` in
 object space. A surface without `uvs` SHALL sample every map at the F3 default
@@ -307,10 +317,10 @@ object space. A surface without `uvs` SHALL sample every map at the F3 default
 binds no maps shades exactly as in F4a.
 
 2D quad records SHALL be unaffected and the committed F2 goldens SHALL remain
-valid. Because absent maps are neutral and `unlit` defaults to `false`, the
-committed F3 and F4a goldens SHALL remain byte-identical for fully opaque
-materials. With every light disabled, a default-material surface renders black
-except for its emissive term.
+valid. Because absent maps are neutral, `unlit` defaults to `false`, and shadow
+mapping defaults to disabled, the committed F3 and F4a goldens SHALL remain
+byte-identical for fully opaque materials. With every light disabled, a
+default-material surface renders black except for its emissive term.
 
 #### Scenario: Ambient alone is flat
 
@@ -409,24 +419,41 @@ except for its emissive term.
 - **THEN** fragments below the mask threshold are discarded and the survivors
   blend additively, exactly as in the lit path
 
+#### Scenario: Directional contribution is shadowed
+
+- **WHEN** a shadowed fragment is lit by a directional light, a point light,
+  and a non-black ambient term
+- **THEN** only the directional diffuse and specular contributions are reduced
+  by `S`; the ambient and point-light contributions are unchanged
+
+#### Scenario: Shadowing off matches the unshadowed equation
+
+- **WHEN** the same lit scene is rendered with shadow mapping disabled and
+  with the pre-change lighting equation
+- **THEN** both results are identical within the golden tolerance
+
 ### Requirement: Lighting CPU reference
 
 The repository SHALL contain a CPU implementation of the F4 lighting equation
 independent of the GPU path. It SHALL accept, per shaded fragment, the
 material, the material's `alphaMode`, the light set, the world position and
-normal, the camera position, the albedo, the per-channel map samples `(rgb)`
-and the alpha-mask sample, so that map modulation, the cutout threshold, and
-the alpha-mode output-alpha rule are testable without a GPU. It SHALL apply
-the same output-alpha rule as the GPU path: alpha `1` in `'opaque'` and
-`'mask'` mode, and the clamped product of `diffuse` alpha × albedo alpha ×
-tint alpha in `'blend'` mode. Unit
+normal, the camera position, the albedo, the per-channel map samples `(rgb)`,
+the alpha-mask sample, and the directional-light shadow factor `S` (default
+`1`), so that map modulation, the cutout threshold, the alpha-mode
+output-alpha rule, and directional shadowing are testable without a GPU. It
+SHALL apply the same output-alpha rule as the GPU path: alpha `1` in
+`'opaque'` and `'mask'` mode, and the clamped product of `diffuse` alpha ×
+albedo alpha × tint alpha in `'blend'` mode. It SHALL apply `S` to the
+directional light's diffuse and specular terms exactly as the GPU path does,
+and SHALL leave ambient, emissive, and every point-light term unchanged. Unit
 tests SHALL assert its values for analytic configurations — ambient-only, a
 surface perpendicular to a light (diffuse maximum), the specular peak,
 attenuation at exactly `range`, directional-only lighting, emissive-only, a
 channel map scaling exactly one channel, the `0.5` alpha-mask cutout
-boundary, and both alpha-mode outputs. These tests SHALL run headless on all
-four targets as part of the standard suite, and at least one committed golden
-scene SHALL confirm the rendered GPU result agrees with the reference.
+boundary, both alpha-mode outputs, and the directional shadow factor at
+`0`, `0.5`, and `1`. These tests SHALL run headless on all four targets as part
+of the standard suite, and at least one committed golden scene SHALL confirm
+the rendered GPU result agrees with the reference.
 
 #### Scenario: CPU reference is analytically correct
 
@@ -455,6 +482,13 @@ scene SHALL confirm the rendered GPU result agrees with the reference.
   alpha of `0.8`
 - **THEN** the opaque result carries alpha `1` and the blend result carries
   alpha `0.4`
+
+#### Scenario: CPU reference applies the shadow factor
+
+- **WHEN** the CPU reference shades the same fragment with `S = 0`, `S = 0.5`,
+  and `S = 1`, with a directional light and a point light enabled
+- **THEN** the directional diffuse/specular terms scale by `S` while the
+  ambient, emissive, and point-light terms are unchanged
 
 #### Scenario: GPU agrees with the reference
 

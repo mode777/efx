@@ -71,7 +71,8 @@ error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `drawSprites`, `drawText`, `endRenderTarget`, `loadFontData`, `loadImage`,
 `loadMeshData`, `makeCapsule`, `makeCube`, `makeHeightfield`, `makePlane`,
 `makeSphere`, `screenRay`, `setBlendMode`, `setCamera2D`, `setCamera3D`, `setClearColor`,
-`setDirectionalLight`, `setLight`, `setPostEffects`, and `setRenderScale` —
+`setDirectionalLight`, `setLight`, `setPostEffects`, `setRenderScale`, and
+`setShadows` —
 plus the engine-owned read-only `whiteTexture` Texture property. The
 operations on a native-backed class instance SHALL be methods on that class,
 not free functions: `poseMesh`, `setMeshSurfaceMaterial`, and `measureText`
@@ -124,6 +125,12 @@ capability's sibling requirements SHALL use the `efx.graphics.*` paths.
 - **THEN** every golden frame stays pixel-identical, the cross-runtime
   error catalog stays byte-identical, and no signature, default, or error
   message changes
+
+#### Scenario: Shadow toggle is a graphics member
+- **WHEN** a script calls `efx.graphics.setShadows(true)` and reads
+  `efx.setShadows`
+- **THEN** the first call succeeds, the second is absent, and no shadow-map
+  resource or class is exposed
 
 ### Requirement: Two-layer API with strict layering
 
