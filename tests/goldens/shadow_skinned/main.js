@@ -3,7 +3,7 @@
 // so the silhouette follows the blended "move"/"turn" pose rather than the
 // bind pose.
 efx.graphics.setClearColor([0.035, 0.045, 0.07, 1]);
-efx.graphics.setCamera3D([4.2, 3.2, 5.0], [0, 1.0, 0], 50);
+efx.graphics.setCamera3D([0, 4.5, 9.0], [0, 1.5, 0], 45);
 efx.graphics.setDirectionalLight({ dir: [-0.5, -1.0, -0.4], color: [1, 0.96, 0.9, 1] });
 efx.graphics.setShadows(true);
 
@@ -22,9 +22,9 @@ skinned.setSurfaceMaterial(0, {
 
 const groundXform = efx.math.mat4.scale(
     efx.math.mat4.translate(efx.math.mat4.identity(), [0, -0.05, 0]),
-    [10, 0.1, 10]);
+    [20, 0.1, 20]);
 const skinXform = efx.math.mat4.translate(efx.math.mat4.identity(),
-                                          [0, 2.0, 0]);
+                                          [0, 2.2, 0]);
 
 function update() {}
 
