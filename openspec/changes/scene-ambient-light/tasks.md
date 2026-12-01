@@ -38,4 +38,4 @@
 - [x] 6.1 Run `npx openspec validate "scene-ambient-light" --type change --strict` and confirm the change validates after the artifacts and implementation are complete.
 - [x] 6.2 Run the local headless suite (`cmake -B build -DEFX_HEADLESS=ON` as needed, then `ctest --test-dir build -E golden`) and the gallery type/docs checks; fix any failures.
 - [x] 6.3 Commit and push a branch, run `python3 tools/verify_remote.py all <branch>` on the verification server, and confirm both golden-bearing jobs are green.
-- [ ] 6.4 Dispatch the four-target gate with `gh workflow run ci.yml --ref <branch>` and iterate Linux → Windows → macOS until every target is green.
+- [x] 6.4 Dispatch the four-target gate with `gh workflow run ci.yml --ref <branch>` and iterate Linux → Windows → macOS until every target is green.
