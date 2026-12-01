@@ -80,6 +80,7 @@ directory holds only what stays true after a change is archived.
 | [0066](0066-directional-shadow-mapping.md) | Accepted | Directional shadow mapping is one frame-global, platform-private 1024² depth map per frame: `setShadows` is plain persisted state, the canonical view comes from the first lit mesh record, the orthographic fit is camera-frustum based with texel snapping, CPU-composed matrices carry ADR 0025/0028 folds, and only the directional diffuse/specular term is shadowed by a fixed 3×3 PCF |
 | [0067](0067-bounded-directional-shadow-fit.md) | Accepted (amends 0066's fixed budget) | Directional shadows fit a fixed 30-world-unit near range instead of the full camera far plane and use a 2048² depth map; receivers outside the fitted footprint stay lit, and the API remains the boolean `setShadows` |
 | [0068](0068-scene-ambient-light.md) | Accepted | Scene ambient is light-bank state snapshotted per mesh record (`setAmbientLight`); a material-supplied ambient colour, including black, replaces it per surface, and an ambient map may inherit the scene colour (material wire 20→21) |
+| [0069](0069-ambient-occlusion-and-uv1.md) | Accepted | AO is the ambient channel with `mapChannel: 'r'`/`strength`/`uvSet` (material wire 21→24, no new sampler); `uvs1` is a general second mesh attribute (vertex 12→14 floats) with UV0 fallback, consumed by the ambient map and reusable for future lightmaps |
 
 ## Adding a decision
 

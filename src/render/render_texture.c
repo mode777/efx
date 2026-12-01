@@ -186,7 +186,9 @@ int efx_render_texture_ref_count(uint64_t h) {
 }
 
 /* F4b: the five per-channel map handles retained by a material snapshot,
- * in the order the desktop/web bindings lay them out */
+ * in the order the desktop/web bindings lay them out. The ambient map also
+ * carries the AO visibility map; its channel/strength/UV options are
+ * uniforms, so no additional handle is retained here. */
 static const size_t MAP_OFFSETS[] = {
     offsetof(efx_material, ambient_map),
     offsetof(efx_material, diffuse_map),

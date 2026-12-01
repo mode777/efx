@@ -54,6 +54,12 @@
     "description": "A real CC0 glTF model (Avocado by Microsoft, Khronos glTF-Sample-Assets) imported with loadMeshData, base-color mapped and lit under the engine's Phong model."
   },
   {
+    "dir": "ao-showcase",
+    "title": "Ambient Occlusion",
+    "category": "Showcase",
+    "description": "A Polyfork Olympian Throne GLB with baked AO on TEXCOORD_1. The AO map scales only the ambient fill, while a directional light casts a real shadow on the ground; the camera orbits so crevices and shadow edges can be compared."
+  },
+  {
     "dir": "fox-walk",
     "title": "Fox Walk",
     "category": "Assets",

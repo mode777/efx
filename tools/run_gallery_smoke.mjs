@@ -125,6 +125,20 @@ try {
         check(ok, `sample ${i + 1}/${n} runs (no context exhaustion)`);
     }
 
+    // The AO showcase is the explicit lightmap/UV1 proof: run it by title so
+    // it is covered even when it sits beyond the sequential sample budget.
+    const aoClicked = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.item')];
+        const item = items.find((el) => /Ambient Occlusion/.test(el.textContent || ''));
+        if (item) item.click();
+        return !!item;
+    });
+    check(aoClicked, 'ambient-occlusion showcase is listed');
+    if (aoClicked) {
+        const aoFrame = await waitBoot();
+        check(!!aoFrame, 'ambient-occlusion showcase runs');
+    }
+
     // Editor surface + edit -> Run + inline error surfacing.
     async function setEditor(src) {
         return page.evaluate((code) => {

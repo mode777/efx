@@ -5,11 +5,13 @@ Every asset shipped by a curated showcase sample is **CC0 1.0 Universal**
 optimization recipe, so each sample's resources can be regenerated. CC0
 requires no attribution; this file exists for transparency.
 
-The one exception is the video excerpt in `video-showcase/`, which is
+The one CC-BY exception is the video excerpt in `video-showcase/`, which is
 **CC-BY 3.0** (Blender Foundation, "Big Buck Bunny") and **requires
 attribution** — carried in this file and in the sample's on-screen caption.
-Any sample that ships CC-BY material must list it here with its required
-credit; keep new curated assets CC0 whenever possible.
+`ao-showcase/` is a separate exception: its Olympian Throne GLB is supplied
+from Polyfork (`polyfork.dev`), where binary distribution is permitted; it is
+not a CC0 dedication. Any sample that ships CC-BY material must list it here
+with its required credit; keep new curated assets CC0 whenever possible.
 
 Each curated sample is a self-contained directory under
 `gallery/samples/curated/<name>/` that is also the player's resource root
@@ -20,6 +22,7 @@ from the directory.
 |---|---|---|---|---|
 | `texture-showcase/` | `paving_color.jpg` | ambientCG (Lennart Demes) | `PavingStones070`, https://ambientcg.com/view?id=PavingStones070 | CC0 1.0 |
 | `gltf-showcase/` | `Avocado.gltf`, `Avocado.bin`, `Avocado_baseColor.png` | Microsoft | Khronos glTF-Sample-Assets, `Models/Avocado`, https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Avocado | CC0 1.0 |
+| `ao-showcase/` | `olympian-throne.glb` | Polyfork (polyfork.dev) | Supplied by the project author; source model page/terms recorded with the project | Binary distribution permitted by Polyfork; not CC0 |
 | `fox-walk/` | `Fox.glb` | Quaternius (Tomás Laulhé) | Quaternius, "Ultimate Animated Animals" (https://quaternius.com/packs/ultimateanimatedanimals.html); glb mirror: https://github.com/trebeljahr/quaternius-showcase | CC0 1.0 |
 | `text-showcase/` | `font.ttf` | Kenney (www.kenney.nl) | Kenney Fonts, "Kenney Future"; mirror: https://github.com/ereborstudios/kenney-fonts | CC0 1.0 |
 | `gamepad-tester/` | `font.ttf` | Kenney (www.kenney.nl) | Same font as `text-showcase/` | CC0 1.0 |
@@ -83,6 +86,25 @@ stored entries, no directory records).
 4. Downscale `Avocado_baseColor.png` from 2048x2048 to 512x512 PNG
    (optimized); commit all three files under
    `gallery/samples/curated/gltf-showcase/`.
+
+### `ao-showcase/`
+
+1. Source GLB: the Polyfork "Olympian Throne" model supplied by the project
+   author (SHA-256 `887054ddd763ebda6f0158b496093850366bc280a178dbad2a6cf24da558f322`,
+   2,428,900 bytes). The source has six glTF meshes, two materials, vertex
+   colours, no base-colour texture, and one 1472x1468 grayscale AO PNG on
+   `TEXCOORD_1`.
+2. Flatten the six meshes into one glTF mesh with six primitives, bake the
+   node translations, and downscale the AO image to 512x512 with:
+
+   ```sh
+   python3 gallery/scripts/prepare-ao-showcase.py <source.glb> \
+       gallery/samples/curated/ao-showcase/olympian-throne.glb
+   ```
+
+   The prepared asset is one mesh with six primitives, two materials, one
+   512x512 AO image, and `TEXCOORD_1`-only UVs; the original materials and
+   occlusion texture stay intact.
 
 ### `fox-walk/`
 

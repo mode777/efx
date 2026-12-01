@@ -56,7 +56,9 @@ Transparency mode selecting the render path (default `'opaque'`).
 
 Ambient channel. Omit it (or omit `color`) to inherit the scene ambient;
 a supplied colour overrides the scene ambient for this surface. A map
-modulates the effective colour.
+modulates the effective colour; bind a baked AO texture as
+`{ map, mapChannel: 'r', strength, uvSet }` to scale only the ambient
+term.
 
 ***
 

@@ -33,7 +33,10 @@ static const efx_material DEFAULT_MATERIAL = {
     .blend = EFX_BLEND_INHERIT,
     .unlit = 0,
     .alpha_mode = EFX_ALPHA_OPAQUE,
-    .has_ambient_color = 0};
+    .has_ambient_color = 0,
+    .ambient_map_channel = 0,
+    .ambient_map_strength = 1.0f,
+    .ambient_map_uv = 0};
 
 static void apply_default_state(void) {
     R.camera = DEFAULT_CAMERA2D;

@@ -463,6 +463,23 @@ static int material_from_gltf(gltf_ctx *c, const cgltf_material *gm,
         }
         out->emissive_map = h;
     }
+    /* glTF occlusion is the red channel of its texture; map it onto the
+       ambient channel as a scalar AO map, leaving the ambient colour
+       inherited from the scene. texCoord 0/1 selects the UV set. */
+    if (gm->occlusion_texture.texture &&
+        gm->occlusion_texture.texcoord >= 0 &&
+        gm->occlusion_texture.texcoord <= 1) {
+        uint64_t h = ctx_texture(c, gm->occlusion_texture.texture);
+        if (!h) {
+            return c->err ? c->err : EFX_GLTF_ERR_IMAGE;
+        }
+        out->ambient_map = h;
+        out->ambient_map_channel = 1;
+        float strength = gm->occlusion_texture.scale;
+        out->ambient_map_strength =
+            strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
+        out->ambient_map_uv = gm->occlusion_texture.texcoord;
+    }
     return EFX_GLTF_OK;
 }
 
@@ -472,6 +489,7 @@ static void surface_src_free(efx_surface_src *s) {
     free((void *)s->positions);
     free((void *)s->normals);
     free((void *)s->uvs);
+    free((void *)s->uvs1);
     free((void *)s->colors);
     free((void *)s->joints);
     free((void *)s->weights);
@@ -479,6 +497,7 @@ static void surface_src_free(efx_surface_src *s) {
     s->positions = NULL;
     s->normals = NULL;
     s->uvs = NULL;
+    s->uvs1 = NULL;
     s->colors = NULL;
     s->joints = NULL;
     s->weights = NULL;
@@ -486,6 +505,7 @@ static void surface_src_free(efx_surface_src *s) {
     s->positions_len = 0;
     s->normals_len = 0;
     s->uvs_len = 0;
+    s->uvs1_len = 0;
     s->colors_len = 0;
     s->joints_len = 0;
     s->weights_len = 0;
@@ -562,11 +582,11 @@ static int import_normals(const cgltf_primitive *prim, efx_surface_src *s,
     return EFX_GLTF_OK;
 }
 
-/* TEXCOORD_0 accessor -> s->uvs (absent is fine) */
+/* TEXCOORD_<set> accessor -> s->uvs / s->uvs1 (absent is fine) */
 static int import_uvs(const cgltf_primitive *prim, efx_surface_src *s,
-                      int vcount) {
+                      int vcount, int set) {
     const cgltf_accessor *ua =
-        cgltf_find_accessor(prim, cgltf_attribute_type_texcoord, 0);
+        cgltf_find_accessor(prim, cgltf_attribute_type_texcoord, set);
     if (!ua) {
         return EFX_GLTF_OK;
     }
@@ -579,8 +599,13 @@ static int import_uvs(const cgltf_primitive *prim, efx_surface_src *s,
         free(uv);
         return EFX_GLTF_ERR_PARSE;
     }
-    s->uvs = uv;
-    s->uvs_len = ulen;
+    if (set == 1) {
+        s->uvs1 = uv;
+        s->uvs1_len = ulen;
+    } else {
+        s->uvs = uv;
+        s->uvs_len = ulen;
+    }
     return EFX_GLTF_OK;
 }
 
@@ -734,7 +759,8 @@ static int build_surface(gltf_ctx *c, const cgltf_primitive *prim,
     int vcount = s->positions_len / 3;
 
     rc = import_normals(prim, s, vcount);
-    if (rc == EFX_GLTF_OK) rc = import_uvs(prim, s, vcount);
+    if (rc == EFX_GLTF_OK) rc = import_uvs(prim, s, vcount, 0);
+    if (rc == EFX_GLTF_OK) rc = import_uvs(prim, s, vcount, 1);
     if (rc == EFX_GLTF_OK) rc = import_colors(prim, s, vcount);
     if (rc == EFX_GLTF_OK) rc = import_skin_attributes(prim, s, vcount);
     if (rc == EFX_GLTF_OK) rc = import_indices(prim, s, vcount);

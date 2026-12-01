@@ -37,8 +37,31 @@ const matUnlit: Material = { unlit: true, diffuse: { color: [1, 1, 1, 1] } };
 const matAmbientInherit: Material = { ambient: { map: efx.graphics.whiteTexture } };
 const matAmbientOverride: Material = { ambient: { color: [0, 0, 0, 1] } };
 const matAmbientOverrideMap: Material = { ambient: { color: [0, 0, 0, 1], map: null } };
+const matAmbientAO: Material = {
+  ambient: {
+    map: efx.graphics.whiteTexture,
+    mapChannel: 'r',
+    strength: 0.8,
+    uvSet: 1,
+  },
+};
+// @ts-expect-error — mapChannel is 'rgb' or 'r'
+const matAmbientBadChannel: Material = { ambient: { map: efx.graphics.whiteTexture, mapChannel: 'g' } };
+// @ts-expect-error — strength is a number
+const matAmbientBadStrength: Material = { ambient: { map: efx.graphics.whiteTexture, strength: 'half' } };
+// @ts-expect-error — uvSet is 0 or 1
+const matAmbientBadUV: Material = { ambient: { map: efx.graphics.whiteTexture, uvSet: 2 } };
 // @ts-expect-error — an ambient channel needs a color or a map
 const matAmbientEmpty: Material = { ambient: {} };
+
+const uv1Surface: MeshSurfaceData = {
+  positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+  uvs1: [0, 0, 1, 0, 0, 1],
+};
+const uv1Mesh: EfxMeshData = efx.graphics.createMeshData([uv1Surface]);
+uv1Mesh.destroy();
+// @ts-expect-error — uvs1 is a flat number array
+const uv1Bad: MeshSurfaceData = { positions: [0, 0, 0], uvs1: 'nope' };
 const matAlphaModes: Material[] = [
   { alphaMode: 'opaque' },
   { alphaMode: 'mask', alphaMask: null },

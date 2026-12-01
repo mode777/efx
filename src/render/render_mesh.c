@@ -16,13 +16,14 @@ efx_meshdata *efx_meshdata_create(const efx_surface_src *src, int count,
             return NULL;
         }
         if (s->normals_len % 3 != 0 || s->uvs_len % 2 != 0 ||
-            s->colors_len % 4 != 0) {
+            s->uvs1_len % 2 != 0 || s->colors_len % 4 != 0) {
             if (err) *err = EFX_MESHERR_LEN;
             return NULL;
         }
         int vcount = s->positions_len / 3;
         if ((s->normals_len && s->normals_len / 3 != vcount) ||
             (s->uvs_len && s->uvs_len / 2 != vcount) ||
+            (s->uvs1_len && s->uvs1_len / 2 != vcount) ||
             (s->colors_len && s->colors_len / 4 != vcount)) {
             if (err) *err = EFX_MESHERR_LEN;
             return NULL;
@@ -86,6 +87,10 @@ efx_meshdata *efx_meshdata_create(const efx_surface_src *src, int count,
             d->uvs = malloc((size_t)s->uvs_len * fb);
             if (d->uvs) memcpy(d->uvs, s->uvs, (size_t)s->uvs_len * fb);
         }
+        if (s->uvs1_len) {
+            d->uvs1 = malloc((size_t)s->uvs1_len * fb);
+            if (d->uvs1) memcpy(d->uvs1, s->uvs1, (size_t)s->uvs1_len * fb);
+        }
         if (s->colors_len) {
             d->colors = malloc((size_t)s->colors_len * fb);
             if (d->colors) memcpy(d->colors, s->colors,
@@ -107,6 +112,7 @@ efx_meshdata *efx_meshdata_create(const efx_surface_src *src, int count,
         int bad = (s->positions_len && !d->positions) ||
                   (s->normals_len && !d->normals) ||
                   (s->uvs_len && !d->uvs) ||
+                  (s->uvs1_len && !d->uvs1) ||
                   (s->colors_len && !d->colors) ||
                   (s->joints_len && (!d->joints || !d->weights)) ||
                   (s->indices_len && !d->indices);
@@ -131,6 +137,7 @@ void efx_meshdata_destroy(efx_meshdata *md) {
             free(s->positions);
             free(s->normals);
             free(s->uvs);
+            free(s->uvs1);
             free(s->colors);
             free(s->joints);
             free(s->weights);
@@ -320,7 +327,7 @@ static int pending_build(mesh_pending *p, const efx_meshdata *md) {
     }
     size_t floats = 0;
     for (int i = 0; i < md->surface_count; i++) {
-        floats += (size_t)md->surfaces[i].vertex_count * 12;
+        floats += (size_t)md->surfaces[i].vertex_count * 14;
     }
     /* non-indexed surfaces draw through a synthesized identity index
        buffer (the pipeline is always-indexed; see pipeline.c) */
@@ -348,9 +355,9 @@ static int pending_build(mesh_pending *p, const efx_meshdata *md) {
         g->index_count = s->index_count ? s->index_count : s->vertex_count;
         g->interleaved = (const float *)w;
         g->skinned = (md->rig != NULL && s->joints != NULL) ? 1 : 0;
-        /* defaults: normal +z, uv 0, color white */
+        /* defaults: normal +z, uv 0, uv1 = uv0, color white */
         for (int v = 0; v < s->vertex_count; v++) {
-            float *dst = (float *)w + v * 12;
+            float *dst = (float *)w + v * 14;
             dst[0] = s->positions[v * 3];
             dst[1] = s->positions[v * 3 + 1];
             dst[2] = s->positions[v * 3 + 2];
@@ -370,19 +377,26 @@ static int pending_build(mesh_pending *p, const efx_meshdata *md) {
                 dst[6] = 0.0f;
                 dst[7] = 0.0f;
             }
-            if (s->colors) {
-                dst[8] = s->colors[v * 4];
-                dst[9] = s->colors[v * 4 + 1];
-                dst[10] = s->colors[v * 4 + 2];
-                dst[11] = s->colors[v * 4 + 3];
+            if (s->uvs1) {
+                dst[8] = s->uvs1[v * 2];
+                dst[9] = s->uvs1[v * 2 + 1];
             } else {
-                dst[8] = 1.0f;
-                dst[9] = 1.0f;
+                dst[8] = dst[6];
+                dst[9] = dst[7];
+            }
+            if (s->colors) {
+                dst[10] = s->colors[v * 4];
+                dst[11] = s->colors[v * 4 + 1];
+                dst[12] = s->colors[v * 4 + 2];
+                dst[13] = s->colors[v * 4 + 3];
+            } else {
                 dst[10] = 1.0f;
                 dst[11] = 1.0f;
+                dst[12] = 1.0f;
+                dst[13] = 1.0f;
             }
         }
-        w += (size_t)s->vertex_count * 12;
+        w += (size_t)s->vertex_count * 14;
         if (s->indices) {
             g->indices = (const uint32_t *)w;
             memcpy(w, s->indices, (size_t)s->index_count * sizeof(uint32_t));
@@ -462,7 +476,7 @@ static int mesh_build_skin_state(const efx_meshdata *md,
         if (!pending->surfs[i].skinned) {
             continue;
         }
-        size_t bytes = (size_t)s->vertex_count * 12 * sizeof(float);
+        size_t bytes = (size_t)s->vertex_count * 14 * sizeof(float);
         posed[i] = malloc(bytes);
         size_t infl = (size_t)s->vertex_count * 4;
         joints[i] = malloc(infl * sizeof(uint32_t));
@@ -708,7 +722,7 @@ int efx_render_mesh_geometry(uint64_t h, float *positions,
     for (int i = 0; i < m->pending.count; i++) {
         const efx_mesh_gpu_surface *s = &m->pending.surfs[i];
         for (int v = 0; v < s->vertex_count; v++) {
-            const float *src = &s->interleaved[(size_t)v * 12];
+            const float *src = &s->interleaved[(size_t)v * 14];
             positions[(size_t)(vbase + v) * 3 + 0] = src[0];
             positions[(size_t)(vbase + v) * 3 + 1] = src[1];
             positions[(size_t)(vbase + v) * 3 + 2] = src[2];
@@ -945,9 +959,16 @@ int efx_lighting_shade(const efx_material *mat, const efx_light_set *lights,
 
     const float *ambient =
         mat->has_ambient_color ? mat->ambient : lights->ambient;
+    float strength = mat->ambient_map_strength;
+    if (!(strength >= 0.0f)) {
+        strength = 0.0f;
+    } else if (strength > 1.0f) {
+        strength = 1.0f;
+    }
     float col[3];
     for (int c = 0; c < 3; c++) {
-        col[c] = ambient[c] * maps->ambient[c] * albedo[c] +
+        float m_amb = 1.0f + strength * (maps->ambient[c] - 1.0f);
+        col[c] = ambient[c] * m_amb * albedo[c] +
                  mat->emissive[c] * maps->emissive[c];
     }
     for (int i = 0; i < EFX_MAX_POINT_LIGHTS; i++) {

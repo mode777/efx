@@ -65,6 +65,7 @@ video.texture-destroyed: TypeError: using a destroyed resource
 3d.md-idx-frac: RangeError: invalid mesh data
 3d.md-nonidx-div: RangeError: invalid mesh data
 3d.md-norm-short: RangeError: invalid mesh data
+3d.md-uv1-short: RangeError: invalid mesh data
 3d.md-unknown: TypeError: unknown surface option 'pixles'
 3d.md-materials-mismatch: RangeError: materials must have one entry per surface
 3d.md-mat-blend-unknown: TypeError: unknown blend mode
@@ -138,6 +139,14 @@ video.texture-destroyed: TypeError: using a destroyed resource
 4b.alphamask-number: TypeError: expected a Texture or RenderTarget
 4b.channel-unknown: TypeError: unknown diffuse option 'frob'
 4b.material-unknown: TypeError: unknown material option 'albedo'
+4b.ambient-mapchannel: TypeError: mapChannel must be "rgb" or "r"
+4b.ambient-mapchannel-nomap: TypeError: ambient mapChannel requires map
+4b.ambient-strength-type: TypeError: strength must be a number
+4b.ambient-strength-range: RangeError: strength must be Finite and in [0, 1]
+4b.ambient-strength-nomap: TypeError: ambient strength requires map
+4b.ambient-uvset-type: TypeError: uvSet must be a number
+4b.ambient-uvset-range: RangeError: uvSet must be 0 or 1
+4b.ambient-uvset-nomap: TypeError: ambient uvSet requires map
 4b.md-map-length: RangeError: materials must have one entry per surface
 5a.rt-missing-object: TypeError: createRenderTarget requires width and height
 5a.rt-missing-width: TypeError: createRenderTarget requires width and height

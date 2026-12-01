@@ -644,6 +644,78 @@ def gen_cap():
     write(os.path.join(FIX, "cap.bin"), bytes(b.data))
 
 
+def gen_uv1_occlusion():
+    """Second-UV-set and glTF occlusion fixtures: a UV1-only triangle and a
+    two-primitive mesh whose first material carries occlusionTexture
+    (texCoord 1, strength 0.4) and whose second uses unsupported texCoord 2."""
+    b = Bin()
+    pos = b.view(f32([-1, -1, 0, 1, -1, 0, 0, 1, 0]), TARGET_ARRAY)
+    uv1 = b.view(f32([0, 0, 1, 0, 0, 1]), TARGET_ARRAY)
+    idx = b.view(u16([0, 1, 2]), TARGET_ELEMENT, align=2)
+    gltf_uv1 = {
+        "asset": base_asset(),
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"name": "uv1-only", "primitives": [{
+            "attributes": {"POSITION": 0, "TEXCOORD_1": 1},
+            "indices": 2,
+        }]}],
+        "accessors": [
+            {"bufferView": 0, "componentType": COMP_FLOAT, "count": 3,
+             "type": "VEC3"},
+            {"bufferView": 1, "componentType": COMP_FLOAT, "count": 3,
+             "type": "VEC2"},
+            {"bufferView": 2, "componentType": COMP_U16, "count": 3,
+             "type": "SCALAR"},
+        ],
+        "bufferViews": [pos, uv1, idx],
+        "buffers": [{"uri": "uv1_occlusion.bin", "byteLength": b.size()}],
+    }
+    ao = png(2, 2, bytes([
+        0, 0, 0, 255, 64, 64, 64, 255,
+        128, 128, 128, 255, 255, 255, 255, 255,
+    ]))
+    gltf_occ = {
+        "asset": base_asset(),
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"name": "occlusion", "primitives": [
+            {"attributes": {"POSITION": 0, "TEXCOORD_1": 1},
+             "indices": 2, "material": 0},
+            {"attributes": {"POSITION": 0, "TEXCOORD_1": 1},
+             "indices": 2, "material": 1},
+        ]}],
+        "materials": [
+            {"name": "ao", "occlusionTexture": {
+                "index": 0, "texCoord": 1, "strength": 0.4}},
+            {"name": "unsupported", "occlusionTexture": {
+                "index": 0, "texCoord": 2}},
+        ],
+        "samplers": [{"magFilter": 9728, "minFilter": 9728,
+                      "wrapS": 33071, "wrapT": 33071}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "images": [{"uri": "ao.png"}],
+        "accessors": [
+            {"bufferView": 0, "componentType": COMP_FLOAT, "count": 3,
+             "type": "VEC3"},
+            {"bufferView": 1, "componentType": COMP_FLOAT, "count": 3,
+             "type": "VEC2"},
+            {"bufferView": 2, "componentType": COMP_U16, "count": 3,
+             "type": "SCALAR"},
+        ],
+        "bufferViews": [pos, uv1, idx],
+        "buffers": [{"uri": "uv1_occlusion.bin", "byteLength": b.size()}],
+    }
+    write(os.path.join(FIX, "uv1_only.gltf"),
+          json.dumps(gltf_uv1, indent=2) + "\n")
+    write(os.path.join(FIX, "occlusion.gltf"),
+          json.dumps(gltf_occ, indent=2) + "\n")
+    write(os.path.join(FIX, "uv1_occlusion.bin"), bytes(b.data))
+    write(os.path.join(FIX, "ao.png"), ao)
+
+
 def gen_script_probe():
     """Script-local probe assets (default --script resource root) and the
     matching web resource-root fixture that runs the same main.js body."""
@@ -676,6 +748,7 @@ def main():
     gen_bad_image()
     gen_textured_gltf()
     gen_dedup()
+    gen_uv1_occlusion()
     gen_cap()
     gen_quad_glb()
     gen_zip()

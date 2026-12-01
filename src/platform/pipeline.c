@@ -31,14 +31,16 @@ typedef struct {
     uint8_t r, g, b, a;
 } pipe_vertex;
 
-/* interleaved mesh vertex: pos(3f) normal(3f) uv(2f) color(4f) = 48 bytes
+/* interleaved mesh vertex:
+ * pos(3f) normal(3f) uv0(2f) uv1(2f) color(4f) = 56 bytes
  * All attribute slots are present; defaults are filled at upload.
- * The full 4-element layout matches the shader input signature exactly;
+ * The full 5-element layout matches the shader input signature exactly;
  * D3D11 CreateInputLayout returns E_INVALIDARG for partial coverage. */
 typedef struct {
     float x, y, z;
     float nx, ny, nz;
     float u, v;
+    float u1, v1;
     float r, g, b, a;
 } pipe_mesh_vertex;
 
@@ -550,15 +552,15 @@ void efx_pipeline_install(void) {
             /* mesh surfaces always draw indexed; non-indexed surfaces get
                a synthesized identity index buffer at upload (render.c) */
             .index_type = SG_INDEXTYPE_UINT32,
-            /* all four attribute slots are declared so the layout matches
+            /* all five attribute slots are declared so the layout matches
                the shader input signature on every backend (D3D11
-               CreateInputLayout rejects partial coverage); normal/uv are
-               bound but unused until F4 reads them */
+               CreateInputLayout rejects partial coverage) */
             .layout = {.buffers[0].stride = (int)sizeof(pipe_mesh_vertex),
                        .attrs = {[ATTR_mesh_a_pos] = {.format = SG_VERTEXFORMAT_FLOAT3, .offset = 0},
                                  [ATTR_mesh_a_normal] = {.format = SG_VERTEXFORMAT_FLOAT3, .offset = 12},
                                  [ATTR_mesh_a_uv] = {.format = SG_VERTEXFORMAT_FLOAT2, .offset = 24},
-                                 [ATTR_mesh_a_color] = {.format = SG_VERTEXFORMAT_FLOAT4, .offset = 32}}},
+                                 [ATTR_mesh_a_uv1] = {.format = SG_VERTEXFORMAT_FLOAT2, .offset = 32},
+                                 [ATTR_mesh_a_color] = {.format = SG_VERTEXFORMAT_FLOAT4, .offset = 40}}},
             .colors[0] = {.blend = blends[i]},
             .depth = {.compare = SG_COMPAREFUNC_LESS_EQUAL,
                       .write_enabled = true},
@@ -923,6 +925,10 @@ static void mesh_record_surface(const efx_mesh_record *mr, pipe_mesh *m, int i,
     fs->mat_params[0] = mat.shininess;
     fs->mat_params[1] = mat.unlit ? 1.0f : 0.0f;
     fs->mat_params[2] = (float)mat.alpha_mode;
+    fs->ambient_map_params[0] = mat.ambient_map_strength;
+    fs->ambient_map_params[1] = (float)mat.ambient_map_uv;
+    fs->ambient_map_params[2] = (float)mat.ambient_map_channel;
+    fs->ambient_map_params[3] = 0.0f;
 
     /* F4b D3: bind all five maps; absent ones fall back to the engine
        white texture (color maps sample (1,1,1,1); the mask samples

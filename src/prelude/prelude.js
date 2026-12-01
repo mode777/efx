@@ -477,7 +477,7 @@ function __efxMakeHeightfield(image, opts, natives) {
     var blocks = null, maps = null, matHas = 0;
     if (material !== undefined && material !== null) {
         var mf = __efxMaterialWire(material, natives.liveSample);
-        blocks = new Float32Array(21);
+        blocks = new Float32Array(24);
         maps = new Float64Array(5);
         blocks.set(mf.blocks);
         maps.set(mf.maps);
@@ -1576,10 +1576,11 @@ function __efxSampleHandle(sample) {
                                                            : sample;
 }
 
-/* Phong material -> the 21-float block + 5 map-handles wire (the layout of
+/* Phong material -> the 24-float block + 5 map-handles wire (the layout of
  * the bindings' material marshalling); `sample` resolves map resources.
  * Index 20 is has_ambient_color: 1 when the ambient channel supplied a
- * colour, 0 when the surface inherits the scene ambient. */
+ * colour, 0 when the surface inherits the scene ambient. Indices 21..23 are
+ * the ambient map options: channel (0 = rgb, 1 = red), strength, uv set. */
 function __efxMaterialWire(v, sample) {
     if (!__efxIsObject(v)) {
         throw new TypeError('material must be an object');
@@ -1587,7 +1588,7 @@ function __efxMaterialWire(v, sample) {
     __efxCheckKnown(v, { ambient: 1, diffuse: 1, specular: 1, emissive: 1,
                          alphaMask: 1, blend: 1, unlit: 1, alphaMode: 1 },
                     'material');
-    var out = new Float32Array(21);
+    var out = new Float32Array(24);
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 1;     /* ambient */
     out[4] = 1; out[5] = 1; out[6] = 1; out[7] = 1;     /* diffuse */
     out[8] = 0; out[9] = 0; out[10] = 0; out[11] = 1;   /* specular */
@@ -1597,6 +1598,9 @@ function __efxMaterialWire(v, sample) {
     out[18] = 0;                                        /* unlit: false */
     out[19] = 0;                                        /* alphaMode: opaque */
     out[20] = 0;                                        /* ambient: inherit */
+    out[21] = 0;                                        /* ambient channel: rgb */
+    out[22] = 1;                                        /* ambient strength */
+    out[23] = 0;                                        /* ambient uv set: uv0 */
     var maps = new Float64Array(5);                     /* all absent (0) */
     var chan = ['ambient', 'diffuse', 'specular', 'emissive'];
     for (var ci = 0; ci < 4; ci++) {
@@ -1607,12 +1611,57 @@ function __efxMaterialWire(v, sample) {
         if (!__efxIsObject(ch)) {
             throw new TypeError(chan[ci] + ' channel must be an object');
         }
-        __efxCheckKnown(ch, ci === 2 ? { color: 1, shininess: 1, map: 1 }
-                                     : { color: 1, map: 1 }, chan[ci]);
+        __efxCheckKnown(ch, ci === 0
+                             ? { color: 1, map: 1, mapChannel: 1,
+                                 strength: 1, uvSet: 1 }
+                             : ci === 2 ? { color: 1, shininess: 1, map: 1 }
+                                        : { color: 1, map: 1 }, chan[ci]);
         var hasColor = ch['color'] !== undefined;
         var hasMap = ch['map'] !== undefined && ch['map'] !== null;
         if (!hasColor && !(ci === 0 && hasMap)) {
             throw new TypeError(chan[ci] + ' channel requires color');
+        }
+        if (ci === 0) {
+            var mc = ch['mapChannel'];
+            var st = ch['strength'];
+            var us = ch['uvSet'];
+            if (!hasMap) {
+                if (mc !== undefined) {
+                    throw new TypeError('ambient mapChannel requires map');
+                }
+                if (st !== undefined) {
+                    throw new TypeError('ambient strength requires map');
+                }
+                if (us !== undefined) {
+                    throw new TypeError('ambient uvSet requires map');
+                }
+            }
+            if (mc !== undefined) {
+                if (mc !== 'rgb' && mc !== 'r') {
+                    throw new TypeError(
+                        'mapChannel must be "rgb" or "r"');
+                }
+                out[21] = mc === 'r' ? 1 : 0;
+            }
+            if (st !== undefined) {
+                if (typeof st !== 'number') {
+                    throw new TypeError('strength must be a number');
+                }
+                if (!isFinite(st) || st < 0 || st > 1) {
+                    throw new RangeError(
+                        'strength must be Finite and in [0, 1]');
+                }
+                out[22] = st;
+            }
+            if (us !== undefined) {
+                if (typeof us !== 'number') {
+                    throw new TypeError('uvSet must be a number');
+                }
+                if (!isFinite(us) || (us | 0) !== us || us < 0 || us > 1) {
+                    throw new RangeError('uvSet must be 0 or 1');
+                }
+                out[23] = us;
+            }
         }
         if (hasColor) {
             var c = __efxColor(ch['color']);
@@ -1660,7 +1709,7 @@ function __efxMaterialWire(v, sample) {
 }
 
 /* createMeshData(surfaces, materials?, opts?): validate the positional surface list
- * and marshal the concatenated-buffers wire (7 attribute streams +
+ * and marshal the concatenated-buffers wire (8 attribute streams +
  * per-surface lengths + per-surface materials + the optional bounds
  * override). The opts bag is restricted to { bounds?: { min, max } } — each
  * a [x, y, z] array of 3 finite numbers replacing the computed mesh bounds
@@ -1697,12 +1746,12 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
         throw new RangeError('surfaces must hold 1..16 entries');
     }
     var list = surfaces;
-    var surfKnown = { positions: 1, normals: 1, uvs: 1, colors: 1,
+    var surfKnown = { positions: 1, normals: 1, uvs: 1, uvs1: 1, colors: 1,
                       joints: 1, weights: 1, indices: 1 };
     var count = list.length;
-    var lens = new Int32Array(count * 7);
-    var posAll = [], nrmAll = [], uvAll = [], colAll = [], jntAll = [];
-    var wgtAll = [], idxAll = [];
+    var lens = new Int32Array(count * 8);
+    var posAll = [], nrmAll = [], uvAll = [], uv1All = [], colAll = [];
+    var jntAll = [], wgtAll = [], idxAll = [];
     if (materials !== undefined && materials !== null) {
         if (!Array.isArray(materials)) {
             throw new TypeError('materials must be an array');
@@ -1732,6 +1781,8 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
             ? __efxFloat32Array(sv['normals'], 'normals') : [];
         var uvs = sv['uvs'] !== undefined
             ? __efxFloat32Array(sv['uvs'], 'uvs') : [];
+        var uvs1 = sv['uvs1'] !== undefined
+            ? __efxFloat32Array(sv['uvs1'], 'uvs1') : [];
         var cols = sv['colors'] !== undefined
             ? __efxFloat32Array(sv['colors'], 'colors') : [];
         var joints = sv['joints'] !== undefined
@@ -1740,16 +1791,18 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
             ? __efxFloat32Array(sv['weights'], 'weights') : [];
         var idx = sv['indices'] !== undefined
             ? __efxUint32Array(sv['indices']) : [];
-        lens[i * 7] = pos.length;
-        lens[i * 7 + 1] = nrm.length;
-        lens[i * 7 + 2] = uvs.length;
-        lens[i * 7 + 3] = cols.length;
-        lens[i * 7 + 4] = joints.length;
-        lens[i * 7 + 5] = weights.length;
-        lens[i * 7 + 6] = idx.length;
+        lens[i * 8] = pos.length;
+        lens[i * 8 + 1] = nrm.length;
+        lens[i * 8 + 2] = uvs.length;
+        lens[i * 8 + 3] = cols.length;
+        lens[i * 8 + 4] = joints.length;
+        lens[i * 8 + 5] = weights.length;
+        lens[i * 8 + 6] = idx.length;
+        lens[i * 8 + 7] = uvs1.length;
         for (var p = 0; p < pos.length; p++) posAll.push(pos[p]);
         for (p = 0; p < nrm.length; p++) nrmAll.push(nrm[p]);
         for (p = 0; p < uvs.length; p++) uvAll.push(uvs[p]);
+        for (p = 0; p < uvs1.length; p++) uv1All.push(uvs1[p]);
         for (p = 0; p < cols.length; p++) colAll.push(cols[p]);
         for (p = 0; p < joints.length; p++) jntAll.push(joints[p]);
         for (p = 0; p < weights.length; p++) wgtAll.push(weights[p]);
@@ -1757,7 +1810,7 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
     }
     var blocks = null, maps = null, matHas = new Int32Array(count);
     if (materials !== undefined) {
-        blocks = new Float32Array(count * 21);
+        blocks = new Float32Array(count * 24);
         maps = new Float64Array(count * 5);
         for (var mi = 0; mi < count; mi++) {
             var mv = materials[mi];
@@ -1765,7 +1818,7 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
                 continue;
             }
             var mf = __efxMaterialWire(mv, natives.liveSample);
-            blocks.set(mf.blocks, mi * 21);
+            blocks.set(mf.blocks, mi * 24);
             maps.set(mf.maps, mi * 5);
             matHas[mi] = 1;
         }
@@ -1810,6 +1863,7 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
         pos: new Float32Array(posAll),
         nrm: new Float32Array(nrmAll),
         uv: new Float32Array(uvAll),
+        uv1: new Float32Array(uv1All),
         col: new Float32Array(colAll),
         joints: new Uint32Array(jntAll),
         weights: new Float32Array(wgtAll),
@@ -2422,7 +2476,7 @@ function __efxPreludeInstall(efx, natives) {
             var w = __efxMeshDataWire(surfaces, materials, opts, natives);
             return natives.createMeshData(w.count, w.lens, w.pos, w.nrm, w.uv,
                                           w.col, w.joints, w.weights, w.idx,
-                                          w.blocks, w.maps, w.matHas,
+                                          w.uv1, w.blocks, w.maps, w.matHas,
                                           w.bmin, w.bmax);
         };
     }

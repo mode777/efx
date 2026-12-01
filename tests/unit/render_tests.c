@@ -2142,6 +2142,30 @@ static int lighting_maps(void) {
     efx_lighting_shade(&am, &none, world, n, cam, alb, &amap, 1.0f, out);
     if (!feq(out[0], 0.25f) || !feq(out[1], 1.0f)) return fail("ambient map scales ambient");
 
+    /* ambient strength mixes the map toward fully unoccluded */
+    am.ambient_map_strength = 0.5f;
+    amap.ambient[0] = 0.2f;
+    efx_lighting_shade(&am, &none, world, n, cam, alb, &amap, 1.0f, out);
+    if (!feq(out[0], 0.6f) || !feq(out[1], 1.0f)) return fail("ambient strength");
+    am.ambient_map_strength = 0.0f;
+    efx_lighting_shade(&am, &none, world, n, cam, alb, &amap, 1.0f, out);
+    if (!feq(out[0], 1.0f)) return fail("ambient strength zero");
+
+    /* AO affects only ambient: direct and emissive are identical */
+    am.ambient_map_strength = 1.0f;
+    am.ambient[0] = am.ambient[1] = am.ambient[2] = 0.1f;
+    amap.ambient[0] = amap.ambient[1] = amap.ambient[2] = 0.2f;
+    am.diffuse[0] = am.diffuse[1] = am.diffuse[2] = 0.1f;
+    am.emissive[0] = am.emissive[1] = am.emissive[2] = 0.05f;
+    efx_map_samples no_ao = neutral;
+    float ao_lit[4], no_ao_lit[4];
+    efx_lighting_shade(&am, &ls, world, n, cam, alb, &amap, 1.0f, ao_lit);
+    efx_lighting_shade(&am, &ls, world, n, cam, alb, &no_ao, 1.0f, no_ao_lit);
+    for (int c = 0; c < 3; c++) {
+        if (!feq(no_ao_lit[c] - ao_lit[c], 0.1f * (1.0f - 0.2f)))
+            return fail("AO affects only ambient");
+    }
+
     /* specular map scales exactly the specular peak */
     efx_material sp;
     efx_material_default(&sp);
@@ -2731,8 +2755,8 @@ static int skin_sampling(void) {
 
 /* design D3/D4: LBS with per-vertex weight normalization */
 static int skin_lbs(void) {
-    float bind[12] = {1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1};
-    float out[12];
+    float bind[14] = {1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1};
+    float out[14];
     uint32_t joints[4] = {0, 1, 0, 0};
     float palette[32];
     memset(palette, 0, sizeof(palette));

@@ -128,9 +128,10 @@ typedef struct efx_fog {
  * may reference a Texture or a RenderTarget (texture coercion).
  *
  * This struct is marshalled as a parallel float block (channels + shininess
- * + blend + unlit + alpha_mode + has_ambient_color); adding a field means
- * updating every copy together: src/prelude/prelude.js __efxMaterialWire,
- * src/web/js/core.js __efxMaterial, src/api/api_3d.c wire_mat_from_block,
+ * + blend + unlit + alpha_mode + has_ambient_color + ambient map options);
+ * adding a field means updating every copy together: src/prelude/prelude.js
+ * __efxMaterialWire, src/web/js/core.js __efxMaterial,
+ * src/api/api_3d.c wire_mat_from_block,
  * src/web/bridge_render3d.c bridge_mat_from_wire, and the web createMeshData
  * stride in src/web/js/audio.js. */
 typedef struct efx_material {
@@ -148,6 +149,9 @@ typedef struct efx_material {
     int unlit;      /* 1 = bypass lighting: diffuse color × map × albedo (F14+) */
     int alpha_mode; /* EFX_ALPHA_*: opaque (default) / mask / blend */
     int has_ambient_color; /* 1 = material ambient replaces the scene ambient */
+    int ambient_map_channel;   /* 0 = sample rgb, 1 = sample red as scalar */
+    float ambient_map_strength; /* 0..1, mix(1, sample, strength) */
+    int ambient_map_uv;        /* 0 = uvs, 1 = uvs1 */
 } efx_material;
 
 /* documented default material: white diffuse Phong, no maps */
@@ -338,18 +342,19 @@ typedef struct efx_surface_src {
     int positions_len;   /* floats, %3 == 0, > 0 */
     int normals_len;     /* floats, %3 == 0, 0 = absent */
     int uvs_len;         /* floats, %2 == 0, 0 = absent */
+    int uvs1_len;        /* floats, %2 == 0, 0 = absent (glTF TEXCOORD_1) */
     int colors_len;      /* floats, %4 == 0, 0 = absent */
     int joints_len;      /* uint32 count, 0 or vertex_count * 4 (F6c) */
     int weights_len;     /* float count, 0 or vertex_count * 4 (F6c) */
     int indices_len;     /* uint32 count, %3 == 0, 0 = non-indexed */
-    const float *positions, *normals, *uvs, *colors, *weights;
+    const float *positions, *normals, *uvs, *uvs1, *colors, *weights;
     const uint32_t *joints;
     const uint32_t *indices;
 } efx_surface_src;
 
 typedef struct efx_surface {
     int vertex_count, index_count;
-    float *positions, *normals, *uvs, *colors; /* NULL when absent */
+    float *positions, *normals, *uvs, *uvs1, *colors; /* NULL when absent */
     uint32_t *joints;                          /* NULL when static (F6c) */
     float *weights;                            /* NULL when static (F6c) */
     uint32_t *indices;                          /* NULL when non-indexed */
@@ -393,7 +398,7 @@ void efx_meshdata_set_rig(efx_meshdata *md, efx_rig *rig);
 void efx_rig_free(efx_rig *rig);
 
 /* one GPU surface as handed to the sink: vertices interleaved
- * pos(3f) normal(3f) uv(2f) color(4f) = 12 floats/vertex;
+ * pos(3f) normal(3f) uv0(2f) uv1(2f) color(4f) = 14 floats/vertex;
  * absent attributes are filled with deterministic defaults */
 typedef struct efx_mesh_gpu_surface {
     int vertex_count, index_count;
@@ -535,7 +540,7 @@ int efx_render_mesh_find_clip(uint64_t h, const char *name);
  * touched). Returns EFX_RENDER_OK / ERR_HANDLE (bad or rig-less mesh) /
  * ERR_INDEX (clip index out of range). */
 int efx_render_mesh_pose(uint64_t h, const efx_pose_sample *samples, int count);
-/* posed interleaved CPU vertices for a surface (12 floats/vertex) and the
+/* posed interleaved CPU vertices for a surface (14 floats/vertex) and the
  * monotonic pose revision used to skip redundant GPU uploads; NULL/0 when the
  * mesh is static or the surface is out of range. */
 const float *efx_render_mesh_posed(uint64_t h, int surface);

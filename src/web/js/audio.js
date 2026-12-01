@@ -314,7 +314,7 @@
             return new EfxMeshData(id);
         },
         createMeshData: function (count, lens, pos, nrm, uv, col, joints,
-                                  weights, idx, blocks, maps, matHas,
+                                  weights, idx, uv1, blocks, maps, matHas,
                                   bmin, bmax) {
             var id = bridge['_efx_bridge_meshdata_create'](count);
             if (!id) {
@@ -322,19 +322,20 @@
             }
             var bad = 0;
             try {
-                var L = lens, o = [0, 0, 0, 0, 0, 0, 0];
+                var L = lens, o = [0, 0, 0, 0, 0, 0, 0, 0];
                 for (var i = 0; i < count; i++) {
-                    var pPtr = mallocCopyF32(pos.subarray(o[0], o[0] += L[i * 7]));
-                    var nPtr = mallocCopyF32(nrm.subarray(o[1], o[1] += L[i * 7 + 1]));
-                    var uPtr = mallocCopyF32(uv.subarray(o[2], o[2] += L[i * 7 + 2]));
-                    var cPtr = mallocCopyF32(col.subarray(o[3], o[3] += L[i * 7 + 3]));
-                    var jPtr = mallocCopyU32(joints.subarray(o[4], o[4] += L[i * 7 + 4]));
-                    var wPtr = mallocCopyF32(weights.subarray(o[5], o[5] += L[i * 7 + 5]));
-                    var iPtr = mallocCopyU32(idx.subarray(o[6], o[6] += L[i * 7 + 6]));
+                    var pPtr = mallocCopyF32(pos.subarray(o[0], o[0] += L[i * 8]));
+                    var nPtr = mallocCopyF32(nrm.subarray(o[1], o[1] += L[i * 8 + 1]));
+                    var uPtr = mallocCopyF32(uv.subarray(o[2], o[2] += L[i * 8 + 2]));
+                    var cPtr = mallocCopyF32(col.subarray(o[3], o[3] += L[i * 8 + 3]));
+                    var jPtr = mallocCopyU32(joints.subarray(o[4], o[4] += L[i * 8 + 4]));
+                    var wPtr = mallocCopyF32(weights.subarray(o[5], o[5] += L[i * 8 + 5]));
+                    var iPtr = mallocCopyU32(idx.subarray(o[6], o[6] += L[i * 8 + 6]));
+                    var u1Ptr = mallocCopyF32(uv1.subarray(o[7], o[7] += L[i * 8 + 7]));
                     var rc = bridge['_efx_bridge_meshdata_surface'](id, i,
-                        pPtr, L[i * 7], nPtr, L[i * 7 + 1], uPtr, L[i * 7 + 2],
-                        cPtr, L[i * 7 + 3], jPtr, L[i * 7 + 4], wPtr,
-                        L[i * 7 + 5], iPtr, L[i * 7 + 6]);
+                        pPtr, L[i * 8], nPtr, L[i * 8 + 1], uPtr, L[i * 8 + 2],
+                        cPtr, L[i * 8 + 3], jPtr, L[i * 8 + 4], wPtr,
+                        L[i * 8 + 5], iPtr, L[i * 8 + 6], u1Ptr, L[i * 8 + 7]);
                     bridge['_free'](pPtr);
                     bridge['_free'](nPtr);
                     bridge['_free'](uPtr);
@@ -342,6 +343,7 @@
                     bridge['_free'](jPtr);
                     bridge['_free'](wPtr);
                     bridge['_free'](iPtr);
+                    bridge['_free'](u1Ptr);
                     if (rc !== 0) {
                         bad = 1; /* deferred: geometry errors surface at commit */
                     }
@@ -356,8 +358,8 @@
                         if (!matHas[mi]) {
                             continue;
                         }
-                        var mptr = mallocCopyF32(blocks.subarray(mi * 21,
-                                                                 mi * 21 + 21));
+                        var mptr = mallocCopyF32(blocks.subarray(mi * 24,
+                                                                 mi * 24 + 24));
                         var mapsptr = mallocCopyF64(maps.subarray(mi * 5,
                                                                   mi * 5 + 5));
                         bridge['_efx_bridge_meshdata_set_material'](
