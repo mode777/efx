@@ -1382,13 +1382,13 @@ static int shadow_fit(void) {
     const float aspect = 4.0f / 3.0f;
 
     efx_shadow_fit fit0, fit_d, fit_f;
-    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0,
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, EFX_SHADOW_DISTANCE,
                                EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
         return fail("fit failed");
-    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0,
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, EFX_SHADOW_DISTANCE,
                                EFX_SHADOW_MAP_SIZE, 1, 0, &fit_d))
         return fail("fit depth remap failed");
-    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0,
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, EFX_SHADOW_DISTANCE,
                                EFX_SHADOW_MAP_SIZE, 0, 1, &fit_f))
         return fail("fit rt flip failed");
 
@@ -1427,7 +1427,10 @@ static int shadow_fit(void) {
     t_normalize(up);
     float t = tanf(cam.fov * (float)(M_PI / 180.0) * 0.5f);
     for (int i = 0; i < 8; i++) {
-        float d = (i & 4) ? cam.far_z : cam.near_z;
+        float shadow_far = cam.far_z < EFX_SHADOW_DISTANCE
+                               ? cam.far_z
+                               : EFX_SHADOW_DISTANCE;
+        float d = (i & 4) ? shadow_far : cam.near_z;
         float hh = t * d, hw = hh * aspect;
         float sx = (i & 1) ? 1.0f : -1.0f;
         float sy = (i & 2) ? 1.0f : -1.0f;
@@ -1459,10 +1462,22 @@ static int shadow_fit(void) {
             return fail("flipped raster corner outside clip");
     }
 
+    /* The near fit is smaller than a full-far-plane fit, and a receiver beyond
+       the fixed range falls outside the map (treated as lit by the shader). */
+    efx_shadow_fit fit_long;
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, cam.far_z,
+                               EFX_SHADOW_MAP_SIZE, 0, 0, &fit_long))
+        return fail("full-range fit failed");
+    if (!(fit0.extent < fit_long.extent))
+        return fail("bounded fit is not smaller");
+    if (efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, 0.0f,
+                              EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
+        return fail("zero shadow distance accepted");
+
     /* Caster depth coverage: a caster behind the camera still lands in z. */
     efx_shadow_bounds caster = {{-1, 0, 9}, {1, 3, 11}};
     efx_shadow_fit fitc;
-    if (!efx_shadow_fit_camera(&cam, aspect, light, &caster, 1,
+    if (!efx_shadow_fit_camera(&cam, aspect, light, &caster, 1, EFX_SHADOW_DISTANCE,
                                EFX_SHADOW_MAP_SIZE, 0, 0, &fitc))
         return fail("fit with caster failed");
     float cc[3] = {0, 1.5f, 10};
@@ -1474,15 +1489,15 @@ static int shadow_fit(void) {
     /* Vertical / near-vertical light uses the +Z fallback up. */
     const float vertical[3] = {0, -1, 0};
     const float near_vertical[3] = {0.001f, -1, 0};
-    if (!efx_shadow_fit_camera(&cam, aspect, vertical, NULL, 0,
+    if (!efx_shadow_fit_camera(&cam, aspect, vertical, NULL, 0, EFX_SHADOW_DISTANCE,
                                EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
         return fail("vertical light fit");
-    if (!efx_shadow_fit_camera(&cam, aspect, near_vertical, NULL, 0,
+    if (!efx_shadow_fit_camera(&cam, aspect, near_vertical, NULL, 0, EFX_SHADOW_DISTANCE,
                                EFX_SHADOW_MAP_SIZE, 0, 0, &fit0))
         return fail("near-vertical light fit");
 
     /* Texel snap: the light-space box center is a whole-texel multiple. */
-    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, 16, 0, 0,
+    if (!efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, EFX_SHADOW_DISTANCE, 16, 0, 0,
                                &fit0))
         return fail("texel-snap fit");
     for (int k = 0; k < 2; k++) {
@@ -1492,12 +1507,12 @@ static int shadow_fit(void) {
     }
 
     /* Degenerate inputs fail closed. */
-    if (efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, 0, 0, 0, &fit0))
+    if (efx_shadow_fit_camera(&cam, aspect, light, NULL, 0, EFX_SHADOW_DISTANCE, 0, 0, 0, &fit0))
         return fail("zero map size accepted");
-    if (efx_shadow_fit_camera(&cam, 0, light, NULL, 0, 16, 0, 0, &fit0))
+    if (efx_shadow_fit_camera(&cam, 0, light, NULL, 0, EFX_SHADOW_DISTANCE, 16, 0, 0, &fit0))
         return fail("zero aspect accepted");
     const float zero_dir[3] = {0, 0, 0};
-    if (efx_shadow_fit_camera(&cam, aspect, zero_dir, NULL, 0, 16, 0, 0,
+    if (efx_shadow_fit_camera(&cam, aspect, zero_dir, NULL, 0, EFX_SHADOW_DISTANCE, 16, 0, 0,
                               &fit0))
         return fail("zero light dir accepted");
 
