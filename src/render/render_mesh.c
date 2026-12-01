@@ -943,9 +943,11 @@ int efx_lighting_shade(const efx_material *mat, const efx_light_set *lights,
                   camera_pos[2] - world_pos[2]};
     lnormalize3(V, V);
 
+    const float *ambient =
+        mat->has_ambient_color ? mat->ambient : lights->ambient;
     float col[3];
     for (int c = 0; c < 3; c++) {
-        col[c] = mat->ambient[c] * maps->ambient[c] * albedo[c] +
+        col[c] = ambient[c] * maps->ambient[c] * albedo[c] +
                  mat->emissive[c] * maps->emissive[c];
     }
     for (int i = 0; i < EFX_MAX_POINT_LIGHTS; i++) {

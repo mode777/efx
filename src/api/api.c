@@ -1343,9 +1343,32 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
             JS_FreeValue(ctx, ch);
             return -1;
         }
-        if (efx_api_read_channel_color(ctx, ch, chan_keys[i], outs[i]) != 0) {
+        JSValue cv = JS_GetPropertyStr(ctx, ch, "color");
+        int has_color = !JS_IsUndefined(cv);
+        JS_FreeValue(ctx, cv);
+        if (i == 0) {
+            JSValue mv = JS_GetPropertyStr(ctx, ch, "map");
+            int has_map = !JS_IsUndefined(mv) && !JS_IsNull(mv);
+            JS_FreeValue(ctx, mv);
+            if (!has_color && !has_map) {
+                JS_FreeValue(ctx, ch);
+                JS_ThrowTypeError(ctx,
+                                  "ambient channel requires color or map");
+                return -1;
+            }
+        } else if (!has_color) {
             JS_FreeValue(ctx, ch);
+            JS_ThrowTypeError(ctx, "%s channel requires color", chan_keys[i]);
             return -1;
+        }
+        if (has_color) {
+            if (efx_api_read_channel_color(ctx, ch, chan_keys[i], outs[i]) != 0) {
+                JS_FreeValue(ctx, ch);
+                return -1;
+            }
+            if (i == 0) {
+                out->has_ambient_color = 1;
+            }
         }
         if (efx_api_read_material_map(ctx, ch, chan_keys[i], mouts[i]) != 0) {
             JS_FreeValue(ctx, ch);

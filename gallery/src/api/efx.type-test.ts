@@ -14,6 +14,12 @@ efx.graphics.setFog(null);
 efx.graphics.setShadows(true);
 efx.graphics.setShadows(false);
 
+efx.graphics.setAmbientLight([0.1, 0.12, 0.16, 1]);
+efx.graphics.setAmbientLight([0.1, 0.12, 0.16]);
+efx.graphics.setAmbientLight(null);
+// @ts-expect-error — ambient is a 3- or 4-component color
+efx.graphics.setAmbientLight([0.1, 0.2]);
+
 const cube: EfxMesh = efx.graphics.createMesh(efx.graphics.makeCube({ size: 1 }));
 cube.setSurfaceMaterial(0, {
   ambient: { color: [0.1, 0.1, 0.1, 1] },
@@ -28,6 +34,11 @@ const mat: Material = { diffuse: { color: [0.8, 0.3, 0.2, 1] } };
 const matBlend: Material = { blend: 'additive' };
 const matInherit: Material = { blend: null };
 const matUnlit: Material = { unlit: true, diffuse: { color: [1, 1, 1, 1] } };
+const matAmbientInherit: Material = { ambient: { map: efx.graphics.whiteTexture } };
+const matAmbientOverride: Material = { ambient: { color: [0, 0, 0, 1] } };
+const matAmbientOverrideMap: Material = { ambient: { color: [0, 0, 0, 1], map: null } };
+// @ts-expect-error — an ambient channel needs a color or a map
+const matAmbientEmpty: Material = { ambient: {} };
 const matAlphaModes: Material[] = [
   { alphaMode: 'opaque' },
   { alphaMode: 'mask', alphaMask: null },

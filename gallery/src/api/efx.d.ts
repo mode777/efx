@@ -974,7 +974,7 @@ interface MeshSurfaceData {
 }
 
 /**
- * An ambient/diffuse/emissive Phong channel.
+ * A diffuse/emissive Phong channel.
  *
  * @group Values
  */
@@ -984,6 +984,21 @@ interface PhongChannel {
   /** Optional modulating texture (or render target); `null`/omitted means none. */
   map?: EfxSample | null;
 }
+
+/**
+ * The ambient material channel. Its colour is optional: when omitted, the
+ * surface inherits the scene ambient (`efx.graphics.setAmbientLight`), and a
+ * supplied map still modulates that inherited colour. A supplied colour
+ * replaces the scene ambient for that surface, including black as an explicit
+ * opt-out.
+ *
+ * At least one of `color` or `map` is required.
+ *
+ * @group Values
+ */
+type AmbientChannel =
+  | { color: Color; map?: EfxSample | null }
+  | { color?: Color; map: EfxSample };
 
 /**
  * The specular Phong channel (adds a shininess exponent).
@@ -1016,8 +1031,12 @@ interface SpecularChannel {
  * @group Values
  */
 interface Material {
-  /** Ambient channel (default black). */
-  ambient?: PhongChannel;
+  /**
+   * Ambient channel. Omit it (or omit `color`) to inherit the scene ambient;
+   * a supplied colour overrides the scene ambient for this surface. A map
+   * modulates the effective colour.
+   */
+  ambient?: AmbientChannel;
   /** Diffuse channel (default white). */
   diffuse?: PhongChannel;
   /** Specular channel (default black, shininess 32). */
@@ -1031,9 +1050,10 @@ interface Material {
   /**
    * Bypass the lighting equation (default `false`). When `true`, the shaded
    * color is the `diffuse` channel color × its `diffuse` map × the albedo, with
-   * no light contribution; `ambient`, `specular`, `emissive`, and all lights are
-   * ignored. `alphaMask`, `alphaMode`, and `blend` still apply. Use for skies,
-   * UI, and other surfaces that should show their texture exactly as authored.
+   * no light contribution; `ambient`, `specular`, `emissive`, the scene ambient,
+   * and all lights are ignored. `alphaMask`, `alphaMode`, and `blend` still
+   * apply. Use for skies, UI, and other surfaces that should show their texture
+   * exactly as authored.
    */
   unlit?: boolean;
   /**
@@ -2564,6 +2584,21 @@ interface EfxGraphics {
    * @param opts - Light options, or `null` to disable it.
    */
   setDirectionalLight(opts: DirectionalLightOptions | null): void;
+  /**
+   * Set the scene ambient light, the flat unshadowed fill used by lit mesh
+   * surfaces that do not supply their own `Material.ambient` colour.
+   *
+   * A material's explicit ambient colour replaces this colour for that surface;
+   * an omitted colour inherits the value captured when each `drawMesh` was
+   * recorded, so a mid-frame change affects only later draws. The state
+   * persists across frames until changed, like the lights and cameras, and a
+   * game swap resets it to black. Unlit materials, 2D quads, billboards, and
+   * particles ignore it. It is applied before fog and is not scaled by
+   * directional shadows.
+   *
+   * @param color - Ambient color, or `null` to disable it (the default black).
+   */
+  setAmbientLight(color: Color | null): void;
   /**
    * Set the engine-wide fog (mesh draws only; unlit materials are
    * unaffected). Distance-based: linear `near`→`far` ramp, or exponential

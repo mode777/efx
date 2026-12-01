@@ -32,7 +32,8 @@ static const efx_material DEFAULT_MATERIAL = {
     .shininess = 32.0f,
     .blend = EFX_BLEND_INHERIT,
     .unlit = 0,
-    .alpha_mode = EFX_ALPHA_OPAQUE};
+    .alpha_mode = EFX_ALPHA_OPAQUE,
+    .has_ambient_color = 0};
 
 static void apply_default_state(void) {
     R.camera = DEFAULT_CAMERA2D;
@@ -341,6 +342,13 @@ void efx_render_set_directional_light(const efx_dir_light *light) {
     }
     R.lights.directional = *light;
     R.lights.directional.enabled = 1;
+}
+
+void efx_render_set_ambient_light(const float rgba[4]) {
+    ensure_state();
+    for (int i = 0; i < 4; i++) {
+        R.lights.ambient[i] = rgba ? rgba[i] : 0.0f;
+    }
 }
 
 void efx_render_lights(efx_light_set *out) {

@@ -1065,6 +1065,35 @@ The ray `{ origin, direction }` (eye position, unit direction); throws `Error` b
 
 ***
 
+### setAmbientLight()
+
+> **setAmbientLight**(`color`): `void`
+
+Set the scene ambient light, the flat unshadowed fill used by lit mesh
+surfaces that do not supply their own `Material.ambient` colour.
+
+A material's explicit ambient colour replaces this colour for that surface;
+an omitted colour inherits the value captured when each `drawMesh` was
+recorded, so a mid-frame change affects only later draws. The state
+persists across frames until changed, like the lights and cameras, and a
+game swap resets it to black. Unlit materials, 2D quads, billboards, and
+particles ignore it. It is applied before fog and is not scaled by
+directional shadows.
+
+#### Parameters
+
+##### color
+
+[`Color`](../type-aliases/Color.md) \| `null`
+
+Ambient color, or `null` to disable it (the default black).
+
+#### Returns
+
+`void`
+
+***
+
 ### setBlendMode()
 
 > **setBlendMode**(`mode`): `void`

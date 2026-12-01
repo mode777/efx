@@ -652,6 +652,7 @@ static int f4a_js(void) {
         "efx.graphics.setLight(0, { pos: [3,4,2], color: [1,0.95,0.9,1], range: 20 });"
         "efx.graphics.setDirectionalLight({ dir: [-0.5,-1,-0.3], color: [0.2,0.25,0.35,1] });"
         "efx.graphics.setShadows(true);"
+        "efx.graphics.setAmbientLight([0.1,0.2,0.3,1]);"
         "const P=[0,0,0, 1,0,0, 0,1,0];"
         "const M={ ambient:{color:[0.05,0.05,0.05,1]},"
         "  diffuse:{color:[0.8,0.3,0.2,1]},"
@@ -663,7 +664,11 @@ static int f4a_js(void) {
         "mesh.setSurfaceMaterial( 0, { diffuse:{color:[0.1,0.2,0.3,1]} });"
         "efx.graphics.setCamera3D([0,2,5], [0,0,0], 60);"
         "efx.graphics.drawMesh(mesh);"
+        "efx.graphics.setAmbientLight([0.9,0.8,0.7,1]);"
         T_HELPER
+        "t(()=>efx.graphics.setAmbientLight(), TypeError);"
+        "t(()=>efx.graphics.setAmbientLight([0.1,0.2]), RangeError);"
+        "t(()=>efx.graphics.setAmbientLight('blue'), TypeError);"
         "t(()=>efx.graphics.setShadows(), TypeError);"
         "t(()=>efx.graphics.setShadows(1), TypeError);"
         "t(()=>efx.graphics.setLight(4,{pos:[0,0,0],color:[1,1,1,1]}), RangeError);"
@@ -674,6 +679,7 @@ static int f4a_js(void) {
         "t(()=>mesh.setSurfaceMaterial( 0, {diffuse:{color:[1,1,1,1],map:1}}), TypeError);"
         "t(()=>efx.graphics.createMeshData([{positions:P}], []), RangeError);"
         "t(()=>efx.graphics.createMeshData([{positions:P}], [{specular:{color:[1,1,1,1],shininess:0}}]), RangeError);"
+        "efx.graphics.setAmbientLight(null);"
         "mesh.destroy(); md.destroy();";
     REQUIRE(!ok_js(code), "f4a js");
     REQUIRE(efx_render_shadows(), "shadow state set from js");
@@ -684,6 +690,15 @@ static int f4a_js(void) {
     REQUIRE(feq(r[0].u.mesh.lights.points[0].range, 20),
             "light range snapshot");
     REQUIRE(r[0].u.mesh.lights.directional.enabled, "directional snapshot");
+    REQUIRE(feq(r[0].u.mesh.lights.ambient[0], 0.1f) &&
+                feq(r[0].u.mesh.lights.ambient[1], 0.2f) &&
+                feq(r[0].u.mesh.lights.ambient[2], 0.3f),
+            "scene ambient snapshot and invalid-call atomicity");
+    efx_light_set ls;
+    efx_render_lights(&ls);
+    REQUIRE(feq(ls.ambient[0], 0) && feq(ls.ambient[1], 0) &&
+                feq(ls.ambient[2], 0),
+            "setAmbientLight(null) disables");
     end_js();
     return 0;
 }
@@ -705,9 +720,11 @@ static int f4b_js(void) {
         "const mesh=efx.graphics.createMesh(md);"
         "efx.graphics.setCamera3D([0,0,5], [0,0,0], 60);"
         "efx.graphics.drawMesh(mesh);"
+        "mesh.setSurfaceMaterial(0,{ambient:{map:tex}});"
+        T_HELPER
+        "t(()=>mesh.setSurfaceMaterial(0,{ambient:{}}), TypeError);"
         "tex.destroy();"                 /* retained by the bound map */
         "efx.graphics.drawMesh(mesh);"        /* still renders (no throw) */
-        T_HELPER
         "t(()=>mesh.setSurfaceMaterial(0,{diffuse:{color:[1,1,1,1],map:tex}}), TypeError);"
         "t(()=>mesh.setSurfaceMaterial(0,{diffuse:{color:[1,1,1,1],map:1}}), TypeError);"
         "t(()=>mesh.setSurfaceMaterial(0,{alphaMask:5}), TypeError);"
@@ -2072,7 +2089,7 @@ static int graphics_ns_js(void) {
         "  'makeCapsule', 'makeCube', 'makeHeightfield', 'makePlane',"
         "  'makeSphere',"
         "  'screenRay',"
-        "  'setBlendMode', 'setCamera2D', 'setCamera3D',"
+        "  'setAmbientLight', 'setBlendMode', 'setCamera2D', 'setCamera3D',"
          "  'setClearColor', 'setDirectionalLight', 'setFog', 'setLight',"
         "  'setPostEffects', 'setRenderScale', 'setShadows'];"
         "for (var i = 0; i < names.length; i++) {"

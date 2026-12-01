@@ -217,6 +217,9 @@
             bridge['_efx_bridge_set_directional_light'](enabled, dx, dy, dz,
                                                         r, g, b, a);
         },
+        setAmbientLight: function (enabled, r, g, b, a) {
+            bridge['_efx_bridge_set_ambient_light'](enabled, r, g, b, a);
+        },
         setFog: function (enabled, mode, r, g, b, a, nearZ, farZ, density) {
             bridge['_efx_bridge_set_fog'](enabled, mode, r, g, b, a,
                                           nearZ, farZ, density);
@@ -353,8 +356,8 @@
                         if (!matHas[mi]) {
                             continue;
                         }
-                        var mptr = mallocCopyF32(blocks.subarray(mi * 20,
-                                                                 mi * 20 + 20));
+                        var mptr = mallocCopyF32(blocks.subarray(mi * 21,
+                                                                 mi * 21 + 21));
                         var mapsptr = mallocCopyF64(maps.subarray(mi * 5,
                                                                   mi * 5 + 5));
                         bridge['_efx_bridge_meshdata_set_material'](

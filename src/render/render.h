@@ -103,6 +103,7 @@ typedef struct efx_dir_light {
 typedef struct efx_light_set {
     efx_point_light points[EFX_MAX_POINT_LIGHTS];
     efx_dir_light directional;
+    float ambient[4];  /* scene ambient (rgb used); zero = disabled */
 } efx_light_set;
 
 /* Fog (plain value state, snapshot into mesh records at record time like
@@ -127,9 +128,9 @@ typedef struct efx_fog {
  * may reference a Texture or a RenderTarget (texture coercion).
  *
  * This struct is marshalled as a parallel float block (channels + shininess
- * + blend + unlit + alpha_mode); adding a field means updating every copy
- * together: src/prelude/prelude.js __efxMaterialWire, src/web/js/core.js
- * __efxMaterial, src/api/api_3d.c wire_mat_from_block,
+ * + blend + unlit + alpha_mode + has_ambient_color); adding a field means
+ * updating every copy together: src/prelude/prelude.js __efxMaterialWire,
+ * src/web/js/core.js __efxMaterial, src/api/api_3d.c wire_mat_from_block,
  * src/web/bridge_render3d.c bridge_mat_from_wire, and the web createMeshData
  * stride in src/web/js/audio.js. */
 typedef struct efx_material {
@@ -146,6 +147,7 @@ typedef struct efx_material {
     int blend;      /* EFX_BLEND_* override, or EFX_BLEND_INHERIT (frame state) */
     int unlit;      /* 1 = bypass lighting: diffuse color × map × albedo (F14+) */
     int alpha_mode; /* EFX_ALPHA_*: opaque (default) / mask / blend */
+    int has_ambient_color; /* 1 = material ambient replaces the scene ambient */
 } efx_material;
 
 /* documented default material: white diffuse Phong, no maps */
@@ -454,9 +456,11 @@ int efx_render_screen_ray(double sx, double sy, double extent_w,
                           float out_dir[3]);
 
 /* fixed light bank (ADR 0026); NULL disables the slot / the single
- * directional light. Slot outside 0..EFX_MAX_POINT_LIGHTS-1 is ignored. */
+ * directional light. Slot outside 0..EFX_MAX_POINT_LIGHTS-1 is ignored.
+ * The scene ambient lives in the same bank (zero/black disables). */
 void efx_render_set_point_light(int slot, const efx_point_light *light);
 void efx_render_set_directional_light(const efx_dir_light *light);
+void efx_render_set_ambient_light(const float rgba[4]);
 void efx_render_lights(efx_light_set *out);
 
 /* engine-wide fog (value snapshot into mesh records at record time); NULL
