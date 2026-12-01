@@ -19,7 +19,7 @@ const ao = efx.graphics.createTexture(
     efx.graphics.createImageData(W, H, px),
     { filter: 'nearest', wrap: 'clamp' });
 
-const S = 20;
+const S = 3;
 const plane = efx.graphics.createMesh(efx.graphics.createMeshData([{
     positions: [-S, -S, 0, S, -S, 0, S, S, 0, -S, S, 0],
     normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
