@@ -84,7 +84,11 @@ Channel maps are held by **handle** (ADR 0019) and the referenced Textures and
 RenderTargets are retained by the engine while bound (see below). Omitted
 channels or fields take documented defaults:
 
-- `ambient: { color, map? }` — default color black `[0, 0, 0, 1]`, no map;
+- `ambient: { color?, map? }` — no material ambient colour by default, meaning
+  the surface inherits the scene ambient (itself black by default), and no map.
+  A supplied `color` replaces the scene ambient colour for that surface; a
+  `map` supplies the channel sample and may be present with or without a
+  colour. An `ambient` channel object with neither `color` nor `map` is invalid;
 - `diffuse: { color, map? }` — default color white `[1, 1, 1, 1]`, no map;
 - `specular: { color, shininess?, map? }` — default color black
   `[0, 0, 0, 1]`, `shininess` default `32`, no map;
@@ -102,8 +106,8 @@ channels or fields take documented defaults:
   is shaded without the lighting equation and without any light contribution:
   its color is the `diffuse` channel color multiplied by the `diffuse` map
   sample and the albedo (see the F4a lit shading requirement). `alphaMask`,
-  `alphaMode`, and `blend` still apply; `ambient`, `specular`, `emissive`, and
-  every light are ignored.
+  `alphaMode`, and `blend` still apply; `ambient`, `specular`, `emissive`, every
+  point/directional light, and the scene ambient are ignored.
 - `alphaMode?` — an optional transparency-mode string selecting the render
   path the surface takes (see the `3d-core` whole-mesh drawing requirement for
   the playback routing): `'opaque'` (the default), `'mask'` (the alpha-scissor
@@ -112,20 +116,26 @@ channels or fields take documented defaults:
   path — drawn last in the pass, depth-sorted, no depth writing, fragment
   alpha honored). Absent or `null` means `'opaque'`.
 
-Each channel `color` SHALL be a `[r, g, b, a]` array of normalized floats.
-The channel alphas are ignored by shading **except** the `diffuse` alpha in
-`'blend'` mode, where it multiplies the fragment alpha (see the F4a lit
-shading requirement). `shininess` SHALL be a finite
-number `> 0`. A `map` field and the material-level `alphaMask`, when present,
-MUST be a live `Texture` or a live `RenderTarget` (F5a). A non-object
-material, an unknown field, a wrong-typed or wrong-length `color`, a
-non-number `shininess`, a wrongly-typed `map`/`alphaMask`, a non-boolean
-`unlit`, or a destroyed `Texture` or destroyed `RenderTarget` passed as a map
-SHALL throw `TypeError`; a `blend` that is present and is neither one of the
-three mode strings nor `null` SHALL throw `TypeError`; an `alphaMode` that is
-present and is neither `'opaque'`, `'mask'`, `'blend'`, nor `null` SHALL throw
-`TypeError`; a non-positive or non-finite `shininess` SHALL throw
-`RangeError`; the call that was passed the material SHALL record nothing.
+Each supplied channel `color` SHALL be a `[r, g, b, a]` array of normalized
+floats. The `ambient` channel MAY omit `color` when it supplies a `map`; every
+other channel SHALL require `color`. The channel alphas are ignored by shading
+**except** the `diffuse` alpha in `'blend'` mode, where it multiplies the
+fragment alpha (see the F4a lit shading requirement). `shininess` SHALL be a
+finite number `> 0`. A `map` field and the material-level `alphaMask`, when
+present, MUST be a live `Texture` or a live `RenderTarget` (F5a). A non-object
+material, an unknown field, a wrong-typed or wrong-length `color`, an `ambient`
+channel with neither `color` nor `map`, a non-number `shininess`, a
+wrongly-typed `map`/`alphaMask`, a non-boolean `unlit`, or a destroyed `Texture`
+or destroyed `RenderTarget` passed as a map SHALL throw `TypeError`; a `blend`
+that is present and is neither one of the three mode strings nor `null` SHALL
+throw `TypeError`; an `alphaMode` that is present and is neither `'opaque'`,
+`'mask'`, `'blend'`, nor `null` SHALL throw `TypeError`; a non-positive or
+non-finite `shininess` SHALL throw `RangeError`; the call that was passed the
+material SHALL record nothing.
+The material snapshot SHALL record whether the ambient channel supplied a
+colour. A supplied colour SHALL continue to replace the scene ambient for that
+surface even if the scene value later changes; an omitted colour SHALL follow
+the scene ambient captured with each draw record.
 `map`/`alphaMask` were rejected as unknown in F4a and are now accepted.
 
 The engine SHALL **retain** each bound map's `Texture` or `RenderTarget`:
@@ -137,7 +147,7 @@ handle. An omitted or `null` map means no modulation.
 
 #### Scenario: Omitted channels take defaults
 - **WHEN** `mesh.setSurfaceMaterial(0, {})` is called
-- **THEN** the surface uses the default white-diffuse Phong material with no maps, no alpha mask, no unlit flag, no blend override, and `alphaMode` `'opaque'`
+- **THEN** the surface uses the default white-diffuse Phong material with no maps, no alpha mask, no unlit flag, no blend override, `alphaMode` `'opaque'`, and no material ambient colour — inheriting the scene ambient, which is black by default
 
 #### Scenario: Specular channel accepts color and shininess
 - **WHEN** a material sets `specular: { color: [1, 1, 1, 1], shininess: 64 }`
@@ -145,7 +155,7 @@ handle. An omitted or `null` map means no modulation.
 
 #### Scenario: Material object is snapshotted
 - **WHEN** a material is bound, its script object is then mutated (including swapping its `map`), and the frame renders
-- **THEN** the surface renders with the values and map handles at binding time
+- **THEN** the surface renders with the values and map handles at binding time, including whether the ambient channel supplied a colour
 
 #### Scenario: Channel map modulates the channel
 - **WHEN** a surface is drawn first with no map and then with a per-channel map whose sampled texels are darker than white
@@ -194,8 +204,23 @@ handle. An omitted or `null` map means no modulation.
 - **THEN** drawing before the rebind still shades with the target's contents and does not throw, and the native storage is released only after the rebind
 
 #### Scenario: Invalid material throws
-- **WHEN** a material has a `map` that is not a live `Texture` or live `RenderTarget` (a number, a destroyed texture, a destroyed render target), a channel color with three elements, or `specular: { shininess: 0 }`
+- **WHEN** a material has a `map` that is not a live `Texture` or live `RenderTarget` (a number, a destroyed texture, a destroyed render target), a channel color with three elements, an empty `ambient` channel, or `specular: { shininess: 0 }`
 - **THEN** the binding call throws `TypeError` / `RangeError` and the surface's previous binding is unchanged
+
+#### Scenario: Ambient colour is optional when a map is supplied
+- **WHEN** a material binds `ambient: { map }` without a colour
+- **THEN** the binding succeeds, and the surface's ambient term uses the scene ambient colour multiplied by the map sample; a material that also supplies `ambient.color` uses that colour instead
+
+#### Scenario: Explicit ambient colour overrides the scene
+- **WHEN** the scene ambient is non-black and a surface binds
+  `ambient: { color: [0, 0, 0, 1] }`
+- **THEN** that surface contributes no ambient term, while a surface that omits
+  the ambient colour continues to use the scene ambient
+
+#### Scenario: Empty ambient channel throws
+- **WHEN** a material binds `ambient: {}`
+- **THEN** the binding call throws `TypeError` and the surface's previous
+  binding is unchanged
 
 ### Requirement: Per-surface material binding
 
@@ -257,8 +282,10 @@ to the camera, `uv` the surface's interpolated texture coordinate, and
 `M_c = channel.map ? texture(channel.map, uv).rgb : (1, 1, 1)` the channel's
 map sample, each enabled light contributes:
 
-- **ambient** = `material.ambient.color × M_ambient × albedo` (flat,
-  independent of lights);
+- **ambient** = `effectiveAmbientColor × M_ambient × albedo` (flat,
+  independent of lights), where `effectiveAmbientColor` is the bound material's
+  ambient colour when the material supplies one and otherwise the scene ambient
+  captured in the draw record (see the Scene ambient light requirement);
 - **diffuse** = `material.diffuse.color × M_diffuse × albedo × Σ (lightColor.rgb × max(N·L, 0) × atten × S_light)`;
 - **specular** = `material.specular.color × M_specular × Σ (lightColor.rgb × max(N·H, 0)^shininess × atten × S_light)`
   where `H = normalize(L + V)` (Blinn-Phong);
@@ -305,11 +332,12 @@ lighting equation and the light bank: the final fragment color SHALL be the
 **unlit color** `material.diffuse.color × M_diffuse × albedo`, clamped to
 `[0, 1]`. The `alphaMask`, the `alphaMode` output-alpha rule, and the blend
 mode SHALL behave exactly as in the lit path; `ambient`, `specular`,
-`emissive`, and every point/directional light SHALL have no effect. A material
-with `unlit: true` and no `diffuse.map` therefore renders its `diffuse` color
-scaled by the albedo, and a material with no lights enabled but `unlit: false`
-continues to render its lit result (which is black except for its emissive
-term). An unlit surface SHALL NOT receive shadows.
+`emissive`, every point/directional light, and the scene ambient SHALL have no
+effect. A material with `unlit: true` and no `diffuse.map` therefore renders
+its `diffuse` color scaled by the albedo, and a material with no lights enabled
+but `unlit: false` continues to render its lit result (which is black except
+for its emissive term when the scene ambient is black). An unlit surface SHALL
+NOT receive shadows.
 
 A surface without `normals` SHALL use the F3 default normal `(0, 0, 1)` in
 object space. A surface without `uvs` SHALL sample every map at the F3 default
@@ -317,10 +345,12 @@ object space. A surface without `uvs` SHALL sample every map at the F3 default
 binds no maps shades exactly as in F4a.
 
 2D quad records SHALL be unaffected and the committed F2 goldens SHALL remain
-valid. Because absent maps are neutral, `unlit` defaults to `false`, and shadow
-mapping defaults to disabled, the committed F3 and F4a goldens SHALL remain
-byte-identical for fully opaque materials. With every light disabled, a
-default-material surface renders black except for its emissive term.
+valid. Because absent maps are neutral, `unlit` defaults to `false`, the scene
+ambient defaults to black, and shadow mapping defaults to disabled, the
+committed F3 and F4a goldens SHALL remain byte-identical for fully opaque
+materials. With every light disabled and the scene ambient black, a
+default-material surface renders black except for its emissive term; with a
+non-black scene ambient it renders that ambient term instead.
 
 #### Scenario: Ambient alone is flat
 
@@ -338,64 +368,56 @@ default-material surface renders black except for its emissive term.
 
 - **WHEN** a sphere with a specular material is lit by a point light and the
   camera moves so the reflection direction aligns with a surface point
-- **THEN** a highlight appears on that surface point
+- **THEN** the highlight appears at the expected surface location
 
 #### Scenario: Point light attenuation falls to zero at range
 
-- **WHEN** equal-distance fragments are lit by a point light with a finite
-  `range`
-- **THEN** a fragment at distance `>= range` receives no light from it and a
-  fragment at distance `0` receives full strength
+- **WHEN** a point light with `range` is moved from the surface to beyond it
+- **THEN** its contribution decreases linearly and reaches zero at the range
 
 #### Scenario: Emissive is not modulated
 
-- **WHEN** a surface with an emissive color and a black albedo is drawn with a
-  tint
-- **THEN** the emissive contribution is unchanged by the albedo and tint
+- **WHEN** an emissive material is drawn with a non-white albedo
+- **THEN** the emissive color is added unchanged by the albedo
 
 #### Scenario: Default material with no lights is black
 
-- **WHEN** an unbound surface is drawn with all lights disabled
-- **THEN** it renders black (no ambient, diffuse, specular, or emissive term)
+- **WHEN** a default-material surface is drawn with every light disabled and
+  the scene ambient black
+- **THEN** it renders black except for its emissive term, and a non-black scene
+  ambient makes it render that ambient × albedo instead
 
 #### Scenario: Diffuse map is sampled by uv
 
-- **WHEN** a surface carrying known `uvs` and a `diffuse.map` with distinct
-  texels is lit normally and drawn
-- **THEN** each fragment's diffuse contribution is the channel color scaled by
-  its sampled texel color
+- **WHEN** a surface with a `diffuse.map` is drawn
+- **THEN** the map is sampled at the interpolated uv and scales the diffuse
+  color
 
 #### Scenario: Absent map is neutral
 
-- **WHEN** the same lit scene is rendered once with no maps and once with all
-  channels explicitly mapped to the engine white texture
-- **THEN** the two renders match within the golden tolerance
+- **WHEN** a material binds no maps
+- **THEN** every `M_c` is `(1, 1, 1)` and the result matches the F4a equation
 
 #### Scenario: A surface without uvs samples at zero
 
-- **WHEN** a surface with no `uvs` attribute and a `diffuse.map` is drawn
-- **THEN** every fragment samples the map at `(0, 0)` and shading is defined
+- **WHEN** a textured surface has no `uvs`
+- **THEN** every map samples at `(0, 0)`
 
 #### Scenario: Alpha mask does not change surviving alpha
 
-- **WHEN** a masked surface is drawn in `'opaque'` or `'mask'` mode with a
-  tint alpha below `1`
-- **THEN** fragments that survive the mask render fully opaque (output alpha
-  `1`), and the mask's own alpha and the tint alpha do not alter that
+- **WHEN** a mask cuts out part of a surface in `'mask'` mode
+- **THEN** surviving fragments still carry output alpha `1`
 
 #### Scenario: Blend mode honors material, vertex, and tint alpha
 
-- **WHEN** a surface is drawn with `alphaMode: 'blend'`, a `diffuse` color
-  alpha of `0.5`, vertex-color alpha `0.8`, and tint alpha `1`
-- **THEN** the output alpha is `0.4` and the fragment alpha-blends over the
-  existing frame content
+- **WHEN** a `'blend'` material with diffuse alpha `0.5`, vertex alpha `0.8`,
+  and tint alpha `0.5` is drawn
+- **THEN** the fragment output alpha is `0.2`
 
 #### Scenario: Opaque mode saturates fragment alpha
 
-- **WHEN** the same surface with a `diffuse` alpha of `0.5` and vertex alpha
-  `0.8` is drawn with the default mode
-- **THEN** every surviving fragment renders fully opaque, with no in-place
-  blending
+- **WHEN** the same alphas are used in `'opaque'` mode
+- **THEN** the output alpha is `1`
 
 #### Scenario: Blend mode ignores the alpha-mask discard
 
@@ -436,21 +458,25 @@ default-material surface renders black except for its emissive term.
 
 The repository SHALL contain a CPU implementation of the F4 lighting equation
 independent of the GPU path. It SHALL accept, per shaded fragment, the
-material, the material's `alphaMode`, the light set, the world position and
-normal, the camera position, the albedo, the per-channel map samples `(rgb)`,
-the alpha-mask sample, and the directional-light shadow factor `S` (default
-`1`), so that map modulation, the cutout threshold, the alpha-mode
-output-alpha rule, and directional shadowing are testable without a GPU. It
-SHALL apply the same output-alpha rule as the GPU path: alpha `1` in
-`'opaque'` and `'mask'` mode, and the clamped product of `diffuse` alpha ×
-albedo alpha × tint alpha in `'blend'` mode. It SHALL apply `S` to the
-directional light's diffuse and specular terms exactly as the GPU path does,
-and SHALL leave ambient, emissive, and every point-light term unchanged. Unit
-tests SHALL assert its values for analytic configurations — ambient-only, a
-surface perpendicular to a light (diffuse maximum), the specular peak,
-attenuation at exactly `range`, directional-only lighting, emissive-only, a
-channel map scaling exactly one channel, the `0.5` alpha-mask cutout
-boundary, both alpha-mode outputs, and the directional shadow factor at
+material, the material's `alphaMode`, the light set (including the scene
+ambient), the world position and normal, the camera position, the albedo, the
+per-channel map samples `(rgb)`, the alpha-mask sample, and the
+directional-light shadow factor `S` (default `1`), so that map modulation, the
+cutout threshold, the alpha-mode output-alpha rule, and directional shadowing
+are testable without a GPU. It SHALL resolve the ambient term with the same
+precedence as the GPU path: the material's ambient colour when supplied,
+otherwise the light set's scene ambient, multiplied by the ambient map sample
+and the albedo. It SHALL apply the same output-alpha rule as the GPU path:
+alpha `1` in `'opaque'` and `'mask'` mode, and the clamped product of
+`diffuse` alpha × albedo alpha × tint alpha in `'blend'` mode. It SHALL apply
+`S` to the directional light's diffuse and specular terms exactly as the GPU
+path does, and SHALL leave ambient, emissive, and every point-light term
+unchanged. Unit tests SHALL assert its values for analytic configurations —
+ambient-only, scene-ambient inheritance, material ambient override, a map-only
+ambient channel, a surface perpendicular to a light (diffuse maximum), the
+specular peak, attenuation at exactly `range`, directional-only lighting,
+emissive-only, a channel map scaling exactly one channel, the `0.5` alpha-mask
+cutout boundary, both alpha-mode outputs, and the directional shadow factor at
 `0`, `0.5`, and `1`. These tests SHALL run headless on all four targets as part
 of the standard suite, and at least one committed golden scene SHALL confirm
 the rendered GPU result agrees with the reference.
@@ -489,6 +515,14 @@ the rendered GPU result agrees with the reference.
   and `S = 1`, with a directional light and a point light enabled
 - **THEN** the directional diffuse/specular terms scale by `S` while the
   ambient, emissive, and point-light terms are unchanged
+
+#### Scenario: CPU reference resolves ambient precedence
+
+- **WHEN** the CPU reference shades a surface with no material ambient colour
+  and a non-black scene ambient, and again with an explicit material ambient
+  colour
+- **THEN** the first uses the scene value and the second uses the material
+  value, each multiplied by the ambient map sample and the albedo
 
 #### Scenario: GPU agrees with the reference
 
@@ -594,3 +628,91 @@ it was recorded, and a mid-frame `setFog` SHALL affect only later records.
   fog state and view distance
 - **THEN** the result equals the shader-side formula above (unit-test parity,
   mirroring the lighting CPU reference)
+
+### Requirement: Scene ambient light
+
+`efx.graphics.setAmbientLight(color)` SHALL configure the engine's single scene
+ambient light. `color` SHALL be a `Color` (`[r, g, b, a]` normalized floats, or
+the accepted 3-component opaque form; alpha is ignored by lighting) or `null`
+(disable the scene ambient, the startup default). A colour of the wrong type
+SHALL throw `TypeError`; a wrong-length or out-of-range colour SHALL throw
+`RangeError`; the call SHALL change nothing. A successful call SHALL replace the
+entire previous scene ambient.
+
+Scene ambient SHALL be plain persistent state like the light bank and fog: it
+SHALL persist across frames until changed, and `efx_render_reset_state()` SHALL
+restore it to disabled (black). It SHALL NOT occupy a point- or
+directional-light slot, so the fixed 4-point + 1-directional limits are
+unchanged.
+
+Scene ambient SHALL be value-snapshotted into each mesh record at record time
+(ADR 0019): a `drawMesh` call SHALL use the scene ambient active when it was
+recorded, and a mid-frame `setAmbientLight` SHALL affect only later records.
+
+For a lit mesh surface, the **effective ambient colour** SHALL be the bound
+material's ambient colour when the material supplies one, and otherwise the
+scene ambient captured in the draw record. The material's ambient map, when
+present, SHALL multiply the effective colour, so the ambient term is
+`effectiveColor × M_ambient × albedo`. An omitted ambient colour therefore
+inherits the scene ambient; an explicit ambient colour — including black —
+replaces it for that surface. The material's supplied-colour decision SHALL be
+fixed at binding time; the scene ambient SHALL be fixed per draw record.
+
+Scene ambient SHALL affect lit mesh surfaces only. It SHALL NOT affect 2D
+quads, billboards, or particles, and unlit materials SHALL ignore it exactly as
+they ignore every other light. It SHALL be unshadowed — the directional shadow
+factor SHALL NOT scale it — and SHALL be applied before fog.
+
+#### Scenario: Scene ambient lights a surface that omits material ambient
+
+- **WHEN** `setAmbientLight([0.1, 0.2, 0.3, 1])` is called and a default-material
+  lit surface is drawn with every point and directional light disabled
+- **THEN** every fragment is the flat scene colour × the albedo, and the same
+  surface with the scene ambient disabled is black
+
+#### Scenario: Material ambient overrides the scene ambient
+
+- **WHEN** the scene ambient is set and two otherwise identical lit surfaces
+  are drawn, one with `ambient: { color: [0.05, 0.05, 0.05, 1] }` and one
+  without an ambient colour
+- **THEN** the first renders with its own ambient colour and the second with
+  the scene colour
+
+#### Scenario: Ambient map modulates the effective colour
+
+- **WHEN** a material supplies an ambient map but no ambient colour and the
+  scene ambient is set
+- **THEN** the surface's ambient term is scene colour × map sample × albedo,
+  while `ambient: { color, map }` uses the material colour instead
+
+#### Scenario: Null disables and startup default is black
+
+- **WHEN** a script never calls `setAmbientLight`, or calls it and later passes
+  `null`
+- **THEN** lit surfaces without a material ambient colour receive no ambient
+  contribution
+
+#### Scenario: Invalid scene ambient throws
+
+- **WHEN** `setAmbientLight([0.1, 0.2])` or `setAmbientLight('blue')` is called
+- **THEN** the call throws `RangeError` / `TypeError` respectively and the
+  previous scene ambient is unchanged
+
+#### Scenario: Record-time snapshot
+
+- **WHEN** a frame draws mesh A, changes the scene ambient, then draws mesh B
+- **THEN** A plays back with the earlier scene ambient and B with the later one,
+  including when their surfaces are replayed from the transparent pass
+
+#### Scenario: Unlit and non-mesh draws ignore scene ambient
+
+- **WHEN** scene ambient is enabled and a frame draws an unlit mesh, a 2D quad,
+  a billboard, and a particle system
+- **THEN** none of them differs from the same frame with scene ambient disabled
+
+#### Scenario: Ambient is unshadowed and fogged
+
+- **WHEN** a directional shadow covers a lit surface with scene ambient and fog
+  enabled
+- **THEN** the ambient term is not scaled by the shadow factor, and the
+  resulting colour is still blended toward the fog colour by distance

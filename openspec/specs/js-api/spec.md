@@ -70,20 +70,23 @@ error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `createTexture`, `drawBillboard`, `drawMesh`, `drawParticles`, `drawQuad`,
 `drawSprites`, `drawText`, `endRenderTarget`, `loadFontData`, `loadImage`,
 `loadMeshData`, `makeCapsule`, `makeCube`, `makeHeightfield`, `makePlane`,
-`makeSphere`, `screenRay`, `setBlendMode`, `setCamera2D`, `setCamera3D`, `setClearColor`,
-`setDirectionalLight`, `setLight`, `setPostEffects`, `setRenderScale`, and
-`setShadows` —
-plus the engine-owned read-only `whiteTexture` Texture property. The
-operations on a native-backed class instance SHALL be methods on that class,
-not free functions: `poseMesh`, `setMeshSurfaceMaterial`, and `measureText`
-SHALL NOT be members of `efx.graphics` (see the Resource operation methods
-requirement). None of these names SHALL also exist as members of the `efx`
-root: the move is a hard cut with no deprecated root aliases and no
-compatibility shims. The `efx` root SHALL keep only the runtime/lifecycle
-members (`log`, `quit`, the `args` property, `registerUpdateHook`,
-`registerRenderHook`) and the domain sub-namespaces (`math`, `io`, `color`,
-`keyboard`, `mouse`, `window`, `physics`, `gamepad`, `audio`, `time`);
-`whiteTexture`, `loadText`, and the math helpers are no longer root members.
+`makeSphere`, `screenRay`, `setAmbientLight`, `setBlendMode`, `setCamera2D`,
+`setCamera3D`, `setClearColor`, `setDirectionalLight`, `setLight`,
+`setPostEffects`, `setRenderScale`, and `setShadows` —
+plus the engine-owned read-only `whiteTexture` Texture property.
+`setAmbientLight` SHALL take a `Color` or `null` and configure the scene
+ambient defined by the `lighting` capability; it adds no resource, class, or
+slot bank. The operations on a native-backed class instance SHALL be methods on
+that class, not free functions: `poseMesh`, `setMeshSurfaceMaterial`, and
+`measureText` SHALL NOT be members of `efx.graphics` (see the Resource
+operation methods requirement). None of these names SHALL also exist as
+members of the `efx` root: the move is a hard cut with no deprecated root
+aliases and no compatibility shims. The `efx` root SHALL keep only the
+runtime/lifecycle members (`log`, `quit`, the `args` property,
+`registerUpdateHook`, `registerRenderHook`) and the domain sub-namespaces
+(`math`, `io`, `color`, `keyboard`, `mouse`, `window`, `physics`, `gamepad`,
+`audio`, `time`); `whiteTexture`, `loadText`, and the math helpers are no
+longer root members.
 The sub-namespace
 SHALL exist on every runtime binding (quickjs desktop and the Emscripten web
 bridge) with identical membership, and every entry SHALL behave identically
@@ -131,6 +134,12 @@ capability's sibling requirements SHALL use the `efx.graphics.*` paths.
   `efx.setShadows`
 - **THEN** the first call succeeds, the second is absent, and no shadow-map
   resource or class is exposed
+
+#### Scenario: Scene ambient setter is a graphics member
+- **WHEN** a script calls `efx.graphics.setAmbientLight([0.1, 0.12, 0.16, 1])`
+  and `efx.graphics.setAmbientLight(null)` and reads `efx.setAmbientLight`
+- **THEN** both calls succeed, the root member is absent, and no ambient
+  resource, class, or slot bank is exposed
 
 ### Requirement: Two-layer API with strict layering
 
