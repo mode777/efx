@@ -2,19 +2,19 @@
 // camera follows a winding forest corridor while a low-poly starfighter banks
 // ahead; trees, rocks, path tiles, and the ship cast moving directional
 // shadows across the moss floor. All geometry and textures are procedural.
-efx.graphics.setClearColor([0.025, 0.055, 0.07, 1]);
+efx.graphics.setClearColor([0.035, 0.065, 0.085, 1]);
 efx.graphics.setDirectionalLight({
     dir: [-0.45, -1.0, -0.25],
-    color: [1.0, 0.86, 0.62, 1],
+    color: [1.0, 0.82, 0.56, 1],
 });
-efx.graphics.setFog({ color: [0.07, 0.13, 0.12, 1], mode: 'exp2', density: 0.014 });
+efx.graphics.setFog({ color: [0.10, 0.16, 0.14, 1], mode: 'exp2', density: 0.012 });
 efx.graphics.setShadows(true);
 
 const PATH_SPEED = 22;
 const FOREST_SPAN = 280;
 const TREE_COUNT = 44;
 const ROCK_COUNT = 20;
-const TILE_COUNT = 12;
+const TILE_COUNT = 30;
 const CAM_START_Z = 20;
 
 let seed = 0x5eed1234;
@@ -36,18 +36,18 @@ function pathYaw(z) {
 
 /* ---------------------------------------------------------------- materials */
 const groundMat = {
-    ambient: { color: [0.11, 0.15, 0.10, 1] },
-    diffuse: { color: [0.34, 0.47, 0.27, 1] },
+    ambient: { color: [0.14, 0.19, 0.12, 1] },
+    diffuse: { color: [0.36, 0.50, 0.28, 1] },
     specular: { color: [0.08, 0.08, 0.08, 1], shininess: 6 },
 };
 const trunkMat = {
-    ambient: { color: [0.10, 0.07, 0.04, 1] },
-    diffuse: { color: [0.38, 0.25, 0.14, 1] },
+    ambient: { color: [0.13, 0.09, 0.05, 1] },
+    diffuse: { color: [0.44, 0.29, 0.16, 1] },
     specular: { color: [0.10, 0.08, 0.05, 1], shininess: 8 },
 };
 const canopyMat = {
-    ambient: { color: [0.10, 0.14, 0.09, 1] },
-    diffuse: { color: [0.16, 0.43, 0.20, 1] },
+    ambient: { color: [0.15, 0.21, 0.13, 1] },
+    diffuse: { color: [0.19, 0.50, 0.23, 1] },
     specular: { color: [0.12, 0.16, 0.10, 1], shininess: 12 },
 };
 const rockMat = {
@@ -56,8 +56,8 @@ const rockMat = {
     specular: { color: [0.16, 0.16, 0.16, 1], shininess: 10 },
 };
 const dirtMat = {
-    ambient: { color: [0.10, 0.08, 0.05, 1] },
-    diffuse: { color: [0.48, 0.35, 0.21, 1] },
+    ambient: { color: [0.07, 0.06, 0.04, 1] },
+    diffuse: { color: [0.30, 0.24, 0.15, 1] },
     specular: { color: [0.08, 0.06, 0.04, 1], shininess: 6 },
 };
 const shipBodyMat = {
@@ -82,9 +82,9 @@ function makeSkyTexture() {
     const px = new Uint8Array(2 * h * 4);
     for (let y = 0; y < h; y++) {
         const t = y / (h - 1);
-        const r = 0.02 + t * 0.08;
-        const g = 0.055 + t * 0.10;
-        const b = 0.075 + t * 0.07;
+        const r = 0.035 + t * 0.13;
+        const g = 0.07 + t * 0.13;
+        const b = 0.10 + t * 0.10;
         for (let x = 0; x < 2; x++) {
             const i = (y * 2 + x) * 4;
             px[i] = Math.round(r * 255);
@@ -235,7 +235,7 @@ function drawTile(tileDef, camZ) {
     efx.graphics.drawMesh(tile, {
         transform: efx.math.mat4.transform(
             [x, 0.025, tileDef.z], pathYaw(tileDef.z), 0, 0,
-            [4.6, 0.02, 9.0]),
+            [3.8, 0.02, 9.6]),
         cull: false,
     });
 }
@@ -244,6 +244,23 @@ function drawShip(ship) {
     const yawRad = ship.yaw * Math.PI / 180;
     const base = efx.math.mat4.transform(
         [ship.x, ship.y, ship.z], ship.yaw, 0, ship.roll, 1);
+
+    // engine core + a short additive trail, drawn before the opaque ship so
+    // the hull occludes the middle and only a halo remains
+    const bx = Math.sin(yawRad);
+    const bz = Math.cos(yawRad);
+    for (let i = 0; i < 4; i++) {
+        const d = 1.4 + i * 1.2;
+        efx.graphics.drawBillboard(
+            glowTex,
+            [ship.x + bx * d, ship.y, ship.z + bz * d],
+            {
+                size: 0.9 - i * 0.18,
+                color: [0.30, 0.65, 1.0, 0.60 - i * 0.13],
+                facing: 'view',
+                blend: 'additive',
+            });
+    }
 
     const body = efx.math.mat4.multiply(
         base, efx.math.mat4.transform([0, 0, 0], 0, 0, 0, [0.55, 0.32, 2.0]));
@@ -256,7 +273,7 @@ function drawShip(ship) {
     for (let s = -1; s <= 1; s += 2) {
         const wing = efx.math.mat4.multiply(
             base, efx.math.mat4.transform([s * 1.05, 0, 0.18], 0, 0, 0,
-                                          [1.75, 0.07, 0.68]));
+                                          [1.75, 0.10, 0.68]));
         efx.graphics.drawMesh(shipWing, { transform: wing });
     }
 
@@ -269,22 +286,6 @@ function drawShip(ship) {
         base, efx.math.mat4.transform([0, 0.52, 0.95], 0, 0, 0,
                                       [0.08, 0.62, 0.55]));
     efx.graphics.drawMesh(shipBody, { transform: fin });
-
-    // engine core + a short additive trail behind the ship
-    const bx = Math.sin(yawRad);
-    const bz = Math.cos(yawRad);
-    for (let i = 0; i < 4; i++) {
-        const d = 1.1 + i * 1.1;
-        efx.graphics.drawBillboard(
-            glowTex,
-            [ship.x + bx * d, ship.y, ship.z + bz * d],
-            {
-                size: 1.5 - i * 0.32,
-                color: [0.35, 0.75, 1.0, 1.0 - i * 0.20],
-                facing: 'view',
-                blend: 'additive',
-            });
-    }
 }
 
 function render() {
@@ -300,8 +301,8 @@ function render() {
     // a cool fill follows the flight; the warm directional sun does the shadows
     efx.graphics.setLight(0, {
         pos: [camX + 3, 6, camZ - 4],
-        color: [0.16, 0.28, 0.45, 1],
-        range: 50,
+        color: [0.26, 0.40, 0.60, 1],
+        range: 60,
     });
 
     const vw = efx.window.width || 640;
