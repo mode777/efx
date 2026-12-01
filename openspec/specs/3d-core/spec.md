@@ -75,6 +75,9 @@ attribute arrays plus optional indices:
 - `normals?` — flat xyz array with exactly the same vertex count as
   `positions`;
 - `uvs?` — flat uv array with exactly the same vertex count as `positions`;
+- `uvs1?` — flat second uv array (glTF `TEXCOORD_1`) with exactly the same
+  vertex count as `positions`; it is independent of `uvs` and may be present
+  alone;
 - `colors?` — flat rgba array (normalized floats, the F2 color convention)
   with exactly the same vertex count as `positions`;
 - `joints?` — flat array of four joint indices per vertex, with exactly the
@@ -88,9 +91,9 @@ attribute arrays plus optional indices:
   vertex count.
 
 When `indices` is omitted, the vertex count MUST be a multiple of 3
-(non-indexed triangle list). A wrong attribute count, a non-multiple-of-3
-`positions`/`indices` length, an out-of-range index, a mismatched or unpaired
-`joints`/`weights` attribute, an empty `surfaces`
+(non-indexed triangle list). A wrong attribute count, a mismatched `uvs1`
+count, a non-multiple-of-3 `positions`/`indices` length, an out-of-range index,
+a mismatched or unpaired `joints`/`weights` attribute, an empty `surfaces`
 array, or a surface count above 16 SHALL throw `RangeError`; wrong element
 types SHALL throw `TypeError`; unknown fields SHALL throw `TypeError` (in a
 surface, in `materials`, or in `opts`). The
@@ -167,6 +170,25 @@ using a destroyed MeshData SHALL throw.
 - **THEN** the valid form replaces the computed mesh bounds with the given
   box, and the invalid forms throw (`RangeError` for the shape/finite-value
   cases, `TypeError` for the unknown field)
+
+#### Scenario: Second UV set is accepted
+
+- **WHEN** a surface supplies both `uvs` and `uvs1` arrays with exactly the
+  vertex count of its `positions`
+- **THEN** the MeshData retains both arrays and `createMesh` carries both onto
+  the mesh
+
+#### Scenario: UV1 without UV0 is accepted
+
+- **WHEN** a surface supplies `uvs1` but no `uvs`
+- **THEN** `createMeshData` succeeds, UV0 is defined as `(0, 0)`, and the
+  surface's UV1 data is retained
+
+#### Scenario: Mismatched UV1 count throws
+
+- **WHEN** a surface's `uvs1` array does not have exactly one uv pair per
+  position
+- **THEN** `createMeshData` throws `RangeError` and records nothing
 
 ### Requirement: Mesh upload and lifecycle
 
@@ -851,3 +873,48 @@ lies entirely outside the view.
   straddling, and `cull: false` draws
 - **THEN** both runtimes record the same draws — the cross-runtime web
   comparison shows no culling-driven differences
+
+### Requirement: Second UV set map sampling
+
+A surface's optional `uvs1` SHALL be a general second texture-coordinate set,
+independent of any particular material feature. A material map's `uvSet`
+option SHALL select `0` for the surface's `uvs` coordinate or `1` for its
+`uvs1` coordinate. When `uvs1` is absent, UV1 SHALL fall back to the
+interpolated UV0; when `uvs` is absent, UV0 SHALL be `(0, 0)`. The selected
+coordinate SHALL be interpolated per fragment and carried through MeshData →
+Mesh → GPU upload and CPU skinning; UV1 SHALL NOT introduce a new resource
+class, handle, or destroy lifecycle.
+
+In this change only the ambient map exposes `uvSet` (see the `lighting`
+capability); the diffuse, specular, and emissive maps and the alpha mask
+continue to sample UV0. The second set is the enabler for later consumers such
+as a lightmap channel, which is outside this change.
+
+#### Scenario: Ambient map samples UV1
+
+- **WHEN** a mesh has `uvs` and `uvs1` describing different coordinates for
+  the same fragment and its ambient map is bound with `uvSet: 1`
+- **THEN** the ambient map samples the interpolated `uvs1` coordinate
+
+#### Scenario: UV1 absent falls back to UV0
+
+- **WHEN** a mesh has `uvs` but no `uvs1` and a map requests `uvSet: 1`
+- **THEN** the map samples the interpolated UV0 coordinate
+
+#### Scenario: UV1-only surface uses zero for UV0
+
+- **WHEN** a mesh has `uvs1` but no `uvs` and a map uses `uvSet: 0`
+- **THEN** that map samples `(0, 0)` while a map using `uvSet: 1` samples the
+  UV1 data
+
+#### Scenario: Other maps remain on UV0
+
+- **WHEN** a mesh has both UV sets and a material binds diffuse, specular, or
+  emissive maps
+- **THEN** those maps sample UV0 regardless of the ambient map's `uvSet`
+
+#### Scenario: Mesh upload preserves UV1
+
+- **WHEN** a MeshData with `uvs1` is uploaded with `createMesh` and then the
+  MeshData is destroyed
+- **THEN** drawing the Mesh still samples the original UV1 data

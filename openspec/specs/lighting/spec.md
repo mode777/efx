@@ -84,11 +84,19 @@ Channel maps are held by **handle** (ADR 0019) and the referenced Textures and
 RenderTargets are retained by the engine while bound (see below). Omitted
 channels or fields take documented defaults:
 
-- `ambient: { color?, map? }` — no material ambient colour by default, meaning
-  the surface inherits the scene ambient (itself black by default), and no map.
-  A supplied `color` replaces the scene ambient colour for that surface; a
-  `map` supplies the channel sample and may be present with or without a
-  colour. An `ambient` channel object with neither `color` nor `map` is invalid;
+- `ambient: { color?, map?, mapChannel?, strength?, uvSet? }` — no material
+  ambient colour by default, meaning the surface inherits the scene ambient
+  (itself black by default), and no map. A supplied `color` replaces the scene
+  ambient colour for that surface; a `map` supplies the channel sample and may
+  be present with or without a colour. `mapChannel` SHALL be `'rgb'` (default)
+  or `'r'`: `'rgb'` modulates all three ambient channels with the sampled
+  texel, while `'r'` uses only the sampled red channel as a scalar for all
+  three channels, for AO and packed occlusion textures. `strength` SHALL be a
+  finite number in `[0, 1]` (default `1`) applied as
+  `mix((1, 1, 1), sample, strength)`. `uvSet` SHALL be `0` (default, the
+  surface's `uvs`) or `1` (the surface's `uvs1`). `mapChannel`, `strength`,
+  and `uvSet` are valid only when `map` is present. An `ambient` channel
+  object with neither `color` nor `map` is invalid;
 - `diffuse: { color, map? }` — default color white `[1, 1, 1, 1]`, no map;
 - `specular: { color, shininess?, map? }` — default color black
   `[0, 0, 0, 1]`, `shininess` default `32`, no map;
@@ -132,6 +140,11 @@ throw `TypeError`; an `alphaMode` that is present and is neither `'opaque'`,
 `'mask'`, `'blend'`, nor `null` SHALL throw `TypeError`; a non-positive or
 non-finite `shininess` SHALL throw `RangeError`; the call that was passed the
 material SHALL record nothing.
+An `ambient.mapChannel` that is present and is neither `'rgb'` nor `'r'`, a
+non-number `strength`, a non-number `uvSet`, or any of
+`mapChannel`/`strength`/`uvSet` supplied without `map` SHALL throw
+`TypeError`; a `strength` that is non-finite or outside `[0, 1]`, or a `uvSet`
+that is not `0` or `1`, SHALL throw `RangeError`.
 The material snapshot SHALL record whether the ambient channel supplied a
 colour. A supplied colour SHALL continue to replace the scene ambient for that
 surface even if the scene value later changes; an omitted colour SHALL follow
@@ -222,6 +235,17 @@ handle. An omitted or `null` map means no modulation.
 - **THEN** the binding call throws `TypeError` and the surface's previous
   binding is unchanged
 
+#### Scenario: Ambient map options validate
+- **WHEN** a material binds `ambient: { map, mapChannel: 'r', strength: 0.5, uvSet: 1 }`, or binds an ambient map with `mapChannel: 'g'`, `strength: 2`, `strength: 'half'`, or `uvSet: 2`
+- **THEN** the first binding succeeds, and the invalid option forms throw
+  `TypeError` or `RangeError` respectively and leave the surface's previous
+  binding unchanged
+
+#### Scenario: Ambient map options require a map
+- **WHEN** a material binds `ambient: { color: [0.2, 0.2, 0.2, 1], mapChannel: 'r' }`, `strength: 0.5`, or `uvSet: 1` without an ambient `map`
+- **THEN** the binding call throws `TypeError` and the surface's previous
+  binding is unchanged
+
 ### Requirement: Per-surface material binding
 
 Materials SHALL bind to mesh **surfaces**, never to global engine state
@@ -278,9 +302,22 @@ fragment from the surface normal interpolated across the triangle and
 normalized. The surface **albedo** SHALL be the surface's vertex color
 (default opaque white) multiplied component-wise by the `drawMesh` tint
 (default opaque white). With `N` the unit world normal, `V` the unit direction
-to the camera, `uv` the surface's interpolated texture coordinate, and
-`M_c = channel.map ? texture(channel.map, uv).rgb : (1, 1, 1)` the channel's
-map sample, each enabled light contributes:
+to the camera, `uv0` the surface's interpolated `uvs` coordinate (`(0, 0)`
+when absent), and `uv1` the surface's interpolated `uvs1` coordinate (falling
+back to `uv0` when absent), the channel map samples are defined as:
+
+- `uv_ambient = material.ambient.uvSet == 1 ? uv1 : uv0`;
+- `S_ambient = material.ambient.map ? texture(material.ambient.map,
+  uv_ambient) : (1, 1, 1)`;
+- `M_ambient = mix((1, 1, 1), material.ambient.mapChannel == 'r' ?
+  (S_ambient.r, S_ambient.r, S_ambient.r) : S_ambient.rgb,
+  material.ambient.strength)`;
+- `M_c = channel.map ? texture(channel.map, uv0).rgb : (1, 1, 1)` for
+  `diffuse`, `specular`, and `emissive`.
+
+`strength` defaults to `1`, so an absent ambient map or an omitted strength
+leaves `M_ambient = (1, 1, 1)`. `mapChannel` defaults to `'rgb'`, so existing
+ambient maps are unchanged. Each enabled light contributes:
 
 - **ambient** = `effectiveAmbientColor × M_ambient × albedo` (flat,
   independent of lights), where `effectiveAmbientColor` is the bound material's
@@ -322,7 +359,7 @@ declares `'mask'`.
 
 The mask-discard rule otherwise stands: when the mode is `'opaque'` or
 `'mask'` and the material has an `alphaMask`, the fragment SHALL sample
-`texture(alphaMask, uv).a` and be **discarded** when that value is `< 0.5`;
+`texture(alphaMask, uv0).a` and be **discarded** when that value is `< 0.5`;
 otherwise the fragment is written with output alpha `1` — the mask never
 modulates the output alpha and no alpha blending or dithering is applied by
 the mask.
@@ -340,9 +377,10 @@ for its emissive term when the scene ambient is black). An unlit surface SHALL
 NOT receive shadows.
 
 A surface without `normals` SHALL use the F3 default normal `(0, 0, 1)` in
-object space. A surface without `uvs` SHALL sample every map at the F3 default
-`(0, 0)`. Absent maps contribute the neutral factor `1`, so a material that
-binds no maps shades exactly as in F4a.
+object space. A surface without `uvs` SHALL use `(0, 0)` for `uv0`; a surface
+without `uvs1` SHALL use `uv0` for `uv1`. Therefore a surface with neither set
+samples every map at `(0, 0)`. Absent maps contribute the neutral factor `1`,
+so a material that binds no maps shades exactly as in F4a.
 
 2D quad records SHALL be unaffected and the committed F2 goldens SHALL remain
 valid. Because absent maps are neutral, `unlit` defaults to `false`, the scene
@@ -454,32 +492,58 @@ non-black scene ambient it renders that ambient term instead.
   with the pre-change lighting equation
 - **THEN** both results are identical within the golden tolerance
 
+#### Scenario: Ambient map samples the selected uv set
+
+- **WHEN** a material binds an ambient map with `uvSet: 1` and the surface has
+  different `uvs` and `uvs1` coordinates for the same fragment
+- **THEN** the ambient map is sampled at the interpolated `uvs1` coordinate,
+  while the diffuse, specular, emissive, and alpha-mask maps continue to sample
+  `uvs`
+
+#### Scenario: Ambient map red channel is scalar
+
+- **WHEN** an ambient map with `mapChannel: 'r'` samples a texel whose red
+  channel is `0.2` and whose green and blue channels are `1`
+- **THEN** the ambient term treats the sample as `(0.2, 0.2, 0.2)`, not
+  `(0.2, 1, 1)`
+
+#### Scenario: Ambient map strength scales only ambient
+
+- **WHEN** the same surface is drawn with an ambient map at `strength: 1` and
+  again at `strength: 0.5`, with a directional light and an emissive term
+  enabled
+- **THEN** the ambient contribution moves toward neutral by half while the
+  directional and emissive contributions are unchanged
+
 ### Requirement: Lighting CPU reference
 
 The repository SHALL contain a CPU implementation of the F4 lighting equation
 independent of the GPU path. It SHALL accept, per shaded fragment, the
 material, the material's `alphaMode`, the light set (including the scene
 ambient), the world position and normal, the camera position, the albedo, the
-per-channel map samples `(rgb)`, the alpha-mask sample, and the
+per-channel map samples `(rgb)` with the ambient sample already resolved for
+the ambient map's channel and UV-set selection, the alpha-mask sample, and the
 directional-light shadow factor `S` (default `1`), so that map modulation, the
 cutout threshold, the alpha-mode output-alpha rule, and directional shadowing
-are testable without a GPU. It SHALL resolve the ambient term with the same
-precedence as the GPU path: the material's ambient colour when supplied,
-otherwise the light set's scene ambient, multiplied by the ambient map sample
-and the albedo. It SHALL apply the same output-alpha rule as the GPU path:
-alpha `1` in `'opaque'` and `'mask'` mode, and the clamped product of
-`diffuse` alpha × albedo alpha × tint alpha in `'blend'` mode. It SHALL apply
-`S` to the directional light's diffuse and specular terms exactly as the GPU
-path does, and SHALL leave ambient, emissive, and every point-light term
-unchanged. Unit tests SHALL assert its values for analytic configurations —
-ambient-only, scene-ambient inheritance, material ambient override, a map-only
-ambient channel, a surface perpendicular to a light (diffuse maximum), the
-specular peak, attenuation at exactly `range`, directional-only lighting,
-emissive-only, a channel map scaling exactly one channel, the `0.5` alpha-mask
-cutout boundary, both alpha-mode outputs, and the directional shadow factor at
-`0`, `0.5`, and `1`. These tests SHALL run headless on all four targets as part
-of the standard suite, and at least one committed golden scene SHALL confirm
-the rendered GPU result agrees with the reference.
+are testable without a GPU. It SHALL apply the material's ambient map
+`strength` as `mix((1, 1, 1), ambientSample, strength)`. It SHALL resolve the
+ambient term with the same precedence as the GPU path: the material's ambient
+colour when supplied, otherwise the light set's scene ambient, multiplied by
+the effective ambient map sample and the albedo. It SHALL apply the same
+output-alpha rule as the GPU path: alpha `1` in `'opaque'` and `'mask'` mode,
+and the clamped product of `diffuse` alpha × albedo alpha × tint alpha in
+`'blend'` mode. It SHALL apply `S` to the directional light's diffuse and
+specular terms exactly as the GPU path does, and SHALL leave ambient, emissive,
+and every point-light term unchanged. Unit tests SHALL assert its values for
+analytic configurations — ambient-only, scene-ambient inheritance, material
+ambient override, a map-only ambient channel, ambient map strength, a surface
+perpendicular to a light (diffuse maximum), the specular peak, attenuation at
+exactly `range`, directional-only lighting, emissive-only, a channel map
+scaling exactly one channel, the `0.5` alpha-mask cutout boundary, both
+alpha-mode outputs, and the directional shadow factor at `0`, `0.5`, and `1`.
+These tests SHALL run headless on all four targets as part of the standard
+suite, and at least one committed golden scene SHALL confirm the rendered GPU
+result agrees with the reference.
 
 #### Scenario: CPU reference is analytically correct
 
@@ -522,7 +586,15 @@ the rendered GPU result agrees with the reference.
   and a non-black scene ambient, and again with an explicit material ambient
   colour
 - **THEN** the first uses the scene value and the second uses the material
-  value, each multiplied by the ambient map sample and the albedo
+  value, each multiplied by the effective ambient map sample and the albedo
+
+#### Scenario: CPU reference applies ambient map strength
+
+- **WHEN** the CPU reference shades a fragment with an ambient map sample of
+  `(0.2, 0.2, 0.2)` at `strength: 1`, `strength: 0.5`, and `strength: 0`, with
+  a directional light and an emissive term enabled
+- **THEN** the ambient term is multiplied by `0.2`, `0.6`, and `1`
+  respectively, while the directional and emissive terms are unchanged
 
 #### Scenario: GPU agrees with the reference
 
@@ -716,3 +788,78 @@ factor SHALL NOT scale it — and SHALL be applied before fog.
   enabled
 - **THEN** the ambient term is not scaled by the shadow factor, and the
   resulting colour is still blended toward the fog colour by distance
+
+### Requirement: Ambient occlusion via the ambient channel
+
+Ambient occlusion SHALL be expressed through the existing ambient material
+channel, not through a separate material channel. A material SHALL bind an AO
+map as `ambient: { map: aoTexture, mapChannel: 'r', strength?, uvSet? }`.
+`mapChannel: 'r'` SHALL sample the map's red channel as a scalar visibility
+value; `strength` (default `1`) SHALL blend the sample toward fully unoccluded
+as `mix(1, sample, strength)`; `uvSet` (default `0`) SHALL select the surface's
+`uvs` or `uvs1` coordinate. The resulting factor SHALL multiply only the
+ambient term defined by the F4a lit shading requirement. It SHALL NOT multiply
+direct diffuse, direct specular, emissive, the directional shadow factor, or
+the output alpha.
+
+AO SHALL require a non-black effective ambient colour — the scene ambient or
+an explicit material ambient colour — to be visible. A missing ambient map or
+a `strength` of `0` SHALL leave the ambient term unchanged. AO SHALL be
+applied before fog. Unlit materials SHALL ignore AO, and 2D quads, billboards,
+and particles SHALL be unaffected.
+
+#### Scenario: Ambient-only surface shows AO
+
+- **WHEN** a lit surface with a non-black ambient colour, every point and
+  directional light disabled, and an ambient map with `mapChannel: 'r'` and
+  `strength: 1` is drawn
+- **THEN** the texel's red value scales the ambient term, so dark map texels
+  render darker than the flat ambient colour and white texels render at the
+  flat colour
+
+#### Scenario: AO leaves direct and emissive terms unchanged
+
+- **WHEN** the same surface is drawn once without an ambient map and once with
+  an AO ambient map, with a directional light, a point light, and an emissive
+  term enabled
+- **THEN** only the ambient contribution differs; the directional, point-light,
+  and emissive contributions are identical
+
+#### Scenario: AO strength floors the darkening
+
+- **WHEN** an AO map samples red `0` and the material uses `strength: 0.5`
+- **THEN** the effective ambient factor is `0.5`, so the ambient term is half
+  the unoccluded value rather than black; `strength: 0` leaves it fully
+  unoccluded
+
+#### Scenario: AO red channel ignores packed green and blue
+
+- **WHEN** an AO texture has red `0.2`, green `1`, and blue `1` at a texel and
+  is bound with `mapChannel: 'r'`
+- **THEN** the ambient term is `0.2 ×` the effective ambient colour, not a
+  color-tinted `(0.2, 1, 1)` result
+
+#### Scenario: AO samples UV1 when requested
+
+- **WHEN** a surface has different `uvs` and `uvs1` patterns and its ambient
+  map uses `uvSet: 1`
+- **THEN** the AO pattern follows `uvs1`, while the same material with
+  `uvSet: 0` follows `uvs`
+
+#### Scenario: AO is neutral when absent or strength zero
+
+- **WHEN** a material has no ambient map, or has an AO map with `strength: 0`
+- **THEN** the rendered result matches the same material without AO
+
+#### Scenario: Unlit ignores AO
+
+- **WHEN** a material with `unlit: true` and an ambient AO map is drawn, and
+  the same unlit material without the AO map is drawn
+- **THEN** both renders are identical and show only the unlit diffuse result
+
+#### Scenario: AO is unshadowed
+
+- **WHEN** a directional shadow covers a lit surface whose ambient term has an
+  AO map
+- **THEN** the shadow factor does not scale the ambient term, and AO still
+  applies to the ambient contribution
