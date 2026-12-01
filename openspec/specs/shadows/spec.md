@@ -59,7 +59,8 @@ whose snapshotted directional light is enabled, the engine SHALL generate
 exactly one directional shadow map for that frame before the main scene pass.
 The shadow view SHALL be derived from the 3D camera and directional light
 snapshotted in the **first such mesh record** of the frame. The map SHALL be
-fitted automatically to that camera's view frustum and to the recorded
+fitted automatically to a **bounded near range of that camera's view frustum**
+(the engine's fixed `30`-world-unit shadow range) and to the recorded
 shadow-casting geometry; scripts SHALL NOT provide bounds, a light position, a
 resolution, or a shadow camera.
 
@@ -68,10 +69,11 @@ camera or directional-light state mid-frame. Such a frame receives a
 best-effort single-map result; the canonical first lit mesh record still defines
 the shadow view.
 
-When shadow mapping is enabled but the frame has no mesh record with an enabled
-directional light, no shadow map SHALL be generated and no fragment SHALL be
-shadowed. The map is engine-owned and SHALL NOT be exposed as a render target,
-texture, or other script-visible resource.
+A receiver outside the fitted range SHALL be treated as fully lit. When shadow
+mapping is enabled but the frame has no mesh record with an enabled directional
+light, no shadow map SHALL be generated and no fragment SHALL be shadowed. The
+map is engine-owned and SHALL NOT be exposed as a render target, texture, or
+other script-visible resource.
 
 #### Scenario: One map is generated from the first lit mesh record
 
@@ -93,6 +95,13 @@ texture, or other script-visible resource.
   records another lit mesh in the same frame with shadows enabled
 - **THEN** both records render, the shadow view follows the first lit mesh
   record's snapshot, and the engine does not allocate a second map
+
+#### Scenario: Beyond the shadow range is lit
+
+- **WHEN** a lit receiver lies farther from the canonical camera than the
+  engine's fixed shadow range
+- **THEN** its directional-light term is unshadowed (the receiver is treated as
+  fully lit)
 
 ### Requirement: Shadow casters
 
@@ -182,7 +191,7 @@ not shadow its own front-facing fragments.
 
 ### Requirement: Fixed shadow quality and ownership
 
-The shadow map SHALL have a fixed engine-owned resolution of `1024 × 1024` and
+The shadow map SHALL have a fixed engine-owned resolution of `2048 × 2048` and
 SHALL use a depth-comparison sampler with a fixed percentage-closer filter
 kernel. Scripts SHALL NOT configure resolution, bias, filter radius, distance,
 or softness. The map SHALL be allocated lazily, reused across frames, and
