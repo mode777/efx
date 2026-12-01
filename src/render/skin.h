@@ -37,7 +37,7 @@ int efx_skin_evaluate(const efx_rig *rig, const efx_pose_sample *samples,
                       int count, float *palette);
 
 /* Linear-blend skin one surface: `bind` is the interleaved bind vertices
- * (12 floats/vertex), `out` receives a copy with positions/normals posed.
+ * (14 floats/vertex), `out` receives a copy with positions/normals posed.
  * Per-vertex influence weights are normalized; a zero-sum vertex keeps its
  * bind position/normal. */
 void efx_skin_surface(const float *bind, int vertex_count,

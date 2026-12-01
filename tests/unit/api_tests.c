@@ -715,24 +715,40 @@ static int f4b_js(void) {
         "  specular:{color:[1,1,1,1], shininess:32, map:tex},"
         "  alphaMask:tex };"
         "const md=efx.graphics.createMeshData(["
-        "  {positions:P, uvs:[0,0, 1,0, 0,1], indices:[0,1,2]}],"
+        "  {positions:P, uvs:[0,0, 1,0, 0,1], uvs1:[0,0, 1,0, 0,1],"
+        "   indices:[0,1,2]}],"
         "  [M]);"
         "const mesh=efx.graphics.createMesh(md);"
+        "const md2=efx.graphics.createMeshData([{positions:P,"
+        "  uvs1:[0,0, 1,0, 0,1], indices:[0,1,2]}]);"
         "efx.graphics.setCamera3D([0,0,5], [0,0,0], 60);"
         "efx.graphics.drawMesh(mesh);"
-        "mesh.setSurfaceMaterial(0,{ambient:{map:tex}});"
+        "mesh.setSurfaceMaterial(0,{ambient:{map:tex, mapChannel:'r',"
+        "  strength:0.5, uvSet:1}});"
         T_HELPER
         "t(()=>mesh.setSurfaceMaterial(0,{ambient:{}}), TypeError);"
+        "t(()=>mesh.setSurfaceMaterial(0,{ambient:{map:tex,mapChannel:'g'}}), TypeError);"
+        "t(()=>mesh.setSurfaceMaterial(0,{ambient:{map:tex,strength:2}}), RangeError);"
+        "t(()=>mesh.setSurfaceMaterial(0,{ambient:{map:tex,uvSet:2}}), RangeError);"
+        "t(()=>mesh.setSurfaceMaterial(0,{ambient:{color:[1,1,1,1],strength:0.5}}), TypeError);"
         "tex.destroy();"                 /* retained by the bound map */
         "efx.graphics.drawMesh(mesh);"        /* still renders (no throw) */
         "t(()=>mesh.setSurfaceMaterial(0,{diffuse:{color:[1,1,1,1],map:tex}}), TypeError);"
         "t(()=>mesh.setSurfaceMaterial(0,{diffuse:{color:[1,1,1,1],map:1}}), TypeError);"
         "t(()=>mesh.setSurfaceMaterial(0,{alphaMask:5}), TypeError);"
         "t(()=>mesh.setSurfaceMaterial(0,{diffuse:{color:[1,1,1,1],frob:1}}), TypeError);"
-        "mesh.setSurfaceMaterial(0,{diffuse:{color:[1,1,1,1]}});" /* release */
-        "mesh.destroy(); md.destroy();";
+        "md.destroy(); md2.destroy();";
     REQUIRE(!ok_js(code), "f4b js");
     REQUIRE(rec_count() >= 2, "f4b records");
+    const efx_record *rec = efx_render_records(NULL);
+    efx_material mat;
+    REQUIRE(rec_count() == 2, "f4b two draws");
+    REQUIRE(efx_render_mesh_surface_material(rec[1].u.mesh.mesh, 0, &mat) == 1,
+            "ambient map options bound");
+    REQUIRE(mat.ambient_map_channel == 1 &&
+                feq(mat.ambient_map_strength, 0.5f) &&
+                mat.ambient_map_uv == 1,
+            "ambient map options snapshot");
     end_js();
     return 0;
 }

@@ -125,6 +125,7 @@ add_player_test(smoke_6a_root_zip ARGS "--script;${S}/s_6a_root_zip.js;--root;${
 set(GALLERY ${CMAKE_SOURCE_DIR}/gallery/samples/curated)
 add_player_test(smoke_showcase_texture ARGS "--script;${GALLERY}/texture-showcase/main.js;--root;${GALLERY}/texture-showcase" EXPECT 0)
 add_player_test(smoke_showcase_gltf ARGS "--script;${GALLERY}/gltf-showcase/main.js;--root;${GALLERY}/gltf-showcase" EXPECT 0)
+add_player_test(smoke_showcase_ao ARGS "--script;${GALLERY}/ao-showcase/main.js;--root;${GALLERY}/ao-showcase" EXPECT 0)
 add_player_test(smoke_showcase_fox ARGS "--script;${GALLERY}/fox-walk/main.js;--root;${GALLERY}/fox-walk" EXPECT 0)
 add_player_test(smoke_showcase_modules ARGS "--script;${GALLERY}/modules-showcase/main.js;--root;${GALLERY}/modules-showcase" EXPECT 0)
 add_player_test(smoke_showcase_text ARGS "--script;${GALLERY}/text-showcase/main.js;--root;${GALLERY}/text-showcase" EXPECT 0)
@@ -296,6 +297,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 particles noise quad_degenerate texture_update video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
+                 ao_uv1 ao_direct
                  fog_linear fog_exp2 shadow_directional shadow_skinned)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)
             add_test(NAME golden_${SCENE}

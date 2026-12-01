@@ -963,6 +963,8 @@ interface MeshSurfaceData {
   normals?: FlatNumbers;
   /** Optional flat texture coordinates (2 numbers per vertex). */
   uvs?: FlatNumbers;
+  /** Optional second flat texture coordinates (glTF `TEXCOORD_1`); defaults to `uvs`. */
+  uvs1?: FlatNumbers;
   /** Optional flat vertex colors (4 numbers per vertex). */
   colors?: FlatNumbers;
   /** Four joint indices per vertex (glTF `JOINTS_0`); requires `weights`. */
@@ -992,13 +994,26 @@ interface PhongChannel {
  * replaces the scene ambient for that surface, including black as an explicit
  * opt-out.
  *
- * At least one of `color` or `map` is required.
+ * At least one of `color` or `map` is required. The map options are valid
+ * only when `map` is present: `mapChannel: 'r'` samples only the red channel
+ * as a scalar (for baked AO or packed occlusion/roughness/metallic textures),
+ * `strength` mixes the sample toward fully unmodulated, and `uvSet` selects
+ * the surface's first or second UV set.
  *
  * @group Values
  */
+interface AmbientMapOptions {
+  /** Map channels: `'rgb'` (default) or `'r'` for a scalar red sample. */
+  mapChannel?: "rgb" | "r";
+  /** Map strength `0..1` (default `1`), applied as `mix(1, sample, strength)`. */
+  strength?: number;
+  /** UV set: `0` (default, `uvs`) or `1` (`uvs1`). */
+  uvSet?: 0 | 1;
+}
+
 type AmbientChannel =
-  | { color: Color; map?: EfxSample | null }
-  | { color?: Color; map: EfxSample };
+  | ({ color: Color; map?: EfxSample | null } & AmbientMapOptions)
+  | ({ color?: Color; map: EfxSample } & AmbientMapOptions);
 
 /**
  * The specular Phong channel (adds a shininess exponent).
@@ -1034,7 +1049,9 @@ interface Material {
   /**
    * Ambient channel. Omit it (or omit `color`) to inherit the scene ambient;
    * a supplied colour overrides the scene ambient for this surface. A map
-   * modulates the effective colour.
+   * modulates the effective colour; bind a baked AO texture as
+   * `{ map, mapChannel: 'r', strength, uvSet }` to scale only the ambient
+   * term.
    */
   ambient?: AmbientChannel;
   /** Diffuse channel (default white). */

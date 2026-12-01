@@ -58,6 +58,14 @@ Optional flat texture coordinates (2 numbers per vertex).
 
 ***
 
+### uvs1?
+
+> `optional` **uvs1?**: [`FlatNumbers`](../type-aliases/FlatNumbers.md)
+
+Optional second flat texture coordinates (glTF `TEXCOORD_1`); defaults to `uvs`.
+
+***
+
 ### weights?
 
 > `optional` **weights?**: [`FlatNumbers`](../type-aliases/FlatNumbers.md)

@@ -155,6 +155,7 @@ C('3d.md-idx-partial', function () { efx.graphics.createMeshData([{ positions: P
 C('3d.md-idx-frac', function () { efx.graphics.createMeshData([{ positions: P, indices: [0, 1, 2, 0] }]); });
 C('3d.md-nonidx-div', function () { efx.graphics.createMeshData([{ positions: [0, 0, 0, 1, 0, 0] }]); });
 C('3d.md-norm-short', function () { efx.graphics.createMeshData([{ positions: P, normals: [0, 0, 1] }]); });
+C('3d.md-uv1-short', function () { efx.graphics.createMeshData([{ positions: P, uvs1: [0, 0] }]); });
 C('3d.md-unknown', function () { efx.graphics.createMeshData([{ positions: P, pixles: 1 }]); });
 C('3d.md-materials-mismatch', function () { efx.graphics.createMeshData([{ positions: P }], []); });
 C('3d.md-mat-blend-unknown', function () {
@@ -279,6 +280,30 @@ C('4b.channel-unknown', function () {
     matMesh.setSurfaceMaterial(0, { diffuse: { color: [1, 1, 1, 1], frob: 1 } });
 });
 C('4b.material-unknown', function () { matMesh.setSurfaceMaterial(0, { albedo: 1 }); });
+C('4b.ambient-mapchannel', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { map: efx.graphics.whiteTexture, mapChannel: 'g' } });
+});
+C('4b.ambient-mapchannel-nomap', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { color: [1, 1, 1, 1], mapChannel: 'r' } });
+});
+C('4b.ambient-strength-type', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { map: efx.graphics.whiteTexture, strength: 'half' } });
+});
+C('4b.ambient-strength-range', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { map: efx.graphics.whiteTexture, strength: 2 } });
+});
+C('4b.ambient-strength-nomap', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { color: [1, 1, 1, 1], strength: 0.5 } });
+});
+C('4b.ambient-uvset-type', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { map: efx.graphics.whiteTexture, uvSet: '1' } });
+});
+C('4b.ambient-uvset-range', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { map: efx.graphics.whiteTexture, uvSet: 2 } });
+});
+C('4b.ambient-uvset-nomap', function () {
+    matMesh.setSurfaceMaterial(0, { ambient: { color: [1, 1, 1, 1], uvSet: 1 } });
+});
 C('4b.md-map-length', function () {
     efx.graphics.createMeshData([{ positions: P, indices: [0, 1, 2] }], []);
 });

@@ -546,7 +546,7 @@ void efx_skin_surface(const float *bind, int vertex_count,
     if (!bind || !out || vertex_count <= 0) {
         return;
     }
-    memcpy(out, bind, (size_t)vertex_count * 12 * sizeof(float));
+    memcpy(out, bind, (size_t)vertex_count * 14 * sizeof(float));
     if (!joints || !weights || !palette || joint_count <= 0) {
         return;
     }
@@ -559,7 +559,7 @@ void efx_skin_surface(const float *bind, int vertex_count,
         }
         float p[3] = {0.0f, 0.0f, 0.0f};
         float nrm[3] = {0.0f, 0.0f, 0.0f};
-        const float *bp = bind + (size_t)v * 12;
+        const float *bp = bind + (size_t)v * 14;
         for (int i = 0; i < 4; i++) {
             if (w[i] == 0.0f) {
                 continue;
@@ -579,7 +579,7 @@ void efx_skin_surface(const float *bind, int vertex_count,
             nrm[2] += wi * (M[2] * nx + M[6] * ny + M[10] * nz);
         }
         float len = sqrtf(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
-        float *op = out + (size_t)v * 12;
+        float *op = out + (size_t)v * 14;
         op[0] = p[0];
         op[1] = p[1];
         op[2] = p[2];

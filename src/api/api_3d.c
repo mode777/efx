@@ -22,6 +22,9 @@ static void wire_mat_from_block(efx_material *m, const float *f,
     m->unlit = (int)f[18];
     m->alpha_mode = (int)f[19];
     m->has_ambient_color = f[20] != 0.0f;
+    m->ambient_map_channel = f[21] != 0.0f ? 1 : 0;
+    m->ambient_map_strength = f[22];
+    m->ambient_map_uv = f[23] != 0.0f ? 1 : 0;
     m->ambient_map = (uint64_t)maps[0];
     m->diffuse_map = (uint64_t)maps[1];
     m->specular_map = (uint64_t)maps[2];
@@ -80,16 +83,16 @@ static uint32_t *wire_u32(JSContext *ctx, JSValueConst v, size_t *out_len) {
     return (uint32_t *)bytes;
 }
 
-/* (count, lens Int32Array(count*7), pos, nrm, uv, col, joints Uint32Array,
- * weights, indices Uint32Array, blocks Float32Array|null, maps Float64Array|null,
- * matHas Int32Array, bmin Float32Array(3)|null, bmax Float32Array(3)|null).
- * bmin/bmax carry the prelude-validated { bounds } override (both present or
- * both absent). */
+/* (count, lens Int32Array(count*8), pos, nrm, uv, col, joints Uint32Array,
+ * weights, indices Uint32Array, uv1, blocks Float32Array|null,
+ * maps Float64Array|null, matHas Int32Array, bmin Float32Array(3)|null,
+ * bmax Float32Array(3)|null). bmin/bmax carry the prelude-validated
+ * { bounds } override (both present or both absent). */
 JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
                                     int argc, JSValueConst *argv) {
     (void)this_val;
-    if (argc < 14) {
-        return efx_api_type_error(ctx, "meshdata wire native requires 14 arguments");
+    if (argc < 15) {
+        return efx_api_type_error(ctx, "meshdata wire native requires 15 arguments");
     }
     int32_t count = 0;
     if (JS_ToInt32(ctx, &count, argv[0]) < 0 || count < 1 ||
@@ -98,10 +101,10 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
     }
     size_t lens_len = 0;
     int32_t *lens = wire_i32(ctx, argv[1], &lens_len);
-    if (!lens || lens_len < (size_t)count * 7) {
+    if (!lens || lens_len < (size_t)count * 8) {
         return efx_api_type_error(ctx, "meshdata wire lens table");
     }
-    size_t np = 0, nn = 0, nu = 0, nc = 0, nj = 0, nw = 0, ni = 0;
+    size_t np = 0, nn = 0, nu = 0, nc = 0, nj = 0, nw = 0, ni = 0, nu1 = 0;
     float *pos = wire_f32(ctx, argv[2], &np);
     float *nrm = wire_f32(ctx, argv[3], &nn);
     float *uv = wire_f32(ctx, argv[4], &nu);
@@ -109,13 +112,14 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
     uint32_t *joints = wire_u32(ctx, argv[6], &nj);
     float *weights = wire_f32(ctx, argv[7], &nw);
     uint32_t *idx = wire_u32(ctx, argv[8], &ni);
-    if (!pos || !nrm || !uv || !col || !joints || !weights || !idx) {
+    float *uv1 = wire_f32(ctx, argv[9], &nu1);
+    if (!pos || !nrm || !uv || !uv1 || !col || !joints || !weights || !idx) {
         return efx_api_type_error(ctx, "meshdata wire attribute streams");
     }
     size_t nhas = 0;
     size_t nblocks = 0;
-    float *blocks = wire_f32(ctx, argv[9], &nblocks);
-    JSValue ab = JS_GetTypedArrayBuffer(ctx, argv[10], NULL, NULL, NULL);
+    float *blocks = wire_f32(ctx, argv[10], &nblocks);
+    JSValue ab = JS_GetTypedArrayBuffer(ctx, argv[11], NULL, NULL, NULL);
     double *maps = NULL;
     size_t nmaps = 0;
     if (!JS_IsException(ab)) {
@@ -130,20 +134,20 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
         JS_FreeValue(ctx, JS_GetException(ctx));
         maps = NULL;
     }
-    int32_t *mat_has = wire_i32(ctx, argv[11], &nhas);
+    int32_t *mat_has = wire_i32(ctx, argv[12], &nhas);
     if (!mat_has || nhas < (size_t)count) {
         return efx_api_type_error(ctx, "meshdata wire material flags");
     }
     if (blocks && maps &&
-        (nblocks < (size_t)count * 21 || nmaps < (size_t)count * 5)) {
+        (nblocks < (size_t)count * 24 || nmaps < (size_t)count * 5)) {
         return efx_api_type_error(ctx, "meshdata wire material block");
     }
     float *bmin = NULL, *bmax = NULL;
     size_t nbmin = 0, nbmax = 0;
-    if (!JS_IsNull(argv[12]) && !JS_IsUndefined(argv[12]) &&
-        !JS_IsNull(argv[13]) && !JS_IsUndefined(argv[13])) {
-        bmin = wire_f32(ctx, argv[12], &nbmin);
-        bmax = wire_f32(ctx, argv[13], &nbmax);
+    if (!JS_IsNull(argv[13]) && !JS_IsUndefined(argv[13]) &&
+        !JS_IsNull(argv[14]) && !JS_IsUndefined(argv[14])) {
+        bmin = wire_f32(ctx, argv[13], &nbmin);
+        bmax = wire_f32(ctx, argv[14], &nbmax);
         if (!bmin || !bmax || nbmin < 3 || nbmax < 3) {
             return efx_api_type_error(ctx, "meshdata wire bounds override");
         }
@@ -152,13 +156,13 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
     /* slice the streams per surface (efx_meshdata_create copies) */
     efx_surface_src srcs[EFX_MESH_MAX_SURFACES];
     memset(srcs, 0, sizeof(srcs));
-    size_t op = 0, on = 0, ou = 0, oc = 0, oj = 0, ow = 0, oi = 0;
+    size_t op = 0, on = 0, ou = 0, oc = 0, oj = 0, ow = 0, oi = 0, ou1 = 0;
     for (int i = 0; i < count; i++) {
-        int32_t *L = lens + (size_t)i * 7;
+        int32_t *L = lens + (size_t)i * 8;
         if ((size_t)L[0] > np - op || (size_t)L[1] > nn - on ||
             (size_t)L[2] > nu - ou || (size_t)L[3] > nc - oc ||
             (size_t)L[4] > nj - oj || (size_t)L[5] > nw - ow ||
-            (size_t)L[6] > ni - oi) {
+            (size_t)L[6] > ni - oi || (size_t)L[7] > nu1 - ou1) {
             return efx_api_range_error(ctx, "invalid mesh data");
         }
         srcs[i].positions = pos + op;
@@ -167,6 +171,8 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
         srcs[i].normals_len = L[1];
         srcs[i].uvs = uv + ou;
         srcs[i].uvs_len = L[2];
+        srcs[i].uvs1 = uv1 + ou1;
+        srcs[i].uvs1_len = L[7];
         srcs[i].colors = col + oc;
         srcs[i].colors_len = L[3];
         /* joints/weights live on the surface src alongside (F6c) */
@@ -177,7 +183,7 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
         srcs[i].indices = idx + oi;
         srcs[i].indices_len = L[6];
         op += L[0]; on += L[1]; ou += L[2]; oc += L[3];
-        oj += L[4]; ow += L[5]; oi += L[6];
+        oj += L[4]; ow += L[5]; oi += L[6]; ou1 += L[7];
     }
     int err = 0;
     efx_meshdata *md = efx_meshdata_create(srcs, count, &err);
@@ -194,7 +200,7 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
                 continue;
             }
             efx_material m;
-            wire_mat_from_block(&m, blocks + (size_t)i * 21,
+            wire_mat_from_block(&m, blocks + (size_t)i * 24,
                                 maps + (size_t)i * 5);
             efx_meshdata_set_material(md, i, &m, 1);
         }

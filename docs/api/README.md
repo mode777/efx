@@ -145,6 +145,7 @@ Shared value records, primitive aliases, and descriptors.
 
 | Name | Description |
 | ------ | ------ |
+| [AmbientMapOptions](interfaces/AmbientMapOptions.md) | The ambient material channel. Its colour is optional: when omitted, the surface inherits the scene ambient (`efx.graphics.setAmbientLight`), and a supplied map still modulates that inherited colour. A supplied colour replaces the scene ambient for that surface, including black as an explicit opt-out. |
 | [BoxShape](interfaces/BoxShape.md) | An axis-aligned box collider. |
 | [CapsuleShape](interfaces/CapsuleShape.md) | A vertical capsule collider. |
 | [EfxColor](interfaces/EfxColor.md) | Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`. Each is a `Color` (`[r, g, b, a]`) frozen at runtime, so a script cannot mutate engine state through it. There are no functions here. |
@@ -158,7 +159,6 @@ Shared value records, primitive aliases, and descriptors.
 | [SourceRect](interfaces/SourceRect.md) | A `{ x, y, w, h }` rectangle in texture pixels. |
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |
-| [AmbientChannel](type-aliases/AmbientChannel.md) | The ambient material channel. Its colour is optional: when omitted, the surface inherits the scene ambient (`efx.graphics.setAmbientLight`), and a supplied map still modulates that inherited colour. A supplied colour replaces the scene ambient for that surface, including black as an explicit opt-out. |
 | [Color](type-aliases/Color.md) | An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`. Most lighting and material channels ignore the alpha component. |
 | [FlatIndices](type-aliases/FlatIndices.md) | Flat index arrays: a plain array or a typed array of unsigned integers. |
 | [FlatNumbers](type-aliases/FlatNumbers.md) | Flat floating-point attribute arrays: a plain array or a typed array. |
@@ -247,6 +247,12 @@ Deterministic procedural noise: point queries, bulk fills, and textures.
 | Interface | Description |
 | ------ | ------ |
 | [EfxTime](interfaces/EfxTime.md) | The engine-owned script clock. |
+
+## Type Aliases
+
+| Type Alias | Description |
+| ------ | ------ |
+| [AmbientChannel](type-aliases/AmbientChannel.md) | - |
 
 ## Video
 

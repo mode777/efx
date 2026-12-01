@@ -17,6 +17,11 @@
  * (1,1,1,1), neutral), and an absent mask binds the same white texture
  * (alpha 1, never discards).
  *
+ * Ambient occlusion: the ambient map has a channel selector, strength, and
+ * UV-set selector (ambient_map_params). It may sample the second UV set
+ * (uv1) and its red channel may be used as a scalar; the result scales only
+ * the ambient term. No extra sampler is added.
+ *
  * Alpha modes (material-alpha-modes): mat_params.z carries the material's
  * alphaMode — 0 opaque, 1 mask, 2 blend. Opaque/mask discard on the mask
  * sample below 0.5 and saturate the output alpha to 1; blend never discards
@@ -40,11 +45,13 @@ in vec3 a_pos;
 in vec4 a_color;
 in vec3 a_normal;
 in vec2 a_uv;
+in vec2 a_uv1;
 
 out vec3 efx_world_pos;
 out vec3 efx_normal;
 out vec4 efx_color;
 out vec2 efx_uv;
+out vec2 efx_uv1;
 out vec4 efx_shadow_pos;
 
 void main() {
@@ -54,6 +61,7 @@ void main() {
     efx_normal = wn;
     efx_color = a_color;
     efx_uv = a_uv;
+    efx_uv1 = a_uv1;
     /* Normal offset before projection reduces self-shadow acne without a
        backend depth-bias unit. The matrix already carries the y-flip and
        depth-range folds for this backend. */
@@ -74,6 +82,8 @@ layout(binding=1) uniform fs_params {
     vec4 emissive;        /* material emissive (rgb) */
     vec4 mat_params;      /* x = shininess, y = unlit flag (1 = bypass lighting),
                              z = alpha mode (0 opaque, 1 mask, 2 blend) */
+    vec4 ambient_map_params; /* x = strength, y = uv set (0 uv0, 1 uv1),
+                                z = channel (0 rgb, 1 red), w reserved */
     vec4 camera_pos;      /* xyz = eye position */
     vec4 point_pos[4];    /* xyz = position, w = range (0 = no falloff) */
     vec4 point_color[4];  /* rgb = color, w = enabled (1/0) */
@@ -105,6 +115,7 @@ in vec3 efx_world_pos;
 in vec3 efx_normal;
 in vec4 efx_color;
 in vec2 efx_uv;
+in vec2 efx_uv1;
 in vec4 efx_shadow_pos;
 
 out vec4 frag_color;
@@ -169,7 +180,13 @@ void main() {
         frag_color = vec4(clamp(diffuse.rgb * m_dif * albedo, 0.0, 1.0), out_a);
         return;
     }
-    vec3 m_amb = texture(sampler2D(efx_map_ambient, efx_smp_ambient), efx_uv).rgb;
+    vec2 uv_amb = ambient_map_params.y > 0.5 ? efx_uv1 : efx_uv;
+    vec4 amb_sample = texture(sampler2D(efx_map_ambient, efx_smp_ambient),
+                              uv_amb);
+    vec3 amb_scalar = ambient_map_params.z > 0.5
+                          ? amb_sample.rrr
+                          : amb_sample.rgb;
+    vec3 m_amb = mix(vec3(1.0), amb_scalar, ambient_map_params.x);
     vec3 m_spe = texture(sampler2D(efx_map_specular, efx_smp_specular), efx_uv).rgb;
     vec3 m_emi = texture(sampler2D(efx_map_emissive, efx_smp_emissive), efx_uv).rgb;
     vec3 diff_c = diffuse.rgb * m_dif;

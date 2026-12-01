@@ -1299,6 +1299,81 @@ int efx_api_read_alpha_mode(JSContext *ctx, JSValueConst v, int *out) {
 }
 
 
+/* parse the ambient map options; they are valid only when a map is present */
+static int read_ambient_map_options(JSContext *ctx, JSValueConst ch,
+                                    int has_map, efx_material *out) {
+    JSValue mc = JS_GetPropertyStr(ctx, ch, "mapChannel");
+    JSValue st = JS_GetPropertyStr(ctx, ch, "strength");
+    JSValue us = JS_GetPropertyStr(ctx, ch, "uvSet");
+    int rc = 0;
+    if (!has_map) {
+        if (!JS_IsUndefined(mc)) {
+            efx_api_type_error(ctx, "ambient mapChannel requires map");
+            rc = -1;
+            goto done;
+        }
+        if (!JS_IsUndefined(st)) {
+            efx_api_type_error(ctx, "ambient strength requires map");
+            rc = -1;
+            goto done;
+        }
+        if (!JS_IsUndefined(us)) {
+            efx_api_type_error(ctx, "ambient uvSet requires map");
+            rc = -1;
+            goto done;
+        }
+    }
+    if (!JS_IsUndefined(mc)) {
+        const char *s = JS_ToCString(ctx, mc);
+        if (!s) {
+            rc = -1;
+            goto done;
+        }
+        int is_rgb = strcmp(s, "rgb") == 0;
+        int is_r = strcmp(s, "r") == 0;
+        JS_FreeCString(ctx, s);
+        if (!is_rgb && !is_r) {
+            efx_api_type_error(ctx, "mapChannel must be \"rgb\" or \"r\"");
+            rc = -1;
+            goto done;
+        }
+        out->ambient_map_channel = is_r ? 1 : 0;
+    }
+    if (!JS_IsUndefined(st)) {
+        double d = 0;
+        if (!JS_IsNumber(st) || JS_ToFloat64(ctx, &d, st) < 0) {
+            efx_api_type_error(ctx, "strength must be a number");
+            rc = -1;
+            goto done;
+        }
+        if (!isfinite(d) || d < 0.0 || d > 1.0) {
+            efx_api_range_error(ctx, "strength must be Finite and in [0, 1]");
+            rc = -1;
+            goto done;
+        }
+        out->ambient_map_strength = (float)d;
+    }
+    if (!JS_IsUndefined(us)) {
+        double d = 0;
+        if (!JS_IsNumber(us) || JS_ToFloat64(ctx, &d, us) < 0) {
+            efx_api_type_error(ctx, "uvSet must be a number");
+            rc = -1;
+            goto done;
+        }
+        if (!isfinite(d) || (d != 0.0 && d != 1.0)) {
+            efx_api_range_error(ctx, "uvSet must be 0 or 1");
+            rc = -1;
+            goto done;
+        }
+        out->ambient_map_uv = (int)d;
+    }
+done:
+    JS_FreeValue(ctx, mc);
+    JS_FreeValue(ctx, st);
+    JS_FreeValue(ctx, us);
+    return rc;
+}
+
 /* parse a material object into the engine snapshot (F4a/F4b spec: channel
  * defaults, specular.shininess, per-channel maps, alphaMask, unknown-field
  * rejection) */
@@ -1330,9 +1405,14 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
         }
         static const char *spec_keys[] = {"color", "shininess", "map"};
         static const char *color_map_keys[] = {"color", "map"};
+        static const char *ambient_keys[] = {"color", "map", "mapChannel",
+                                             "strength", "uvSet"};
         const char **ck;
         int nk;
-        if (i == 2) {
+        if (i == 0) {
+            ck = ambient_keys;
+            nk = 5;
+        } else if (i == 2) {
             ck = spec_keys;
             nk = 3;
         } else {
@@ -1346,9 +1426,10 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
         JSValue cv = JS_GetPropertyStr(ctx, ch, "color");
         int has_color = !JS_IsUndefined(cv);
         JS_FreeValue(ctx, cv);
+        int has_map = 0;
         if (i == 0) {
             JSValue mv = JS_GetPropertyStr(ctx, ch, "map");
-            int has_map = !JS_IsUndefined(mv) && !JS_IsNull(mv);
+            has_map = !JS_IsUndefined(mv) && !JS_IsNull(mv);
             JS_FreeValue(ctx, mv);
             if (!has_color && !has_map) {
                 JS_FreeValue(ctx, ch);
@@ -1371,6 +1452,10 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
             }
         }
         if (efx_api_read_material_map(ctx, ch, chan_keys[i], mouts[i]) != 0) {
+            JS_FreeValue(ctx, ch);
+            return -1;
+        }
+        if (i == 0 && read_ambient_map_options(ctx, ch, has_map, out) != 0) {
             JS_FreeValue(ctx, ch);
             return -1;
         }

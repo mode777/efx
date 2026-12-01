@@ -938,7 +938,9 @@ function __efxEnsureApi() {
        [ambient, diffuse, specular, emissive, alphaMask] (doubles; 0 =
        absent). Desktop parity: unknown fields throw; a map/alphaMask must be
        a live Texture or RenderTarget (F5a). Index 20 is 1 when the ambient
-       channel supplied a colour and 0 when the surface inherits the scene. */
+       channel supplied a colour and 0 when the surface inherits the scene.
+       Indices 21..23 are the ambient map options: channel (0 = rgb,
+       1 = red), strength, uv set. */
     function __efxMaterial(v) {
         if (!__efxIsObject(v)) {
             throw new TypeError('material must be an object');
@@ -946,7 +948,7 @@ function __efxEnsureApi() {
         var known = { ambient: 1, diffuse: 1, specular: 1, emissive: 1,
                       alphaMask: 1, blend: 1, unlit: 1, alphaMode: 1 };
                 __efxCheckKnown(v, known, 'material');
-        var out = new Float32Array(21);
+        var out = new Float32Array(24);
         out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 1;   /* ambient */
         out[4] = 1; out[5] = 1; out[6] = 1; out[7] = 1;   /* diffuse */
         out[8] = 0; out[9] = 0; out[10] = 0; out[11] = 1; /* specular */
@@ -956,6 +958,9 @@ function __efxEnsureApi() {
         out[18] = 0;                                      /* unlit: false */
         out[19] = 0;                                      /* alphaMode: opaque */
         out[20] = 0;                                      /* ambient: inherit */
+        out[21] = 0;                                      /* ambient channel: rgb */
+        out[22] = 1;                                      /* ambient strength */
+        out[23] = 0;                                      /* ambient uv set: uv0 */
         var maps = new Float64Array(5);                   /* all absent (0) */
         var chan = ['ambient', 'diffuse', 'specular', 'emissive'];
         for (var ci = 0; ci < 4; ci++) {
@@ -966,13 +971,58 @@ function __efxEnsureApi() {
             if (!__efxIsObject(ch)) {
                 throw new TypeError(chan[ci] + ' channel must be an object');
             }
-            var ck = ci === 2 ? { color: 1, shininess: 1, map: 1 }
-                              : { color: 1, map: 1 };
+            var ck = ci === 0
+                         ? { color: 1, map: 1, mapChannel: 1,
+                             strength: 1, uvSet: 1 }
+                         : ci === 2 ? { color: 1, shininess: 1, map: 1 }
+                                    : { color: 1, map: 1 };
             __efxCheckKnown(ch, ck, chan[ci]);
             var hasColor = ch.color !== undefined;
             var hasMap = ch.map !== undefined && ch.map !== null;
             if (!hasColor && !(ci === 0 && hasMap)) {
                 throw new TypeError(chan[ci] + ' channel requires color');
+            }
+            if (ci === 0) {
+                var mc = ch.mapChannel;
+                var st = ch.strength;
+                var us = ch.uvSet;
+                if (!hasMap) {
+                    if (mc !== undefined) {
+                        throw new TypeError('ambient mapChannel requires map');
+                    }
+                    if (st !== undefined) {
+                        throw new TypeError('ambient strength requires map');
+                    }
+                    if (us !== undefined) {
+                        throw new TypeError('ambient uvSet requires map');
+                    }
+                }
+                if (mc !== undefined) {
+                    if (mc !== 'rgb' && mc !== 'r') {
+                        throw new TypeError(
+                            'mapChannel must be "rgb" or "r"');
+                    }
+                    out[21] = mc === 'r' ? 1 : 0;
+                }
+                if (st !== undefined) {
+                    if (typeof st !== 'number') {
+                        throw new TypeError('strength must be a number');
+                    }
+                    if (!isFinite(st) || st < 0 || st > 1) {
+                        throw new RangeError(
+                            'strength must be Finite and in [0, 1]');
+                    }
+                    out[22] = st;
+                }
+                if (us !== undefined) {
+                    if (typeof us !== 'number') {
+                        throw new TypeError('uvSet must be a number');
+                    }
+                    if (!isFinite(us) || (us | 0) !== us || us < 0 || us > 1) {
+                        throw new RangeError('uvSet must be 0 or 1');
+                    }
+                    out[23] = us;
+                }
             }
             if (hasColor) {
                 var c = __efxColor(ch.color);

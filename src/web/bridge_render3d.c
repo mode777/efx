@@ -125,7 +125,9 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_meshdata_surface(int id, int index,
                                                      const float *weights,
                                                      int weights_len,
                                                      const uint32_t *indices,
-                                                     int indices_len) {
+                                                     int indices_len,
+                                                     const float *uvs1,
+                                                     int uvs1_len) {
     wmd_slot *s = wmd_get(id);
     if (!s || !s->alive || index < 0 || index >= s->surface_count) {
         return EFX_MESHERR_COUNT;
@@ -138,6 +140,8 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_meshdata_surface(int id, int index,
     src.normals_len = normals_len;
     src.uvs = uvs;
     src.uvs_len = uvs_len;
+    src.uvs1 = uvs1;
+    src.uvs1_len = uvs1_len;
     src.colors = colors;
     src.colors_len = colors_len;
     src.joints = joints;
@@ -399,6 +403,9 @@ static void bridge_mat_from_wire(efx_material *m, const float *f,
     m->unlit = (int)f[18];
     m->alpha_mode = (int)f[19];
     m->has_ambient_color = f[20] != 0.0f;
+    m->ambient_map_channel = f[21] != 0.0f ? 1 : 0;
+    m->ambient_map_strength = f[22];
+    m->ambient_map_uv = f[23] != 0.0f ? 1 : 0;
     if (maps) {
         m->ambient_map = (uint64_t)maps[0];
         m->diffuse_map = (uint64_t)maps[1];

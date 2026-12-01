@@ -583,18 +583,20 @@ static int skin_pose_reference(void) {
     if (!rig || !s->joints || !s->weights || s->vertex_count != 4)
         return fail("fixture rig");
 
-    /* interleaved bind layout matches the renderer (pos3 normal3 uv2 color4) */
-    float bind[4 * 12];
+    /* interleaved bind layout matches the renderer
+       (pos3 normal3 uv0(2) uv1(2) color4) */
+    float bind[4 * 14];
     for (int v = 0; v < s->vertex_count; v++) {
-        float *d = bind + v * 12;
+        float *d = bind + v * 14;
         for (int k = 0; k < 3; k++) {
             d[k] = s->positions[v * 3 + k];
             d[3 + k] = s->normals[v * 3 + k];
         }
         d[6] = d[7] = 0.0f;
-        d[8] = d[9] = d[10] = d[11] = 1.0f;
+        d[8] = d[9] = 0.0f;
+        d[10] = d[11] = d[12] = d[13] = 1.0f;
     }
-    float out[4 * 12];
+    float out[4 * 14];
     float palette[2 * 16];
 
     /* "move" at t=0.25: Mid translates to y=1.5, so every vertex shifts +0.5 */
@@ -605,7 +607,7 @@ static int skin_pose_reference(void) {
                      rig->joint_count, out);
     if (!feq(out[0], -1.0f) || !feq(out[1], -0.5f) || !feq(out[2], 0.0f))
         return fail("move vertex 0");
-    if (!feq(out[36], 1.0f) || !feq(out[37], 1.5f) || !feq(out[38], 0.0f))
+    if (!feq(out[42], 1.0f) || !feq(out[43], 1.5f) || !feq(out[44], 0.0f))
         return fail("move vertex 3");
     if (!feq(out[3], 0.0f) || !feq(out[4], 0.0f) || !feq(out[5], 1.0f))
         return fail("move normal");
@@ -618,14 +620,54 @@ static int skin_pose_reference(void) {
     efx_skin_surface(bind, s->vertex_count, s->joints, s->weights, palette,
                      rig->joint_count, out);
     if (!feq(out[0], -1.0f) || !feq(out[1], -1.0f)) return fail("turn v0");
-    if (!feq(out[36], 1.0f) || !feq(out[37], 3.0f) || !feq(out[38], 0.0f))
+    if (!feq(out[42], 1.0f) || !feq(out[43], 3.0f) || !feq(out[44], 0.0f))
         return fail("turn v3");
-    if (!feq(out[39], 0.0f) || !feq(out[40], 0.0f) || !feq(out[41], 1.0f))
+    if (!feq(out[45], 0.0f) || !feq(out[46], 0.0f) || !feq(out[47], 1.0f))
         return fail("turn normal");
 
     efx_meshdata_destroy(md);
     efx_render_shutdown();
     return 0;
+}
+
+
+static int gltf_uv1_only(void) {
+    int err = 0;
+    efx_resource *r = gltf_root(&err);
+    if (!r) return fail("open gltf dir");
+    efx_meshdata *md = gltf_import(r, "uv1_only.gltf", NULL, &err);
+    efx_resource_close(r);
+    if (!md || err != EFX_GLTF_OK) return fail("import uv1_only.gltf");
+    const efx_surface *s = &md->surfaces[0];
+    int ok = s->uvs == NULL && s->uvs1 != NULL && s->vertex_count == 3 &&
+             feq(s->uvs1[0], 0.0f) && feq(s->uvs1[1], 0.0f) &&
+             feq(s->uvs1[2], 1.0f) && feq(s->uvs1[3], 0.0f) &&
+             feq(s->uvs1[4], 0.0f) && feq(s->uvs1[5], 1.0f);
+    efx_meshdata_destroy(md);
+    efx_render_shutdown();
+    return ok ? 0 : fail("uv1-only surface");
+}
+
+static int gltf_uv1_occlusion(void) {
+    int err = 0;
+    efx_resource *r = gltf_root(&err);
+    if (!r) return fail("open gltf dir");
+    efx_meshdata *md = gltf_import(r, "occlusion.gltf", NULL, &err);
+    efx_resource_close(r);
+    if (!md || err != EFX_GLTF_OK) return fail("import occlusion.gltf");
+    if (md->surface_count != 2) return fail("occlusion surface count");
+    const efx_surface *a = &md->surfaces[0];
+    const efx_surface *b = &md->surfaces[1];
+    int ok = a->uvs1 != NULL && a->uvs == NULL &&
+             a->material.ambient_map != 0 &&
+             a->material.ambient_map_channel == 1 &&
+             feq(a->material.ambient_map_strength, 0.4f) &&
+             a->material.ambient_map_uv == 1 &&
+             a->material.has_ambient_color == 0 &&
+             b->material.ambient_map == 0;
+    efx_meshdata_destroy(md);
+    efx_render_shutdown();
+    return ok ? 0 : fail("occlusion material mapping");
 }
 
 static const efx_test_case cases[] = {
@@ -654,6 +696,8 @@ static const efx_test_case cases[] = {
     EFX_CASE(gltf_skin),
     EFX_CASE(gltf_skin_u8),
     EFX_CASE(gltf_skin_errors),
+    EFX_CASE(gltf_uv1_only),
+    EFX_CASE(gltf_uv1_occlusion),
     EFX_CASE(skin_pose_reference),
 };
 
