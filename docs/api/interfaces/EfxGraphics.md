@@ -1430,8 +1430,9 @@ Shadowing is a frame-global renderer effect, not a per-draw option: the
 state persists across frames until changed (like the cameras and lights)
 and a game swap turns it off. When enabled and a directional light is
 present, the engine renders one automatically fitted shadow map per frame
-and darkens only the directional light's contribution; ambient, emissive,
-point lights, and fog are unchanged. Opaque and alpha-mask meshes cast
+over a fixed near range (30 world units) of the view and darkens only the
+directional light's contribution; receivers beyond that range stay lit.
+Ambient, emissive, point lights, and fog are unchanged. Opaque and alpha-mask meshes cast
 (including skinned meshes); `'blend'` surfaces and `depthWrite: false`
 draws do not. Unlit materials do not receive shadows, while unlit opaque
 geometry still casts. There is no shadow-map resource, resolution, bias,

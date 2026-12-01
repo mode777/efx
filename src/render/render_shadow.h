@@ -19,8 +19,11 @@
 
 #include "render/render.h"
 
-/* fixed engine-owned shadow-map side (capability `shadows`) */
-#define EFX_SHADOW_MAP_SIZE 1024
+/* fixed engine-owned shadow-map side and near-fit range (capability
+ * `shadows`); the fit spends the map on the near view instead of the whole
+ * camera far plane */
+#define EFX_SHADOW_MAP_SIZE 2048
+#define EFX_SHADOW_DISTANCE 30.0f
 
 typedef struct efx_shadow_bounds {
     float min[3];
@@ -38,16 +41,18 @@ typedef struct efx_shadow_fit {
     float light_center[2]; /* texel-snapped light-space x/y box center */
 } efx_shadow_fit;
 
-/* Fit an orthographic light camera to `cam`'s view frustum, with depth
- * coverage extended over `casters` (may be NULL with count 0). `aspect` is
- * the canonical camera aspect. `depth_remap` is the origin_top_left flag;
- * `rt_flip` is the GL-family render-target y-flip flag. Returns 1 on success,
- * 0 for a degenerate camera/light/aspect/map size or non-finite input. */
+/* Fit an orthographic light camera to the near part of `cam`'s view frustum
+ * (`max_distance` world units along the view; clamped to the camera's own far
+ * plane), with depth coverage extended over `casters` (may be NULL with count
+ * 0). `aspect` is the canonical camera aspect. `depth_remap` is the
+ * origin_top_left flag; `rt_flip` is the GL-family render-target y-flip flag.
+ * Returns 1 on success, 0 for a degenerate camera/light/aspect/map size or
+ * non-finite input. */
 int efx_shadow_fit_camera(const efx_camera3d *cam, float aspect,
                           const float light_dir[3],
                           const efx_shadow_bounds *casters, int caster_count,
-                          int map_size, int depth_remap, int rt_flip,
-                          efx_shadow_fit *out);
+                          float max_distance, int map_size, int depth_remap,
+                          int rt_flip, efx_shadow_fit *out);
 
 /* World-space AABB of a local bounds box transformed by a model matrix
  * (8 corners, w-divide). Returns 0 on a non-finite or near-zero w. */

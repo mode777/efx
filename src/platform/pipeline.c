@@ -1192,8 +1192,9 @@ static void shadow_play(const efx_record *records, int count) {
     efx_shadow_fit fit;
     if (!efx_shadow_fit_camera(&canon->camera, aspect,
                                canon->lights.directional.dir, P.casters,
-                               P.caster_count, EFX_SHADOW_MAP_SIZE,
-                               P.depth_remap, P.rt_flip, &fit)) {
+                               P.caster_count, EFX_SHADOW_DISTANCE,
+                               EFX_SHADOW_MAP_SIZE, P.depth_remap, P.rt_flip,
+                               &fit)) {
         return;
     }
     P.shadow_fit = fit;

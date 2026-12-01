@@ -182,9 +182,10 @@ int efx_shadow_transform_point(const float m[16], const float p[3],
 int efx_shadow_fit_camera(const efx_camera3d *cam, float aspect,
                           const float light_dir[3],
                           const efx_shadow_bounds *casters, int caster_count,
-                          int map_size, int depth_remap, int rt_flip,
-                          efx_shadow_fit *out) {
-    if (!cam || !light_dir || !out || map_size < 1) {
+                          float max_distance, int map_size, int depth_remap,
+                          int rt_flip, efx_shadow_fit *out) {
+    if (!cam || !light_dir || !out || map_size < 1 ||
+        !(max_distance > 0.0f) || !isfinite(max_distance)) {
         return 0;
     }
     if (!(cam->fov > 0.0f) || !isfinite(cam->fov) ||
@@ -192,6 +193,10 @@ int efx_shadow_fit_camera(const efx_camera3d *cam, float aspect,
         !(cam->far_z > cam->near_z) || !isfinite(cam->far_z) ||
         !(aspect > 0.0f) || !isfinite(aspect) || !finite3(light_dir) ||
         !finite3(cam->pos) || !finite3(cam->target)) {
+        return 0;
+    }
+    float shadow_far = cam->far_z < max_distance ? cam->far_z : max_distance;
+    if (!(shadow_far > cam->near_z)) {
         return 0;
     }
 
@@ -212,7 +217,7 @@ int efx_shadow_fit_camera(const efx_camera3d *cam, float aspect,
 
     float corners[8][3];
     for (int i = 0; i < 8; i++) {
-        float d = (i & 4) ? cam->far_z : cam->near_z;
+        float d = (i & 4) ? shadow_far : cam->near_z;
         float hh = t * d;
         float hw = hh * aspect;
         float sx = (i & 1) ? 1.0f : -1.0f;
