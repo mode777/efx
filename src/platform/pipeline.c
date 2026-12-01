@@ -912,7 +912,11 @@ static void mesh_record_surface(const efx_mesh_record *mr, pipe_mesh *m, int i,
     }
     efx_material mat;
     efx_render_mesh_surface_material(mr->mesh, i, &mat);
-    memcpy(fs->ambient, mat.ambient, sizeof(fs->ambient));
+    /* scene ambient is the surface default; an explicitly supplied material
+       ambient color replaces it for this surface (record snapshot wins) */
+    memcpy(fs->ambient,
+           mat.has_ambient_color ? mat.ambient : mr->lights.ambient,
+           sizeof(fs->ambient));
     memcpy(fs->diffuse, mat.diffuse, sizeof(fs->diffuse));
     memcpy(fs->specular, mat.specular, sizeof(fs->specular));
     memcpy(fs->emissive, mat.emissive, sizeof(fs->emissive));

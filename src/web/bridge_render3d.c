@@ -398,6 +398,7 @@ static void bridge_mat_from_wire(efx_material *m, const float *f,
     m->blend = (int)f[17];
     m->unlit = (int)f[18];
     m->alpha_mode = (int)f[19];
+    m->has_ambient_color = f[20] != 0.0f;
     if (maps) {
         m->ambient_map = (uint64_t)maps[0];
         m->diffuse_map = (uint64_t)maps[1];
@@ -442,6 +443,18 @@ EMSCRIPTEN_KEEPALIVE void efx_bridge_set_directional_light(int enabled,
     l.dir[0] = dx; l.dir[1] = dy; l.dir[2] = dz;
     l.color[0] = r; l.color[1] = g; l.color[2] = b; l.color[3] = 1;
     efx_render_set_directional_light(&l);
+}
+
+EMSCRIPTEN_KEEPALIVE void efx_bridge_set_ambient_light(int enabled, float r,
+                                                        float g, float b,
+                                                        float a) {
+    (void)a; /* alpha ignored by lighting */
+    if (!enabled) {
+        efx_render_set_ambient_light(NULL);
+        return;
+    }
+    float c[4] = {r, g, b, 1.0f};
+    efx_render_set_ambient_light(c);
 }
 
 EMSCRIPTEN_KEEPALIVE void efx_bridge_set_fog(int enabled, int mode, float r,

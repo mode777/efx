@@ -6,7 +6,7 @@
 
 # Interface: PhongChannel
 
-An ambient/diffuse/emissive Phong channel.
+A diffuse/emissive Phong channel.
 
 ## Properties
 

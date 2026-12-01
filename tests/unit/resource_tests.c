@@ -339,7 +339,18 @@ static int gltf_materials(void) {
              feq(m->material.emissive[0], 0.1f) &&
              feq(m->material.emissive[1], 0.2f) &&
              feq(m->material.emissive[2], 0.3f) &&
+             !m->material.has_ambient_color &&
              !md->surfaces[1].has_material;
+    /* imported and default materials inherit the scene ambient (no lights) */
+    efx_light_set scene;
+    memset(&scene, 0, sizeof(scene));
+    scene.ambient[0] = 0.2f; scene.ambient[1] = 0.3f; scene.ambient[2] = 0.4f;
+    float out[4], wp[3] = {0, 0, 0}, n[3] = {0, 0, 1}, cam[3] = {0, 0, 5};
+    float alb[4] = {1, 1, 1, 1};
+    efx_lighting_shade(&m->material, &scene, wp, n, cam, alb, NULL, 1.0f, out);
+    ok = ok && feq(out[0], 0.3f) && feq(out[1], 0.5f) && feq(out[2], 0.7f);
+    efx_lighting_shade(NULL, &scene, wp, n, cam, alb, NULL, 1.0f, out);
+    ok = ok && feq(out[0], 0.2f) && feq(out[1], 0.3f) && feq(out[2], 0.4f);
     efx_meshdata_destroy(md);
     efx_render_shutdown();
     return ok ? 0 : fail("PBR->Phong conversion");

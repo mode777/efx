@@ -110,12 +110,20 @@ behavior.
   material has no `blend`, and billboards, and is overridden by
   `DrawQuadOptions.blend`, `DrawSpritesOptions.blend`, `Material.blend`, and
   `DrawBillboardOptions.blend`. A particle system with no configured `blend`
-  inherits the state at `drawParticles` time. Clear color, cameras, and lights
-  remain plain state that persists until changed. `setShadows` is the same kind
+  inherits the state at `drawParticles` time. Clear color, cameras, lights, and
+  the scene ambient (`setAmbientLight`) remain plain state that persists until
+  changed. `setShadows` is the same kind
   of plain state, but it is a frame-global renderer effect (like the post
   chain), not per-draw state: one shadow map is generated per frame over a
   fixed near range (30 world units) of the view, receivers beyond that range
   stay lit, and the toggle persists until changed or a game swap resets it off.
+- **Ambient.** The scene ambient is a persistent plain `Color` set once with
+  `setAmbientLight(color | null)` (default black) and value-snapshotted into
+  each `drawMesh` record. A lit surface whose material omits `ambient.color`
+  inherits it; a material colour replaces it for that surface, and an ambient
+  map multiplies the effective colour. Unlit materials, 2D quads, billboards,
+  and particles ignore the scene ambient. The material ambient channel may
+  supply `map` without `color` to apply an AO-style map to the scene colour.
 - **Material appearance flags.** `Material.unlit` (default `false`) bypasses
   the lighting equation: the surface shows its `diffuse` color × its `diffuse`
   map × the albedo with no light contribution, while `alphaMask` and `blend`
@@ -434,7 +442,8 @@ single source of truth, so the reference can never drift from it.
      `instance.method.call({}, ...)`; a bare `({}).method(...)` yields a
      host-specific "not a function" message that is not pinned.
    - The **material** object is marshalled as a fixed float block that grows
-     with the API (17 → 18 when `blend` was added). Update every copy
+     with the API (17 → 18 when `blend` was added, 20 → 21 when the ambient presence flag
+     was added). Update every copy
      together: prelude `__efxMaterialWire`, web `core.js` `__efxMaterial`,
      `api_3d.c` `wire_mat_from_block`, `web/bridge_render3d.c`
      `bridge_mat_from_wire`, and the web `createMeshData` stride in

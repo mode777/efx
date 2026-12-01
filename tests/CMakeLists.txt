@@ -283,7 +283,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
     # golden bootstrap produces them via the manual workflow job)
     foreach(SCENE clear solid srcrect pivot blend camera origin
                 cube3d vertcolor3d surfaces3d depth3d transform3d plane3d
-                light_ambient light_directional light_specular
+                light_ambient light_scene_ambient light_directional light_specular
                 light_attenuation light_emissive light_multimaterial
                 light_reference
                 map_diffuse map_ambient map_specular map_emissive

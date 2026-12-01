@@ -153,11 +153,12 @@ Shared value records, primitive aliases, and descriptors.
 | [Material](interfaces/Material.md) | A per-surface Phong material. It is JS-managed (no native handle, no `destroy()`) and the engine snapshots it at binding time, so later mutation of the script object does not change the bound material. |
 | [MeshShape](interfaces/MeshShape.md) | A static triangle-mesh collider built from a live Mesh. |
 | [MeshSurfaceData](interfaces/MeshSurfaceData.md) | One mesh surface's attribute arrays (a Godot surface / glTF primitive). |
-| [PhongChannel](interfaces/PhongChannel.md) | An ambient/diffuse/emissive Phong channel. |
+| [PhongChannel](interfaces/PhongChannel.md) | A diffuse/emissive Phong channel. |
 | [PoseSample](interfaces/PoseSample.md) | One pose sample: a clip sampled at `time` (seconds) with an optional blend `weight` (normalized engine-side across an array; a single sample ignores it). `clip` is a clip name or an index. |
 | [SourceRect](interfaces/SourceRect.md) | A `{ x, y, w, h }` rectangle in texture pixels. |
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |
+| [AmbientChannel](type-aliases/AmbientChannel.md) | The ambient material channel. Its colour is optional: when omitted, the surface inherits the scene ambient (`efx.graphics.setAmbientLight`), and a supplied map still modulates that inherited colour. A supplied colour replaces the scene ambient for that surface, including black as an explicit opt-out. |
 | [Color](type-aliases/Color.md) | An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`. Most lighting and material channels ignore the alpha component. |
 | [FlatIndices](type-aliases/FlatIndices.md) | Flat index arrays: a plain array or a typed array of unsigned integers. |
 | [FlatNumbers](type-aliases/FlatNumbers.md) | Flat floating-point attribute arrays: a plain array or a typed array. |

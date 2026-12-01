@@ -79,6 +79,7 @@ directory holds only what stays true after a change is archived.
 | [0065](0065-mesh-frustum-culling.md) | Accepted | Mesh draws are frustum-culled at record time inside the shared `efx_render_mesh` (both runtimes): MeshData carries ingest-computed bounds (override via `createMeshData { bounds }`, readable as `Mesh.bounds`), `drawMesh` culls by default (`cull: false` opts out), the test is conservative, fails open on any ambiguous state, never culls skinned draws, and culled draws consume no record budget |
 | [0066](0066-directional-shadow-mapping.md) | Accepted | Directional shadow mapping is one frame-global, platform-private 1024² depth map per frame: `setShadows` is plain persisted state, the canonical view comes from the first lit mesh record, the orthographic fit is camera-frustum based with texel snapping, CPU-composed matrices carry ADR 0025/0028 folds, and only the directional diffuse/specular term is shadowed by a fixed 3×3 PCF |
 | [0067](0067-bounded-directional-shadow-fit.md) | Accepted (amends 0066's fixed budget) | Directional shadows fit a fixed 30-world-unit near range instead of the full camera far plane and use a 2048² depth map; receivers outside the fitted footprint stay lit, and the API remains the boolean `setShadows` |
+| [0068](0068-scene-ambient-light.md) | Accepted | Scene ambient is light-bank state snapshotted per mesh record (`setAmbientLight`); a material-supplied ambient colour, including black, replaces it per surface, and an ambient map may inherit the scene colour (material wire 20→21) |
 
 ## Adding a decision
 

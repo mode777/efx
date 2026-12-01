@@ -21,6 +21,7 @@ static void wire_mat_from_block(efx_material *m, const float *f,
     m->blend = (int)f[17];
     m->unlit = (int)f[18];
     m->alpha_mode = (int)f[19];
+    m->has_ambient_color = f[20] != 0.0f;
     m->ambient_map = (uint64_t)maps[0];
     m->diffuse_map = (uint64_t)maps[1];
     m->specular_map = (uint64_t)maps[2];
@@ -112,15 +113,18 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
         return efx_api_type_error(ctx, "meshdata wire attribute streams");
     }
     size_t nhas = 0;
-    float *blocks = wire_f32(ctx, argv[9], &(size_t){0});
+    size_t nblocks = 0;
+    float *blocks = wire_f32(ctx, argv[9], &nblocks);
     JSValue ab = JS_GetTypedArrayBuffer(ctx, argv[10], NULL, NULL, NULL);
     double *maps = NULL;
+    size_t nmaps = 0;
     if (!JS_IsException(ab)) {
         size_t blen = 0;
         uint8_t *bytes = JS_GetArrayBuffer(ctx, &blen, ab);
         JS_FreeValue(ctx, ab);
         if (bytes && blen % sizeof(double) == 0) {
             maps = (double *)bytes;
+            nmaps = blen / sizeof(double);
         }
     } else {
         JS_FreeValue(ctx, JS_GetException(ctx));
@@ -129,6 +133,10 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
     int32_t *mat_has = wire_i32(ctx, argv[11], &nhas);
     if (!mat_has || nhas < (size_t)count) {
         return efx_api_type_error(ctx, "meshdata wire material flags");
+    }
+    if (blocks && maps &&
+        (nblocks < (size_t)count * 21 || nmaps < (size_t)count * 5)) {
+        return efx_api_type_error(ctx, "meshdata wire material block");
     }
     float *bmin = NULL, *bmax = NULL;
     size_t nbmin = 0, nbmax = 0;
@@ -186,7 +194,7 @@ JSValue efx_js_create_meshdata_wire(JSContext *ctx, JSValueConst this_val,
                 continue;
             }
             efx_material m;
-            wire_mat_from_block(&m, blocks + (size_t)i * 20,
+            wire_mat_from_block(&m, blocks + (size_t)i * 21,
                                 maps + (size_t)i * 5);
             efx_meshdata_set_material(md, i, &m, 1);
         }
@@ -275,7 +283,7 @@ JSValue efx_js_make_heightfield_wire(JSContext *ctx, JSValueConst this_val,
         }
         return efx_api_range_error(ctx, "heightfield region is degenerate");
     }
-    if (mat_has && blocks && maps && nb >= 20u && nm >= 5u) {
+    if (mat_has && blocks && maps && nb >= 21u && nm >= 5u) {
         efx_material m;
         wire_mat_from_block(&m, blocks, maps);
         efx_meshdata_set_material(md, 0, &m, 1);

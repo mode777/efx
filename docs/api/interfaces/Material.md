@@ -52,9 +52,11 @@ Transparency mode selecting the render path (default `'opaque'`).
 
 ### ambient?
 
-> `optional` **ambient?**: [`PhongChannel`](PhongChannel.md)
+> `optional` **ambient?**: [`AmbientChannel`](../type-aliases/AmbientChannel.md)
 
-Ambient channel (default black).
+Ambient channel. Omit it (or omit `color`) to inherit the scene ambient;
+a supplied colour overrides the scene ambient for this surface. A map
+modulates the effective colour.
 
 ***
 
@@ -96,6 +98,7 @@ Specular channel (default black, shininess 32).
 
 Bypass the lighting equation (default `false`). When `true`, the shaded
 color is the `diffuse` channel color × its `diffuse` map × the albedo, with
-no light contribution; `ambient`, `specular`, `emissive`, and all lights are
-ignored. `alphaMask`, `alphaMode`, and `blend` still apply. Use for skies,
-UI, and other surfaces that should show their texture exactly as authored.
+no light contribution; `ambient`, `specular`, `emissive`, the scene ambient,
+and all lights are ignored. `alphaMask`, `alphaMode`, and `blend` still
+apply. Use for skies, UI, and other surfaces that should show their texture
+exactly as authored.

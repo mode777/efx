@@ -256,7 +256,9 @@ static int record_budget(void) {
         pushed++;
         if (pushed > 1000000) return fail("budget never reached");
     }
-    if (pushed < 100000) return fail("budget suspiciously small");
+    size_t max_records = EFX_RENDER_RECORD_BUDGET_BYTES / sizeof(efx_record);
+    if ((size_t)pushed != max_records)
+        return fail("budget capacity does not match the byte budget");
     efx_render_begin_frame();
     int count = 0;
     efx_render_records(&count);
@@ -1010,7 +1012,9 @@ static int mesh_record_budget(void) {
         pushed++;
         if (pushed > 1000000) return fail("mesh budget never reached");
     }
-    if (pushed < 10000) return fail("mesh budget suspiciously small");
+    size_t max_records = EFX_RENDER_RECORD_BUDGET_BYTES / sizeof(efx_record);
+    if ((size_t)pushed + 1 != max_records)
+        return fail("mesh budget capacity mismatch");
     efx_render_begin_frame();
     efx_render_end_frame();
     efx_render_shutdown();
@@ -1262,6 +1266,21 @@ static int lights_state(void) {
         if (ls.points[i].enabled) return fail("points default disabled");
     }
     if (ls.directional.enabled) return fail("directional default disabled");
+    if (!feq(ls.ambient[0], 0) || !feq(ls.ambient[1], 0) ||
+        !feq(ls.ambient[2], 0))
+        return fail("scene ambient default black");
+
+    float amb[4] = {0.2f, 0.3f, 0.4f, 1.0f};
+    efx_render_set_ambient_light(amb);
+    efx_render_lights(&ls);
+    if (!feq(ls.ambient[0], 0.2f) || !feq(ls.ambient[1], 0.3f) ||
+        !feq(ls.ambient[2], 0.4f))
+        return fail("scene ambient set");
+    efx_render_set_ambient_light(NULL);
+    efx_render_lights(&ls);
+    if (!feq(ls.ambient[0], 0) || !feq(ls.ambient[1], 0) ||
+        !feq(ls.ambient[2], 0))
+        return fail("scene ambient null disables");
 
     efx_point_light p;
     memset(&p, 0, sizeof(p));
@@ -1331,19 +1350,33 @@ static int light_snapshot(void) {
     p.pos[0] = 1; p.pos[1] = 1; p.pos[2] = 1;
     p.color[0] = 1; p.color[3] = 1;
     efx_render_set_point_light(0, &p);
+    float amb[4] = {0.2f, 0.3f, 0.4f, 1.0f};
+    efx_render_set_ambient_light(amb);
     if (efx_render_mesh(m, NULL, NULL, 0, 1, 0) != EFX_RENDER_OK)
         return fail("record");
     /* later light change must not alter the recorded snapshot */
     efx_render_set_point_light(0, NULL);
+    float amb2[4] = {0.9f, 0.1f, 0.1f, 1.0f};
+    efx_render_set_ambient_light(amb2);
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
     if (count != 1) return fail("record count");
     if (!recs[0].u.mesh.lights.points[0].enabled ||
         !feq(recs[0].u.mesh.lights.points[0].pos[0], 1))
         return fail("light snapshot in record");
+    if (!feq(recs[0].u.mesh.lights.ambient[0], 0.2f) ||
+        !feq(recs[0].u.mesh.lights.ambient[1], 0.3f) ||
+        !feq(recs[0].u.mesh.lights.ambient[2], 0.4f))
+        return fail("scene ambient snapshot in record");
     if (recs[0].u.mesh.lights.directional.enabled)
         return fail("directional snapshot default");
     efx_render_end_frame();
+    efx_render_reset_state();
+    efx_light_set ls;
+    efx_render_lights(&ls);
+    if (!feq(ls.ambient[0], 0) || !feq(ls.ambient[1], 0) ||
+        !feq(ls.ambient[2], 0))
+        return fail("reset clears scene ambient");
     efx_render_shutdown();
     return 0;
 }
@@ -1728,6 +1761,8 @@ static int material_binding(void) {
     efx_material m;
     efx_material_default(&m);
     m.diffuse[0] = 0.25f;
+    m.has_ambient_color = 1;
+    m.ambient[0] = 0.125f;
     efx_meshdata_set_material(md, 0, &m, 1);
     if (!md->surfaces[0].has_material) return fail("meshdata material set");
 
@@ -1739,6 +1774,8 @@ static int material_binding(void) {
     if (efx_render_mesh_surface_material(h, 0, &got) != 1)
         return fail("material carried over at upload");
     if (!feq(got.diffuse[0], 0.25f)) return fail("material value copied");
+    if (!got.has_ambient_color || !feq(got.ambient[0], 0.125f))
+        return fail("material ambient presence copied");
 
     /* rebind + null reset */
     efx_material m2;
@@ -1806,11 +1843,48 @@ static int lighting_reference(void) {
     /* ambient-only flat */
     efx_material amb;
     efx_material_default(&amb);
+    amb.has_ambient_color = 1;
     amb.ambient[0] = 0.5f; amb.ambient[1] = 0.5f; amb.ambient[2] = 0.5f;
     efx_light_set none;
     memset(&none, 0, sizeof(none));
     efx_lighting_shade(&amb, &none, world, n, cam, alb, NULL, 1.0f, out);
     if (!feq(out[0], 0.5f) || !feq(out[1], 0.5f)) return fail("ambient flat");
+
+    /* scene ambient is the default when the material supplies no colour */
+    efx_light_set scene;
+    memset(&scene, 0, sizeof(scene));
+    scene.ambient[0] = 0.2f; scene.ambient[1] = 0.3f; scene.ambient[2] = 0.4f;
+    efx_material inherit;
+    efx_material_default(&inherit);
+    efx_lighting_shade(&inherit, &scene, world, n, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.2f) || !feq(out[1], 0.3f) || !feq(out[2], 0.4f))
+        return fail("scene ambient inherited");
+    /* an explicit material colour, including black, replaces the scene */
+    inherit.has_ambient_color = 1;
+    inherit.ambient[0] = 0.05f; inherit.ambient[1] = 0.05f;
+    inherit.ambient[2] = 0.05f;
+    efx_lighting_shade(&inherit, &scene, world, n, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.05f)) return fail("material ambient overrides scene");
+    inherit.ambient[0] = inherit.ambient[1] = inherit.ambient[2] = 0.0f;
+    efx_lighting_shade(&inherit, &scene, world, n, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.0f)) return fail("explicit black overrides scene");
+    /* map-only ambient inherits the scene colour and applies the map sample */
+    efx_map_samples only_ambient;
+    memset(&only_ambient, 0, sizeof(only_ambient));
+    for (int c = 0; c < 3; c++) {
+        only_ambient.ambient[c] = 1.0f;
+        only_ambient.diffuse[c] = 1.0f;
+        only_ambient.specular[c] = 1.0f;
+        only_ambient.emissive[c] = 1.0f;
+    }
+    only_ambient.ambient[0] = 0.5f;
+    only_ambient.mask_alpha = 1.0f;
+    efx_material map_only;
+    efx_material_default(&map_only);
+    efx_lighting_shade(&map_only, &scene, world, n, cam, alb, &only_ambient,
+                       1.0f, out);
+    if (!feq(out[0], 0.1f) || !feq(out[1], 0.3f))
+        return fail("scene ambient map modulation");
 
     /* emissive unmodulated by a dark albedo */
     efx_material em;
@@ -1862,6 +1936,7 @@ static int lighting_reference(void) {
     sls.directional.color[2] = 0.6f;
     efx_material sm;
     efx_material_default(&sm);
+    sm.has_ambient_color = 1;
     sm.ambient[0] = sm.ambient[1] = sm.ambient[2] = 0.1f;
     sm.diffuse[0] = sm.diffuse[1] = sm.diffuse[2] = 0.5f;
     float lit[4], dark[4], half_lit[4];
@@ -1881,6 +1956,7 @@ static int lighting_reference(void) {
     efx_material_default(&un);
     un.unlit = 1;
     un.diffuse[0] = 0.25f; un.diffuse[1] = 0.5f; un.diffuse[2] = 0.75f;
+    un.has_ambient_color = 1;
     un.ambient[0] = un.ambient[1] = un.ambient[2] = 1.0f;
     un.emissive[0] = un.emissive[1] = un.emissive[2] = 1.0f;
     float half[4] = {0.5f, 0.5f, 0.5f, 1};
@@ -1896,6 +1972,7 @@ static int lighting_reference(void) {
     }
     um.mask_alpha = 1.0f;
     um.has_mask = 0;
+    none.ambient[0] = none.ambient[1] = none.ambient[2] = 1.0f;
     efx_lighting_shade(&un, &none, world, n, cam, alb, &um, 1.0f, out);
     if (!feq(out[0], 0.125f) || !feq(out[1], 0.25f) || !feq(out[2], 0.375f))
         return fail("unlit map multiplies diffuse");
@@ -2058,6 +2135,7 @@ static int lighting_maps(void) {
     /* ambient map scales ambient */
     efx_material am;
     efx_material_default(&am);
+    am.has_ambient_color = 1;
     am.ambient[0] = am.ambient[1] = am.ambient[2] = 1.0f;
     efx_map_samples amap = neutral;
     amap.ambient[0] = 0.25f;

@@ -80,6 +80,36 @@ JSValue efx_js_set_directional_light_wire(JSContext *ctx,
 }
 
 
+/* (enabled, r, g, b, a) — scene ambient; null/zero disables */
+JSValue efx_js_set_ambient_light_wire(JSContext *ctx, JSValueConst this_val,
+                                      int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 5) {
+        return efx_api_type_error(ctx,
+                          "ambient light wire native requires 5 arguments");
+    }
+    int32_t enabled = 0;
+    if (JS_ToInt32(ctx, &enabled, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    double v[4];
+    for (int i = 0; i < 4; i++) {
+        if (JS_ToFloat64(ctx, &v[i], argv[1 + i]) < 0) {
+            return JS_EXCEPTION;
+        }
+    }
+    float c[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    if (enabled) {
+        c[0] = (float)v[0];
+        c[1] = (float)v[1];
+        c[2] = (float)v[2];
+        c[3] = (float)v[3];
+    }
+    efx_render_set_ambient_light(c);
+    return JS_UNDEFINED;
+}
+
+
 /* (enabled, mode, r, g, b, a, near, far, density) */
 JSValue efx_js_set_fog_wire(JSContext *ctx, JSValueConst this_val,
                             int argc, JSValueConst *argv) {

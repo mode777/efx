@@ -934,10 +934,11 @@ function __efxEnsureApi() {
 
     /* Parse a Phong material object into the F4a float wire layout
        [ambient(4), diffuse(4), specular(4), emissive(4), shininess, blend,
-       unlit, alphaMode] plus the F4b map-handle vector [ambient, diffuse,
-       specular, emissive, alphaMask] (doubles; 0 = absent). Desktop parity:
-       unknown fields throw; a map/alphaMask must be a live Texture or
-       RenderTarget (F5a). */
+       unlit, alphaMode, hasAmbientColor] plus the F4b map-handle vector
+       [ambient, diffuse, specular, emissive, alphaMask] (doubles; 0 =
+       absent). Desktop parity: unknown fields throw; a map/alphaMask must be
+       a live Texture or RenderTarget (F5a). Index 20 is 1 when the ambient
+       channel supplied a colour and 0 when the surface inherits the scene. */
     function __efxMaterial(v) {
         if (!__efxIsObject(v)) {
             throw new TypeError('material must be an object');
@@ -945,7 +946,7 @@ function __efxEnsureApi() {
         var known = { ambient: 1, diffuse: 1, specular: 1, emissive: 1,
                       alphaMask: 1, blend: 1, unlit: 1, alphaMode: 1 };
                 __efxCheckKnown(v, known, 'material');
-        var out = new Float32Array(20);
+        var out = new Float32Array(21);
         out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 1;   /* ambient */
         out[4] = 1; out[5] = 1; out[6] = 1; out[7] = 1;   /* diffuse */
         out[8] = 0; out[9] = 0; out[10] = 0; out[11] = 1; /* specular */
@@ -954,6 +955,7 @@ function __efxEnsureApi() {
         out[17] = -1;                                     /* blend: inherit */
         out[18] = 0;                                      /* unlit: false */
         out[19] = 0;                                      /* alphaMode: opaque */
+        out[20] = 0;                                      /* ambient: inherit */
         var maps = new Float64Array(5);                   /* all absent (0) */
         var chan = ['ambient', 'diffuse', 'specular', 'emissive'];
         for (var ci = 0; ci < 4; ci++) {
@@ -967,15 +969,22 @@ function __efxEnsureApi() {
             var ck = ci === 2 ? { color: 1, shininess: 1, map: 1 }
                               : { color: 1, map: 1 };
             __efxCheckKnown(ch, ck, chan[ci]);
-            if (ch.color === undefined) {
+            var hasColor = ch.color !== undefined;
+            var hasMap = ch.map !== undefined && ch.map !== null;
+            if (!hasColor && !(ci === 0 && hasMap)) {
                 throw new TypeError(chan[ci] + ' channel requires color');
             }
-            var c = __efxColor(ch.color);
-            out[ci * 4] = c[0];
-            out[ci * 4 + 1] = c[1];
-            out[ci * 4 + 2] = c[2];
-            out[ci * 4 + 3] = c[3];
-            if (ch.map !== undefined && ch.map !== null) {
+            if (hasColor) {
+                var c = __efxColor(ch.color);
+                out[ci * 4] = c[0];
+                out[ci * 4 + 1] = c[1];
+                out[ci * 4 + 2] = c[2];
+                out[ci * 4 + 3] = c[3];
+                if (ci === 0) {
+                    out[20] = 1;
+                }
+            }
+            if (hasMap) {
                 maps[ci] = liveSample(ch.map).handle;
             }
             if (ci === 2 && ch.shininess !== undefined) {

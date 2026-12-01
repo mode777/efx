@@ -352,6 +352,9 @@ static JSValue build_prelude_natives(efx_runtime *rt) {
     n = JS_NewCFunction(rt->ctx, efx_js_set_directional_light_wire,
                         "setDirectionalLight", 8);
     JS_SetPropertyStr(rt->ctx, natives, "setDirectionalLight", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_set_ambient_light_wire,
+                        "setAmbientLight", 5);
+    JS_SetPropertyStr(rt->ctx, natives, "setAmbientLight", n);
     n = JS_NewCFunction(rt->ctx, efx_js_set_fog_wire, "setFog", 9);
     JS_SetPropertyStr(rt->ctx, natives, "setFog", n);
     n = JS_NewCFunction(rt->ctx, efx_js_set_shadows_wire, "setShadows", 1);
