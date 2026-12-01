@@ -108,6 +108,12 @@
     "description": "Real directional shadow mapping behind one setShadows(true) toggle: an opaque cube and sphere cast, an alpha-masked checker panel keeps its cutout shadow, and a point light still illuminates the shadowed ground. The camera orbits so the automatically fitted map can be inspected."
   },
   {
+    "dir": "shadow-flight",
+    "title": "Shadow Flight",
+    "category": "Showcase",
+    "description": "A Star Fox-style low flight through a stylized wood: the camera banks along a winding corridor while a low-poly starfighter, trees, rocks, and path tiles sweep moving directional shadows across the moss floor. All geometry and textures are procedural."
+  },
+  {
     "dir": "game-neon-pong",
     "title": "Neon Pong",
     "category": "Games",
