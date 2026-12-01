@@ -22,8 +22,8 @@
 ## 4. Tests and goldens
 
 - [x] 4.1 Add headless unit tests for: startup/default black, `null` disable, invalid colour atomicity, material inheritance, explicit override including black, map-only ambient, record-time snapshot across two `drawMesh` calls, unlit/2D/billboard/particle unaffected, and ambient being unshadowed. Verify: `ctest --test-dir build -E golden` passes with the new cases.
-- [ ] 4.2 Add a golden scene under `tests/goldens/` with one default-material surface inheriting a non-black scene ambient, one explicit override, and one unlit surface, plus a second frame or scene that changes `setAmbientLight` between draws to pin the record snapshot. Verify: capture the canonical baseline on the verification server, then the new golden passes.
-- [ ] 4.3 Re-run the existing `light_ambient`, `map_ambient`, and F3/F4a goldens and confirm they remain byte-identical because the scene ambient defaults to black and those materials set ambient explicitly. Verify: the full golden suite passes with no baseline changes to existing scenes.
+- [x] 4.2 Add a golden scene under `tests/goldens/` with one default-material surface inheriting a non-black scene ambient, one explicit override, and one unlit surface, plus a second frame or scene that changes `setAmbientLight` between draws to pin the record snapshot. Verify: capture the canonical baseline on the verification server, then the new golden passes.
+- [x] 4.3 Re-run the existing `light_ambient`, `map_ambient`, and F3/F4a goldens and confirm they remain byte-identical because the scene ambient defaults to black and those materials set ambient explicitly. Verify: the full golden suite passes with no baseline changes to existing scenes.
 - [x] 4.4 Add or extend the record-budget test to account for the 16-byte `efx_light_set` growth and confirm the documented quad capacity still holds. Verify: the record-budget unit test passes.
 
 ## 5. Documentation and ADR
@@ -35,7 +35,7 @@
 
 ## 6. Verification
 
-- [ ] 6.1 Run `npx openspec validate "scene-ambient-light" --type change --strict` and confirm the change validates after the artifacts and implementation are complete.
-- [ ] 6.2 Run the local headless suite (`cmake -B build -DEFX_HEADLESS=ON` as needed, then `ctest --test-dir build -E golden`) and the gallery type/docs checks; fix any failures.
-- [ ] 6.3 Commit and push a branch, run `python3 tools/verify_remote.py all <branch>` on the verification server, and confirm both golden-bearing jobs are green.
+- [x] 6.1 Run `npx openspec validate "scene-ambient-light" --type change --strict` and confirm the change validates after the artifacts and implementation are complete.
+- [x] 6.2 Run the local headless suite (`cmake -B build -DEFX_HEADLESS=ON` as needed, then `ctest --test-dir build -E golden`) and the gallery type/docs checks; fix any failures.
+- [x] 6.3 Commit and push a branch, run `python3 tools/verify_remote.py all <branch>` on the verification server, and confirm both golden-bearing jobs are green.
 - [ ] 6.4 Dispatch the four-target gate with `gh workflow run ci.yml --ref <branch>` and iterate Linux → Windows → macOS until every target is green.
