@@ -14,4 +14,4 @@
 
 - [x] 3.1 Run `npx openspec validate "add-shadow-flight-showcase" --type change --strict`, `npm --prefix gallery run check`, and `npm --prefix gallery run build`. Verify: all exit 0 and the catalog includes the new sample.
 - [x] 3.2 Run `python3 tools/verify_remote.py gallery <branch>` and dispatch the four-target CI gate; iterate until green. Verify: the gallery smoke and the full matrix pass.
-- [ ] 3.3 Merge with `git merge --no-ff`, push `main`, archive the change, and confirm the Pages deployment publishes the new sample. Verify: the deployed gallery catalog includes “Shadow Flight” and the sample runs without console errors.
+- [x] 3.3 Merge with `git merge --no-ff`, push `main`, archive the change, and confirm the Pages deployment publishes the new sample. Verify: the deployed gallery catalog includes “Shadow Flight” and the sample runs without console errors.
