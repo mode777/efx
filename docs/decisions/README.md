@@ -82,6 +82,8 @@ directory holds only what stays true after a change is archived.
 | [0068](0068-scene-ambient-light.md) | Accepted | Scene ambient is light-bank state snapshotted per mesh record (`setAmbientLight`); a material-supplied ambient colour, including black, replaces it per surface, and an ambient map may inherit the scene colour (material wire 20→21) |
 | [0069](0069-ambient-occlusion-and-uv1.md) | Accepted | AO is the ambient channel with `mapChannel: 'r'`/`strength`/`uvSet` (material wire 21→24, no new sampler); `uvs1` is a general second mesh attribute (vertex 12→14 floats) with UV0 fallback, consumed by the ambient map and reusable for future lightmaps |
 
+| [0070](0070-ldr-bloom-response-and-supersampling.md) | Accepted | LDR bloom uses a 25%-of-threshold soft knee, a screen composite, a 4-tap 2x downsample and a 480p-floored resolution-relative radius; scale 2 is documented supersampling and engine scene targets clamp at 4096 instead of dropping the chain |
+
 ## Adding a decision
 
 Copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-slug.md`, fill it in,

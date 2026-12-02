@@ -2566,6 +2566,16 @@ static int post_surface_size(void) {
     efx_render_set_render_scale(1.5f, EFX_FILTER_LINEAR);
     efx_render_surface_size(&w, &h);
     if (w != 960 || h != 720) return fail("upscaled surface size");
+    /* the scene target clamps at the engine's max target dimension */
+    efx_render_set_viewport(2560, 1440);
+    efx_render_set_render_scale(2.0f, EFX_FILTER_LINEAR);
+    efx_render_surface_size(&w, &h);
+    if (w != EFX_RENDER_MAX_TARGET_SIZE || h != 2880)
+        return fail("clamped surface size");
+    /* normal 2x supersampling is uncapped */
+    efx_render_set_viewport(640, 480);
+    efx_render_surface_size(&w, &h);
+    if (w != 1280 || h != 960) return fail("2x surface size");
     /* a chain alone (scale 1) keeps the surface size */
     efx_render_set_render_scale(1.0f, EFX_FILTER_LINEAR);
     efx_post_entry e;
