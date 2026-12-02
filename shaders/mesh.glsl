@@ -120,9 +120,12 @@ in vec4 efx_shadow_pos;
 
 out vec4 frag_color;
 
-/* 3x3 percentage-closer filter around the projected fragment. The comparison
-   sampler is configured LESS_EQUAL: 1 = lit, 0 = occluded. Out-of-map
-   fragments are treated as fully lit. */
+/* Fixed 3x3 percentage-closer filter around the projected fragment, rotated
+   per fragment by one of four constant rotations. The rotation is selected by
+   exact screen-space integer parity, not a float hash, so every backend
+   evaluates the same tap pattern (the golden comparison cannot pin a
+   backend-dependent angle). The comparison sampler is configured LESS_EQUAL:
+   1 = lit, 0 = occluded. Out-of-map fragments are treated as fully lit. */
 float efx_shadow_factor() {
     if (shadow_params.x < 0.5 || efx_shadow_pos.w <= 0.0) {
         return 1.0;
@@ -134,10 +137,19 @@ float efx_shadow_factor() {
     }
     float ref = clamp(uvd.z - shadow_params.y, 0.0, 1.0);
     vec2 texel = vec2(shadow_params.z);
+    /* literal rotations for 0, 22.5, 45 and 67.5 degrees (column-major);
+       a constant table keeps the pattern identical across backends */
+    const mat2 rot[4] = mat2[4](
+        mat2(1.0, 0.0, 0.0, 1.0),
+        mat2(0.923880, 0.382683, -0.382683, 0.923880),
+        mat2(0.707107, 0.707107, -0.707107, 0.707107),
+        mat2(0.382683, 0.923880, -0.923880, 0.382683));
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    mat2 r = rot[(p.x & 1) + 2 * (p.y & 1)];
     float sum = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
-            vec2 offset = vec2(float(x), float(y)) * texel;
+            vec2 offset = r * (vec2(float(x), float(y)) * texel);
             sum += texture(sampler2DShadow(efx_map_shadow, efx_smp_shadow),
                            vec3(uvd.xy + offset, ref));
         }

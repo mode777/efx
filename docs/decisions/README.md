@@ -84,6 +84,8 @@ directory holds only what stays true after a change is archived.
 
 | [0070](0070-ldr-bloom-response-and-supersampling.md) | Accepted | LDR bloom uses a 25%-of-threshold soft knee, a screen composite, a 4-tap 2x downsample and a 480p-floored resolution-relative radius; scale 2 is documented supersampling and engine scene targets clamp at 4096 instead of dropping the chain |
 
+| [0071](0071-imported-mipmaps-and-rotated-pcf.md) | Accepted | Imported glTF textures always opt into the ADR 0034 CPU mip chain (cache keyed on the flag, no script toggle); the fixed nine-tap shadow PCF rotates per fragment via four literal matrices selected by exact integer screen parity, keeping the four-target golden deterministic |
+
 ## Adding a decision
 
 Copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-slug.md`, fill it in,
