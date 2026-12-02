@@ -52,10 +52,13 @@ silently dropping the whole post chain.
 ## Consequences
 
 - The bloom response is now a curve, not a cut, and the bright-pass/composite
-  output changes by design: `post_bloom` is re-baselined, `post_blur_large`
-  and `post_mix` follow the 4-tap downsample, and `post_bloom_knee` /
-  `post_scale_2x` pin the new behaviour. The blur radius is unchanged at
-  480p, so the re-baseline is a response change, not a size change.
+  output changes by design: `post_bloom` is re-baselined and
+  `post_bloom_knee` / `post_scale_2x` pin the new behaviour. `post_blur_large`
+  and `post_mix` stay within 1/255 of their committed PNGs (for an exact even
+  2× reduction the four taps reduce to the same 2×2 box the old
+  boundary-bilinear copy produced), so they are not re-baselined. The blur
+  radius is unchanged at 480p, so the bloom re-baseline is a response change,
+  not a size change.
 - The downsampled large-blur path shares the new pass; both blur paths remain
   one registry-owned implementation detail (ADR 0029).
 - The 4096 clamp is a behaviour change only on surfaces that previously lost

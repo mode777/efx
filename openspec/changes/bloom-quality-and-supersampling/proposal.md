@@ -52,10 +52,12 @@ resolution-independent glow, and a verified/pinned supersampling path.
   The script-visible scale state is unchanged. The reported rendering surface
   (`efx_render_surface_size`) and the playback path use the same clamp.
 - **Verification.** Re-baseline `post_bloom` (soft knee + screen composite +
-  4-tap downsample), `post_blur_large` and `post_mix` (4-tap downsample); add
-  `post_bloom_knee` (a luminance ramp across the threshold, pinning the soft
-  transition) and `post_scale_2x` (supersampling). Add a unit case for the
-  scene-size clamp. Every other golden — including the fast path and the
+  4-tap downsample); verify `post_blur_large` and `post_mix` stay within the
+  golden tolerance (for exact even 2× reductions the four taps reduce to the
+  same box as the old boundary bilinear, and the server capture differs by at
+  most 1/255, so their committed PNGs stand). Add `post_bloom_knee` (a
+  luminance ramp across the threshold, pinning the soft transition) and
+  `post_scale_2x` (supersampling). Add a unit case for the scene-size clamp. Every other golden — including the fast path and the
   sub-1× scale scenes — stays byte-identical.
 - **Docs and decision record.** Update the `setRenderScale` TSDoc in
   `gallery/src/api/efx.d.ts` (2× example, 4096 cap note) and regenerate the
@@ -88,9 +90,10 @@ None.
   scene-dimension clamp, resolution-relative blur step);
   `src/render/render_post.c` and `src/render/render_target.c` (clamped
   scene-size reporting); `tests/unit/render_tests.c` (clamp case).
-- **Goldens**: 3 re-baselined (`post_bloom`, `post_blur_large`, `post_mix`),
-  2 new (`post_bloom_knee`, `post_scale_2x`). All other scenes must stay
-  byte-identical; the fast path is untouched.
+- **Goldens**: 1 re-baselined (`post_bloom`), 2 new (`post_bloom_knee`,
+  `post_scale_2x`); `post_blur_large`/`post_mix` verified within 1/255 (old
+  PNGs stand). All other scenes must stay byte-identical; the fast path is
+  untouched.
 - **Docs/build**: `gallery/src/api/efx.d.ts` + regenerated `docs/api/`; new
   ADR and index row. No prelude change, no generated `prelude.h` change, no
   web-bridge change.

@@ -100,9 +100,14 @@ It replaces `POST_COPY` at exactly the two 2× downsample sites: the bloom
 half-res scene copy and the `blur radius > 8` half-res copy. (The bloom path
 previously thresholded directly from the full-res scene; it now gains the
 explicit downsample copy so the threshold runs on the filtered half-res
-buffer, matching the large-blur path.) `POST_COPY` keeps
-its single-sample behaviour for the final blit and same-size copies, so
-render-scale output and `mix` passes are unchanged. Alternatives: keep the
+buffer, matching the large-blur path.) For an exact even 2× reduction the
+four taps land on source texel centres and reduce to the same 2×2 box the
+old boundary-bilinear copy produced; the two large-blur goldens therefore
+differ by at most 1/255 (intermediate 8-bit rounding) and keep their
+committed PNGs. The pass mainly makes the 2× reduction explicit and robust
+for odd dimensions. `POST_COPY` keeps its single-sample behaviour for the
+final blit and same-size copies, so render-scale output and `mix` passes are
+unchanged. Alternatives: keep the
 single tap (shimmer); a 13-tap COD-style downsample (more passes/taps than this
 LDR chain needs and a bigger golden footprint).
 
@@ -146,8 +151,9 @@ The engine still cannot express "quality preset"; that is script policy.
 
 ### 7. Verification strategy
 
-- Re-baseline `post_bloom` (all three bloom changes), `post_blur_large` and
-  `post_mix` (4-tap downsample in the large-blur path).
+- Re-baseline `post_bloom` (all three bloom changes) and verify
+  `post_blur_large`/`post_mix` against their committed PNGs (the 4-tap pass is
+  within 1/255, so they are not re-baselined).
 - Add `post_bloom_knee`: a horizontal luminance ramp from below the knee to
   white, bloom at the default threshold, so the golden pins the monotonic
   transition (a hard cut would show a step at 0.8).
@@ -165,9 +171,10 @@ The engine still cannot express "quality preset"; that is script policy.
 - **Screen bloom is darker than additive bloom at overlaps.** → Intended; the
   `post_bloom` and `post_bloom_knee` goldens are reviewed side by side with the
   old PNGs before commit, and `strength` still scales the contribution.
-- **The 4-tap downsample changes the large-blur path too.** → Re-baseline
-  `post_blur_large` and `post_mix` and verify the blur is still the expected
-  gaussian-shaped result, not a new effect.
+- **The 4-tap downsample touches the large-blur path too.** → Verify
+  `post_blur_large` and `post_mix` within the golden tolerance (the capture
+  differs by ≤1/255 and the old PNGs stand); re-baseline only if a future
+  backend exceeds 2/255.
 - **Knee width is a taste constant pinned only by one golden.** → Keep it in
   one shader expression with the formula documented in ADR 0070; tuning later
   is a golden re-baseline, not an API change.
