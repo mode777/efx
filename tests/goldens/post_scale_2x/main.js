@@ -31,5 +31,5 @@ function render() {
     efx.graphics.drawQuad(efx.graphics.whiteTexture, 220, 330, {
         size: [240, 120], rotation: 41, color: [0.9, 0.3, 0.35, 0.75],
     });
-    efx.graphics.drawQuad(checker, 0, 480 - N, { size: [N, N] });
+    efx.graphics.drawQuad(checker, 0, 480 - N / 2, { size: [N / 2, N / 2] });
 }
