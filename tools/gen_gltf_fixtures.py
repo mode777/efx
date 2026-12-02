@@ -645,10 +645,13 @@ def gen_cap():
 
 
 def gen_mipmap_plane():
-    """A large tiled checker plane for mip filtering: a 64x64 four-colour
-    checker on a 24x24 ground plane, UV-tiled 32x36 times, sampler
-    LINEAR_MIPMAP_LINEAR + REPEAT. Near the camera the checks are crisp;
-    toward the horizon they minify and converge to the average colour."""
+    """Mip-filtering fixture: a 24x24 ground plane whose 64x64 four-colour
+    checker is UV-tiled 96x, so every visible ground pixel is minified to mip
+    level 1+ and converges to the average colour, plus a 4x4 near swatch with
+    UV 0..1 that stays magnified at mip level 0. Sampler is
+    LINEAR_MIPMAP_LINEAR + REPEAT. Both primitives share one material; the
+    golden therefore shows crisp checks (swatch) beside the averaged ground
+    without any pixel sitting in a backend-sensitive LOD 0..1 blend."""
     cols = rows = 9
     half = 12.0
     step = (2.0 * half) / (cols - 1)
@@ -657,7 +660,7 @@ def gen_mipmap_plane():
         for i in range(cols):
             pos += [-half + i * step, 0.0, -half + j * step]
             nrm += [0.0, 1.0, 0.0]
-            uv += [(i / (cols - 1)) * 32.0, (j / (rows - 1)) * 32.0]
+            uv += [(i / (cols - 1)) * 96.0, (j / (rows - 1)) * 96.0]
     idx = []
     for j in range(rows - 1):
         for i in range(cols - 1):
@@ -668,11 +671,22 @@ def gen_mipmap_plane():
             # CCW seen from +Y (the plane faces up)
             idx += [a, c, b, b, c, d]
 
+    # near swatch: horizontal 4x4 quad slightly above the ground, full UVs
+    spos = [-2.0, 0.05, 0.5, 2.0, 0.05, 0.5,
+            -2.0, 0.05, 4.5, 2.0, 0.05, 4.5]
+    snrm = [0.0, 1.0, 0.0] * 4
+    suv = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    sidx = [0, 2, 1, 1, 2, 3]
+
     b = Bin()
     pv = b.view(f32(pos), TARGET_ARRAY)
     nv = b.view(f32(nrm), TARGET_ARRAY)
     uvv = b.view(f32(uv), TARGET_ARRAY)
     iv = b.view(u16(idx), TARGET_ELEMENT, align=2)
+    pv2 = b.view(f32(spos), TARGET_ARRAY)
+    nv2 = b.view(f32(snrm), TARGET_ARRAY)
+    uvv2 = b.view(f32(suv), TARGET_ARRAY)
+    iv2 = b.view(u16(sidx), TARGET_ELEMENT, align=2)
 
     size, cell = 64, 1
     palette = [(230, 60, 50, 255), (60, 200, 90, 255),
@@ -690,10 +704,12 @@ def gen_mipmap_plane():
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
-        "meshes": [{"name": "mipmap-plane", "primitives": [{
-            "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
-            "indices": 3, "material": 0,
-        }]}],
+        "meshes": [{"name": "mipmap-plane", "primitives": [
+            {"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+             "indices": 3, "material": 0},
+            {"attributes": {"POSITION": 4, "NORMAL": 5, "TEXCOORD_0": 6},
+             "indices": 7, "material": 0},
+        ]}],
         "materials": [{
             "pbrMetallicRoughness": {
                 "baseColorFactor": [1, 1, 1, 1],
@@ -715,8 +731,16 @@ def gen_mipmap_plane():
              "count": cols * rows, "type": "VEC2"},
             {"bufferView": 3, "componentType": COMP_U16,
              "count": len(idx), "type": "SCALAR"},
+            {"bufferView": 4, "componentType": COMP_FLOAT,
+             "count": 4, "type": "VEC3"},
+            {"bufferView": 5, "componentType": COMP_FLOAT,
+             "count": 4, "type": "VEC3"},
+            {"bufferView": 6, "componentType": COMP_FLOAT,
+             "count": 4, "type": "VEC2"},
+            {"bufferView": 7, "componentType": COMP_U16,
+             "count": len(sidx), "type": "SCALAR"},
         ],
-        "bufferViews": [pv, nv, uvv, iv],
+        "bufferViews": [pv, nv, uvv, iv, pv2, nv2, uvv2, iv2],
         "buffers": [{"uri": "mipmap_plane.bin", "byteLength": b.size()}],
     }
     gltf_text = json.dumps(gltf, indent=2) + "\n"
