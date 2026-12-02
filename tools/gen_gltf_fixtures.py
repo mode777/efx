@@ -644,6 +644,127 @@ def gen_cap():
     write(os.path.join(FIX, "cap.bin"), bytes(b.data))
 
 
+def gen_mipmap_plane():
+    """Mip-filtering fixture: a 24x24 ground plane whose 64x64 four-colour
+    checker is UV-tiled 96x, so every visible ground pixel is minified to mip
+    level 1+ and converges to the average colour, plus a 4x4 near swatch with
+    UV 0..1 that stays magnified at mip level 0. Sampler is
+    LINEAR_MIPMAP_LINEAR + REPEAT. Both primitives share one material; the
+    golden therefore shows crisp checks (swatch) beside the averaged ground
+    without any pixel sitting in a backend-sensitive LOD 0..1 blend."""
+    cols = rows = 9
+    half = 12.0
+    step = (2.0 * half) / (cols - 1)
+    pos, nrm, uv = [], [], []
+    for j in range(rows):
+        for i in range(cols):
+            pos += [-half + i * step, 0.0, -half + j * step]
+            nrm += [0.0, 1.0, 0.0]
+            uv += [(i / (cols - 1)) * 96.0, (j / (rows - 1)) * 96.0]
+    idx = []
+    for j in range(rows - 1):
+        for i in range(cols - 1):
+            a = j * cols + i
+            b = a + 1
+            c = a + cols
+            d = c + 1
+            # CCW seen from +Y (the plane faces up)
+            idx += [a, c, b, b, c, d]
+
+    # near swatch: horizontal 4x4 quad slightly above the ground, full UVs
+    spos = [-2.0, 0.05, 0.5, 2.0, 0.05, 0.5,
+            -2.0, 0.05, 4.5, 2.0, 0.05, 4.5]
+    snrm = [0.0, 1.0, 0.0] * 4
+    suv = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    sidx = [0, 2, 1, 1, 2, 3]
+
+    b = Bin()
+    pv = b.view(f32(pos), TARGET_ARRAY)
+    nv = b.view(f32(nrm), TARGET_ARRAY)
+    uvv = b.view(f32(uv), TARGET_ARRAY)
+    iv = b.view(u16(idx), TARGET_ELEMENT, align=2)
+    pv2 = b.view(f32(spos), TARGET_ARRAY)
+    nv2 = b.view(f32(snrm), TARGET_ARRAY)
+    uvv2 = b.view(f32(suv), TARGET_ARRAY)
+    iv2 = b.view(u16(sidx), TARGET_ELEMENT, align=2)
+
+    size, cell = 64, 1
+    palette = [(230, 60, 50, 255), (60, 200, 90, 255),
+               (60, 110, 230, 255), (235, 210, 80, 255)]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            v = ((x // cell) & 1) | (((y // cell) & 1) << 1)
+            o = (y * size + x) * 4
+            px[o:o + 4] = bytes(palette[v])
+    tex = png(size, size, bytes(px))
+
+    gltf = {
+        "asset": base_asset(),
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"name": "mipmap-plane", "primitives": [
+            {"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
+             "indices": 3, "material": 0},
+            {"attributes": {"POSITION": 4, "NORMAL": 5, "TEXCOORD_0": 6},
+             "indices": 7, "material": 0},
+        ]}],
+        "materials": [{
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [1, 1, 1, 1],
+                "metallicFactor": 0.0,
+                "roughnessFactor": 1.0,
+                "baseColorTexture": {"index": 0},
+            },
+        }],
+        "samplers": [{"magFilter": 9729, "minFilter": 9987,
+                      "wrapS": 10497, "wrapT": 10497}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "images": [{"uri": "mipmap_checker.png"}],
+        "accessors": [
+            {"bufferView": 0, "componentType": COMP_FLOAT,
+             "count": cols * rows, "type": "VEC3"},
+            {"bufferView": 1, "componentType": COMP_FLOAT,
+             "count": cols * rows, "type": "VEC3"},
+            {"bufferView": 2, "componentType": COMP_FLOAT,
+             "count": cols * rows, "type": "VEC2"},
+            {"bufferView": 3, "componentType": COMP_U16,
+             "count": len(idx), "type": "SCALAR"},
+            {"bufferView": 4, "componentType": COMP_FLOAT,
+             "count": 4, "type": "VEC3"},
+            {"bufferView": 5, "componentType": COMP_FLOAT,
+             "count": 4, "type": "VEC3"},
+            {"bufferView": 6, "componentType": COMP_FLOAT,
+             "count": 4, "type": "VEC2"},
+            {"bufferView": 7, "componentType": COMP_U16,
+             "count": len(sidx), "type": "SCALAR"},
+        ],
+        "bufferViews": [pv, nv, uvv, iv, pv2, nv2, uvv2, iv2],
+        "buffers": [{"uri": "mipmap_plane.bin", "byteLength": b.size()}],
+    }
+    gltf_text = json.dumps(gltf, indent=2) + "\n"
+    write(os.path.join(FIX, "mipmap_plane.gltf"), gltf_text)
+    write(os.path.join(FIX, "mipmap_plane.bin"), bytes(b.data))
+    write(os.path.join(FIX, "mipmap_checker.png"), tex)
+
+    # the golden scene and its gallery asset pack share the fixture files;
+    # fixed zip timestamps keep the committed pack reproducible
+    gold = os.path.join(ROOT, "tests", "goldens", "gltf_mipmaps")
+    os.makedirs(gold, exist_ok=True)
+    files = (("mipmap_plane.gltf", gltf_text.encode("utf-8")),
+             ("mipmap_plane.bin", bytes(b.data)),
+             ("mipmap_checker.png", tex))
+    for name, data in files:
+        write(os.path.join(gold, name), data)
+    with zipfile.ZipFile(os.path.join(gold, "assets.zip"), "w",
+                         zipfile.ZIP_DEFLATED) as z:
+        for name, data in files:
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+
+
 def gen_uv1_occlusion():
     """Second-UV-set and glTF occlusion fixtures: a UV1-only triangle and a
     two-primitive mesh whose first material carries occlusionTexture
@@ -749,6 +870,7 @@ def main():
     gen_textured_gltf()
     gen_dedup()
     gen_uv1_occlusion()
+    gen_mipmap_plane()
     gen_cap()
     gen_quad_glb()
     gen_zip()

@@ -175,11 +175,12 @@ typedef struct {
     efx_image **images;
     char *image_state; /* 0 unknown, 1 ok, 2 failed */
     int image_count;
-    /* created textures, deduped per (image, wrap, filter) */
+    /* created textures, deduped per (image, wrap, filter, mipmaps) */
     struct tex_entry {
         int image;
         int wrap;
         int filter;
+        int mipmaps;
         uint64_t handle;
     } *tex;
     int tex_count;
@@ -361,9 +362,12 @@ static uint64_t ctx_texture(gltf_ctx *c, const cgltf_texture *t) {
     int image_idx = (int)cgltf_image_index(c->data, t->image);
     int wrap = sampler_wrap(t->sampler);
     int filter = sampler_filter(t->sampler);
+    /* the importer always opts into the ADR 0034 CPU mip chain: imported
+       textures are minified by real assets and have no script-facing toggle */
+    int mipmaps = 1;
     for (int i = 0; i < c->tex_count; i++) {
         if (c->tex[i].image == image_idx && c->tex[i].wrap == wrap &&
-            c->tex[i].filter == filter) {
+            c->tex[i].filter == filter && c->tex[i].mipmaps == mipmaps) {
             return c->tex[i].handle;
         }
     }
@@ -372,7 +376,8 @@ static uint64_t ctx_texture(gltf_ctx *c, const cgltf_texture *t) {
         return 0;
     }
     uint64_t h = efx_render_texture_create(img->width, img->height,
-                                           img->pixels, wrap, filter, 0, 0);
+                                           img->pixels, wrap, filter, mipmaps,
+                                           0);
     if (!h) {
         c->err = EFX_GLTF_ERR_NOMEM;
         return 0;
@@ -391,6 +396,7 @@ static uint64_t ctx_texture(gltf_ctx *c, const cgltf_texture *t) {
     c->tex[c->tex_count].image = image_idx;
     c->tex[c->tex_count].wrap = wrap;
     c->tex[c->tex_count].filter = filter;
+    c->tex[c->tex_count].mipmaps = mipmaps;
     c->tex[c->tex_count].handle = h;
     c->tex_count++;
     return h;
