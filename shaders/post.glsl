@@ -8,7 +8,9 @@
  * uniform lerp: one uniform-driven shader per pass type, no per-effect
  * permutations (ADR 0026/0027). The pass structure (which passes run, into
  * which engine-owned target) is owned by the native effect registry and is
- * never script-visible (ADR 0015).
+ * never script-visible (ADR 0015). `post_downsample` is the one 2x reduction
+ * pass (bloom and large-blur half-res copies); the final blit and same-size
+ * copies use the single-sample `post_copy`.
  *
  * `post_params.x` is the y-flip factor: +1 when the pass renders into the
  * default framebuffer, -1 when it renders into an offscreen target on a
@@ -89,8 +91,11 @@ void main() {
 }
 @end
 
-/* bright pass: keep only luminance above the threshold (scaled by the
-   threshold, the standard soft knee-free cut) */
+/* bright pass: hue-preserving soft-knee highlight extraction. The knee
+   spans threshold +/- knee (knee = 25% of the threshold, with a floor) so a
+   luminance ramp enters the bloom smoothly instead of popping at a hard cut.
+   `amount` is the thresholded luminance; scaling the source rgb by
+   amount/lum keeps the highlight's hue. */
 @fs post_bright_fs
 layout(binding=1) uniform post_bright_params {
     vec4 bright_params; /* x = threshold (0..1) */
@@ -105,8 +110,12 @@ out vec4 frag_color;
 void main() {
     vec4 src = texture(sampler2D(post_bright_src, post_bright_smp), efx_uv);
     float lum = dot(src.rgb, vec3(0.2126, 0.7152, 0.0722));
-    float keep = lum > bright_params.x ? lum : 0.0;
-    float scale = keep > 0.0 ? (keep - bright_params.x) / keep : 0.0;
+    float threshold = bright_params.x;
+    float knee = max(threshold * 0.25, 1e-4);
+    float t = clamp(lum - threshold + knee, 0.0, 2.0 * knee);
+    float soft = t * t / (4.0 * knee);
+    float amount = max(soft, lum - threshold);
+    float scale = amount > 0.0 ? amount / max(lum, 1e-4) : 0.0;
     frag_color = vec4(src.rgb * scale, src.a);
 }
 @end
@@ -132,7 +141,10 @@ void main() {
 }
 @end
 
-/* additive composite (bloom upsample): out = mix(a, a + b*strength, mix) */
+/* energy-preserving screen composite (bloom upsample):
+   out = mix(base, 1 - (1 - base) * (1 - add*strength), mix). Additive
+   plus clamp turns overlapping highlights into flat white; screen keeps
+   headroom and saturates only where a channel actually reaches white. */
 @fs post_composite_fs
 layout(binding=1) uniform post_composite_params {
     vec4 comp_params; /* x = strength y = mix */
@@ -148,10 +160,39 @@ out vec4 frag_color;
 
 void main() {
     vec4 base = texture(sampler2D(post_comp_base, post_comp_base_smp), efx_uv);
-    vec4 add = texture(sampler2D(post_comp_add, post_comp_add_smp), efx_uv);
-    vec3 bloomed = base.rgb + add.rgb * comp_params.x;
-    frag_color = vec4(mix(base.rgb, clamp(bloomed, 0.0, 1.0), comp_params.y),
-                      base.a);
+    vec4 add_tex = texture(sampler2D(post_comp_add, post_comp_add_smp), efx_uv);
+    vec3 add_rgb = clamp(add_tex.rgb * comp_params.x, 0.0, 1.0);
+    vec3 screen = 1.0 - (1.0 - base.rgb) * (1.0 - add_rgb);
+    frag_color = vec4(mix(base.rgb, screen, comp_params.y), base.a);
+}
+@end
+
+/* 2x box downsample: four bilinear taps at half a source texel around the
+   destination centre. Used for the bloom and large-blur half-res copies so
+   the 2x reduction does not alias; the final blit and same-size copies stay
+   on post_copy's single sample. */
+@fs post_downsample_fs
+layout(binding=1) uniform post_downsample_params {
+    vec4 src_texel; /* xy = 1/src_w, 1/src_h */
+};
+
+layout(binding=0) uniform texture2D post_downsample_src;
+layout(binding=0) uniform sampler post_downsample_smp;
+
+in vec2 efx_uv;
+out vec4 frag_color;
+
+void main() {
+    vec2 o = src_texel.xy * 0.5;
+    vec4 sum = texture(sampler2D(post_downsample_src, post_downsample_smp),
+                       efx_uv + vec2(-o.x, -o.y));
+    sum += texture(sampler2D(post_downsample_src, post_downsample_smp),
+                   efx_uv + vec2(o.x, -o.y));
+    sum += texture(sampler2D(post_downsample_src, post_downsample_smp),
+                   efx_uv + vec2(-o.x, o.y));
+    sum += texture(sampler2D(post_downsample_src, post_downsample_smp),
+                   efx_uv + vec2(o.x, o.y));
+    frag_color = sum * 0.25;
 }
 @end
 
@@ -174,3 +215,4 @@ void main() {
 @program post_mix post_vs post_mix_fs
 @program post_composite post_vs post_composite_fs
 @program post_copy post_vs post_copy_fs
+@program post_downsample post_vs post_downsample_fs

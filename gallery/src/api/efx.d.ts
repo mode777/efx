@@ -1391,6 +1391,7 @@ type EfxPostEffect = ColorFilterPostEffect | BlurPostEffect | BloomPostEffect;
  * @example
  * ```js
  * efx.graphics.setRenderScale(0.5, { filter: 'nearest' }); // crisp half-res pixels
+ * efx.graphics.setRenderScale(2, { filter: 'linear' });    // 2x supersampling
  * efx.graphics.setRenderScale(1);                          // back to native
  * ```
  * @hidden
@@ -2677,6 +2678,17 @@ interface EfxGraphics {
   setPostEffects(list: EfxPostEffect[] | null): void;
   /**
    * Set the scene-resolution scale and final blit filter.
+   *
+   * `scale: 2` with `filter: 'linear'` is 2× supersampling: cleaner edges and
+   * text for four times the scene fragments. The engine-owned scene target is
+   * clamped to its maximum target dimension, so a very large surface resolves
+   * the chain at the cap instead of dropping it.
+   *
+   * @example
+   * ```js
+   * efx.graphics.setRenderScale(2, { filter: 'linear' }); // supersampled
+   * efx.graphics.setRenderScale(1);                       // native
+   * ```
    *
    * @param scale - Scene resolution ratio in `(0, 2]` (default 1).
    * @param opts - Optional blit filter.

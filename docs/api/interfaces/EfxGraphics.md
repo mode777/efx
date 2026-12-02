@@ -1425,6 +1425,11 @@ Up to 8 effect entries, or `null`/`[]` to clear the chain.
 
 Set the scene-resolution scale and final blit filter.
 
+`scale: 2` with `filter: 'linear'` is 2× supersampling: cleaner edges and
+text for four times the scene fragments. The engine-owned scene target is
+clamped to its maximum target dimension, so a very large surface resolves
+the chain at the cap instead of dropping it.
+
 #### Parameters
 
 ##### scale
@@ -1446,6 +1451,13 @@ Final blit filter (default `'linear'`).
 #### Returns
 
 `void`
+
+#### Example
+
+```js
+efx.graphics.setRenderScale(2, { filter: 'linear' }); // supersampled
+efx.graphics.setRenderScale(1);                       // native
+```
 
 ***
 

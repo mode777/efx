@@ -19,7 +19,17 @@ int post_scene_size(int surface) {
         return surface;
     }
     int scaled = (int)ceilf((float)surface * POST.scale);
-    return scaled < 1 ? 1 : scaled;
+    if (scaled < 1) {
+        return 1;
+    }
+    /* engine-owned targets are bounded; clamping here (rather than letting
+       target creation fail) keeps the chain alive on huge supersampled
+       surfaces. The pipeline must go through efx_render_surface_size() so the
+       reported camera surface and the actual scene target agree. */
+    if (scaled > EFX_RENDER_MAX_TARGET_SIZE) {
+        return EFX_RENDER_MAX_TARGET_SIZE;
+    }
+    return scaled;
 }
 
 int efx_render_post_active(void) {

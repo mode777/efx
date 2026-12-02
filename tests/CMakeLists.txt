@@ -292,6 +292,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 rt_quad2d rt_scene3d rt_camera rt_materialmap
                 post_colorfilter post_blur_small post_blur_large post_bloom
                 post_mix post_scale_nearest post_scale_linear
+                post_bloom_knee post_scale_2x
                 post_order_a post_order_b post_user_rt load_png gltf_import
                 skin_import skin_pose mipmaps text_basic text_effects
                 particles noise quad_degenerate texture_update video_frame
