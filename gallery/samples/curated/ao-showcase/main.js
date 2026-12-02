@@ -32,7 +32,7 @@ function render() {
     const a = t * 0.16;
     efx.graphics.setCamera3D(
         [Math.sin(a) * 3.8, 2.3, Math.cos(a) * 3.8],
-        [0, 1.2, 0], 50);
+        [0, 1.2, 0], 50, { far: 12 });
     efx.graphics.drawMesh(ground, { transform: groundXform });
     efx.graphics.drawMesh(throne);
 }
