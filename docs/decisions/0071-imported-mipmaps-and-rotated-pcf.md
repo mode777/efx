@@ -41,9 +41,13 @@ Both are engine-owned filtering defaults with no script surface to preserve.
   taps.
 - **One golden proves each path.** `gltf_mipmaps` renders a generated 64×64
   checker tiled across a large ground plane, so the near checks stay crisp
-  and the far half converges to the average colour. `shadow_directional` and
-  `shadow_skinned` are re-baselined to the rotated penumbra; shadow-free and
-  non-minified glTF goldens must stay byte-identical.
+  and the far half converges to the average colour. The checker is a 1px,
+  2×2-periodic pattern, so mip level 1 is already the uniform average and
+  every higher level is identical; backend LOD-selection differences cannot
+  change distant pixels (an 8px-cell first version failed the web golden at
+  99.2%). `shadow_directional` and `shadow_skinned` are re-baselined to the
+  rotated penumbra; shadow-free and non-minified glTF goldens must stay
+  byte-identical.
 
 ## Consequences
 

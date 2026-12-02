@@ -674,7 +674,7 @@ def gen_mipmap_plane():
     uvv = b.view(f32(uv), TARGET_ARRAY)
     iv = b.view(u16(idx), TARGET_ELEMENT, align=2)
 
-    size, cell = 64, 8
+    size, cell = 64, 1
     palette = [(230, 60, 50, 255), (60, 200, 90, 255),
                (60, 110, 230, 255), (235, 210, 80, 255)]
     px = bytearray(size * size * 4)
