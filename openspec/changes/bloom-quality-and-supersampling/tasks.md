@@ -28,10 +28,10 @@
 ## 5. Goldens
 
 - [x] 5.1 Re-baseline `post_bloom` on the verification server with the documented llvmpipe capture recipe (capture to a scratch path, SFTP back, commit; see `docs/verification-server.md`). Review the old and new PNGs side by side: the threshold transition is smooth, overlaps keep hue/headroom, and the glow radius is unchanged at 480p. Verify: `ctest -R '^golden_post_bloom$'` passes after the PNG is committed.
-- [ ] 5.2 Verify `post_blur_large` and `post_mix` against their committed PNGs (the large-blur path now uses the 4-tap downsample; the server capture differs by at most 1/255, so no re-baseline is needed) and confirm the blur is the same gaussian shape. Verify: both `golden_post_blur_large` and `golden_post_mix` pass.
+- [x] 5.2 Verify `post_blur_large` and `post_mix` against their committed PNGs (the large-blur path now uses the 4-tap downsample; the server capture differs by at most 1/255, so no re-baseline is needed) and confirm the blur is the same gaussian shape. Verify: both `golden_post_blur_large` and `golden_post_mix` pass.
 - [x] 5.3 Add `tests/goldens/post_bloom_knee/`: a horizontal luminance ramp from 0.5 to 1.0 (e.g. a full-screen white quad multiplied by a per-column vertex/gradient or a generated 256×1 ramp texture stretched across the frame), bloom at the default threshold, `mix: 1`; the output must show a monotonic ramp with no step at 0.8. Capture the golden server-side. Verify: `golden_post_bloom_knee` passes and the PNG visibly has no threshold edge.
 - [x] 5.4 Add `tests/goldens/post_scale_2x/`: a high-frequency 2D scene (rotated checker / thin diagonal lines with a base draw underneath) rendered with `setRenderScale(2, { filter: 'linear' })`; the 1280×960 scene downsamples to the 640×480 capture. Add `post_bloom_knee` and `post_scale_2x` to the `tests/CMakeLists.txt` scene list, capture both server-side, and force the web golden repack (`rm build-web-golden/player_web_golden.{js,data}`) per the stale-`.data` note. Verify: `golden_post_scale_2x` passes and a scale-1 variant of the same scene visibly aliases more.
-- [ ] 5.5 Run the full native and web golden suites and confirm every scene outside the five named ones is byte-identical (fast path, `post_scale_nearest/linear`, `post_order_*`, `post_colorfilter`, `post_user_rt`, all 3D/2D/lighting scenes). Verify: `python3 tools/verify_remote.py all <branch>` is green before CI dispatch.
+- [x] 5.5 Run the full native and web golden suites and confirm every scene outside the five named ones is byte-identical (fast path, `post_scale_nearest/linear`, `post_order_*`, `post_colorfilter`, `post_user_rt`, all 3D/2D/lighting scenes). Verify: `python3 tools/verify_remote.py all <branch>` is green before CI dispatch.
 
 ## 6. Decision record and spec validation
 
@@ -42,5 +42,5 @@
 ## 7. Verification gate
 
 - [x] 7.1 Local headless suite: configure `cmake -B build -DEFX_HEADLESS=ON`, build `-j4`, and run `ctest --test-dir build -E golden`; confirm zero failures and the new clamp case passes.
-- [ ] 7.2 Server pre-filter: commit the change on a branch, push, and run `python3 tools/verify_remote.py all <branch>` (native goldens, Emscripten goldens, gallery smoke); fix and re-verify until green, and never dispatch CI before this passes.
+- [x] 7.2 Server pre-filter: commit the change on a branch, push, and run `python3 tools/verify_remote.py all <branch>` (native goldens, Emscripten goldens, gallery smoke); fix and re-verify until green, and never dispatch CI before this passes.
 - [ ] 7.3 Four-target gate: run `gh workflow run ci.yml --ref <branch>` and iterate in order — Linux first, then Windows, then macOS. Confirm every run publishes archives and the golden jobs match the re-baselined PNGs on all four targets.
