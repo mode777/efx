@@ -43,4 +43,4 @@
 
 - [x] 7.1 Local headless suite: configure `cmake -B build -DEFX_HEADLESS=ON`, build `-j4`, and run `ctest --test-dir build -E golden`; confirm zero failures and the new clamp case passes.
 - [x] 7.2 Server pre-filter: commit the change on a branch, push, and run `python3 tools/verify_remote.py all <branch>` (native goldens, Emscripten goldens, gallery smoke); fix and re-verify until green, and never dispatch CI before this passes.
-- [ ] 7.3 Four-target gate: run `gh workflow run ci.yml --ref <branch>` and iterate in order — Linux first, then Windows, then macOS. Confirm every run publishes archives and the golden jobs match the re-baselined PNGs on all four targets.
+- [x] 7.3 Four-target gate: run `gh workflow run ci.yml --ref <branch>` and iterate in order — Linux first, then Windows, then macOS. Confirm every run publishes archives and the golden jobs match the re-baselined PNGs on all four targets.
