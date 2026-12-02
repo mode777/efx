@@ -28,4 +28,4 @@
 
 - [x] 5.1 Local headless suite: configure `cmake -B build -DEFX_HEADLESS=ON`, build `-j4`, and run `ctest --test-dir build -E golden`; confirm zero failures (importer and texture unit cases included).
 - [x] 5.2 Server pre-filter: commit the change on a branch, push, and run `python3 tools/verify_remote.py all <branch>` (native goldens, Emscripten goldens, gallery smoke); fix and re-verify until green, and never dispatch CI before this passes.
-- [ ] 5.3 Four-target gate: run `gh workflow run ci.yml --ref <branch>` and iterate in order — Linux first, then Windows, then macOS. Confirm every run publishes archives, the two re-baselined shadow goldens agree on all four targets (the rotation table was chosen for this), and `gltf_mipmaps` passes natively and in the web golden job.
+- [x] 5.3 Four-target gate: run `gh workflow run ci.yml --ref <branch>` and iterate in order — Linux first, then Windows, then macOS. Confirm every run publishes archives, the two re-baselined shadow goldens agree on all four targets (the rotation table was chosen for this), and `gltf_mipmaps` passes natively and in the web golden job.
