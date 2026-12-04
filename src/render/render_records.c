@@ -739,6 +739,65 @@ const efx_billboard_run *efx_render_billboard_runs(int *count) {
     return runs;
 }
 
+/* playback-compatible mesh records: everything the instanced draw shares is
+ * equal; transform and tint are the only per-instance values and are
+ * deliberately ignored. Records are zero-initialized before recording, so
+ * comparing the whole snapshot structs (including unused surface slots) is
+ * deterministic. */
+static int mesh_records_compatible(const efx_mesh_record *a,
+                                   const efx_mesh_record *b) {
+    return a->mesh == b->mesh && a->skinned == b->skinned &&
+           a->depth_write == b->depth_write && a->blend == b->blend &&
+           memcmp(&a->camera, &b->camera, sizeof(a->camera)) == 0 &&
+           memcmp(&a->lights, &b->lights, sizeof(a->lights)) == 0 &&
+           memcmp(&a->fog, &b->fog, sizeof(a->fog)) == 0 &&
+           memcmp(a->surface_blend, b->surface_blend,
+                  sizeof(a->surface_blend)) == 0 &&
+           memcmp(a->surface_alpha, b->surface_alpha,
+                  sizeof(a->surface_alpha)) == 0;
+}
+
+const efx_mesh_run *efx_render_mesh_runs(int *count) {
+    /* coalesce record-adjacent mesh records that share every playback state
+       except transform/tint; runs of one stay on the per-record path. Any
+       intervening record of another kind breaks adjacency. */
+    static efx_mesh_run *runs = NULL;
+    static int run_cap = 0;
+    int n = 0;
+    int i = 0;
+    while (i < R.record_count) {
+        efx_record *r = &R.records[i];
+        if (r->type != EFX_RECORD_MESH) {
+            i++;
+            continue;
+        }
+        int start = i++;
+        while (i < R.record_count && R.records[i].type == EFX_RECORD_MESH &&
+               R.records[i].target == R.records[start].target &&
+               mesh_records_compatible(&R.records[start].u.mesh,
+                                       &R.records[i].u.mesh)) {
+            i++;
+        }
+        int count_n = i - start;
+        if (count_n >= 2) {
+            if (n >= run_cap) {
+                if (!pool_grow((void **)&runs, &run_cap, n + 1,
+                               sizeof(efx_mesh_run), 64)) {
+                    if (count) *count = 0;
+                    return NULL;
+                }
+            }
+            runs[n].start = start;
+            runs[n].count = count_n;
+            n++;
+        }
+    }
+    if (count) {
+        *count = n;
+    }
+    return runs;
+}
+
 void efx_render_begin_frame(void) {
     ensure_state();
     R.record_count = 0;

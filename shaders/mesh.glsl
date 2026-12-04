@@ -53,6 +53,7 @@ out vec4 efx_color;
 out vec2 efx_uv;
 out vec2 efx_uv1;
 out vec4 efx_shadow_pos;
+flat out vec4 efx_inst_tint;
 
 void main() {
     vec4 wp = model * vec4(a_pos, 1.0);
@@ -62,9 +63,71 @@ void main() {
     efx_color = a_color;
     efx_uv = a_uv;
     efx_uv1 = a_uv1;
+    efx_inst_tint = vec4(1.0);
     /* Normal offset before projection reduces self-shadow acne without a
        backend depth-bias unit. The matrix already carries the y-flip and
        depth-range folds for this backend. */
+    float wn_len = length(wn);
+    vec3 n = wn_len > 0.0 ? wn / wn_len : vec3(0.0);
+    vec3 sw = wp.xyz + n * shadow_vs.x;
+    efx_shadow_pos = shadow_matrix * vec4(sw, 1.0);
+    gl_Position = mvp * vec4(a_pos, 1.0);
+}
+@end
+
+/* Instanced mesh vertex stage: the shared camera/light/fog/material state is
+ * in the uniform blocks, while the CPU-composed MVP, model matrix, and tint
+ * arrive once per instance. The normal matrix is the cofactor of the model's
+ * upper-left 3x3; the fragment shader normalizes it, so the determinant scale
+ * cancels and the direction matches the CPU inverse-transpose. */
+@vs mesh_inst_vs
+layout(binding=0) uniform vs_inst_params {
+    mat4 shadow_matrix; /* world -> shadow uvz (backend folds already applied) */
+    vec4 shadow_vs;     /* x = world-space normal offset, yzw reserved */
+};
+
+in vec3 a_pos;
+in vec4 a_color;
+in vec3 a_normal;
+in vec2 a_uv;
+in vec2 a_uv1;
+
+in vec4 a_inst_mvp0;
+in vec4 a_inst_mvp1;
+in vec4 a_inst_mvp2;
+in vec4 a_inst_mvp3;
+in vec4 a_inst_model0;
+in vec4 a_inst_model1;
+in vec4 a_inst_model2;
+in vec4 a_inst_model3;
+in vec4 a_inst_tint;
+
+out vec3 efx_world_pos;
+out vec3 efx_normal;
+out vec4 efx_color;
+out vec2 efx_uv;
+out vec2 efx_uv1;
+out vec4 efx_shadow_pos;
+flat out vec4 efx_inst_tint;
+
+void main() {
+    mat4 mvp = mat4(a_inst_mvp0, a_inst_mvp1, a_inst_mvp2, a_inst_mvp3);
+    mat4 model = mat4(a_inst_model0, a_inst_model1, a_inst_model2,
+                      a_inst_model3);
+    vec4 wp = model * vec4(a_pos, 1.0);
+
+    mat3 m = mat3(model);
+    vec3 cof0 = cross(m[1], m[2]);
+    vec3 cof1 = cross(m[2], m[0]);
+    vec3 cof2 = cross(m[0], m[1]);
+    vec3 wn = cof0 * a_normal.x + cof1 * a_normal.y + cof2 * a_normal.z;
+
+    efx_world_pos = wp.xyz;
+    efx_normal = wn;
+    efx_color = a_color;
+    efx_uv = a_uv;
+    efx_uv1 = a_uv1;
+    efx_inst_tint = a_inst_tint;
     float wn_len = length(wn);
     vec3 n = wn_len > 0.0 ? wn / wn_len : vec3(0.0);
     vec3 sw = wp.xyz + n * shadow_vs.x;
@@ -117,6 +180,7 @@ in vec4 efx_color;
 in vec2 efx_uv;
 in vec2 efx_uv1;
 in vec4 efx_shadow_pos;
+flat in vec4 efx_inst_tint;
 
 out vec4 frag_color;
 
@@ -170,6 +234,10 @@ vec3 efx_light_term(vec3 N, vec3 V, vec3 L, float atten, vec3 light_color,
 }
 
 void main() {
+    /* tint_total combines the draw-level tint uniform with the flat
+       per-instance tint (1 for the non-instanced program), so both paths do
+       the same multiply at the same stage. */
+    vec4 tint_total = tint * efx_inst_tint;
     /* fetch order (playback-quick-wins D5): mask + diffuse first, so the
        unlit early-out below skips the three color-map fetches it never
        reads; the lit path samples the rest after the branch. Identical
@@ -181,10 +249,10 @@ void main() {
     /* alpha modes: opaque/mask render fully opaque; blend honors the alpha
        product (diffuse.a × vertex alpha × tint alpha) */
     float out_a = mat_params.z > 1.5
-                      ? clamp(diffuse.a * efx_color.a * tint.a, 0.0, 1.0)
+                      ? clamp(diffuse.a * efx_color.a * tint_total.a, 0.0, 1.0)
                       : 1.0;
     vec3 m_dif = texture(sampler2D(efx_map_diffuse, efx_smp_diffuse), efx_uv).rgb;
-    vec3 albedo = efx_color.rgb * tint.rgb;
+    vec3 albedo = efx_color.rgb * tint_total.rgb;
     if (mat_params.y > 0.5) {
         /* unlit (F14+): diffuse color × map × albedo; no light contribution.
            alpha mask and output alpha already handled above, blend is
@@ -245,3 +313,4 @@ void main() {
 @end
 
 @program mesh mesh_vs mesh_fs
+@program mesh_inst mesh_inst_vs mesh_fs

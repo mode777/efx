@@ -139,6 +139,20 @@ try {
         check(!!aoFrame, 'ambient-occlusion showcase runs');
     }
 
+    // The mesh-swarm showcase is the coalescing proof: run it by title so it
+    // is covered even when it sits beyond the sequential sample budget.
+    const swarmClicked = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.item')];
+        const item = items.find((el) => /Mesh Swarm/.test(el.textContent || ''));
+        if (item) item.click();
+        return !!item;
+    });
+    check(swarmClicked, 'mesh-swarm showcase is listed');
+    if (swarmClicked) {
+        const swarmFrame = await waitBoot();
+        check(!!swarmFrame, 'mesh-swarm showcase runs');
+    }
+
     // Editor surface + edit -> Run + inline error surfacing.
     async function setEditor(src) {
         return page.evaluate((code) => {

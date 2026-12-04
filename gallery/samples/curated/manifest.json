@@ -162,6 +162,12 @@
     "description": "MPEG-1 video playback: the engine decodes the clip and uploads each frame to video.texture, an ordinary dynamic texture drawn with drawQuad. Audio is engine-managed (it plays through the mixer and mutes with vid.muted). Space pauses/resumes, M mutes, L toggles looping. Clip: \"Big Buck Bunny\" excerpt (c) Blender Foundation, CC-BY 3.0."
   },
   {
+    "dir": "mesh-swarm",
+    "title": "Mesh Swarm",
+    "category": "Showcase",
+    "description": "A 16x16 field of cubes drawn from one Mesh in a plain consecutive drawMesh loop. Only per-copy transforms and tints differ, so the renderer coalesces the records into instanced draws; the camera orbits and the cubes ripple and spin. No instancing API, no asset pack."
+  },
+  {
     "dir": "startup-flight",
     "title": "Startup Flight",
     "category": "Showcase",
