@@ -42,4 +42,4 @@
 - [x] 6.1 Run `npx openspec validate "add-mesh-instancing" --type change --strict` and fix any spec, design, or task validation issue until it passes.
 - [x] 6.2 Run the headless configure/build/test locally: `cmake -B build -DEFX_HEADLESS=ON`, `cmake --build build -j4`, `ctest --test-dir build --output-on-failure`; confirm the render-run unit cases and the existing unit suites pass.
 - [x] 6.3 Commit and push the branch, then run `python3 tools/verify_remote.py all <branch>`; confirm native ctest including the two new goldens and the full existing golden suite, web goldens, web compare, web harness, and gallery smoke all pass.
-- [ ] 6.4 Dispatch the four-target gate with `gh workflow run ci.yml --ref <branch>`; iterate in order — Linux first, then Windows, then macOS — and fix failures until the full matrix is green. Do not dispatch before task 6.3 is green.
+- [x] 6.4 Dispatch the four-target gate with `gh workflow run ci.yml --ref <branch>`; iterate in order — Linux first, then Windows, then macOS — and fix failures until the full matrix is green. Do not dispatch before task 6.3 is green.
