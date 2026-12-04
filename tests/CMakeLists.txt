@@ -298,6 +298,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 particles noise quad_degenerate texture_update video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
+                 mesh_instancing mesh_instancing_reference
                  ao_uv1 ao_direct
                  fog_linear fog_exp2 shadow_directional shadow_skinned)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)

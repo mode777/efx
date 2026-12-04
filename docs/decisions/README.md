@@ -86,6 +86,8 @@ directory holds only what stays true after a change is archived.
 
 | [0071](0071-imported-mipmaps-and-rotated-pcf.md) | Accepted | Imported glTF textures always opt into the ADR 0034 CPU mip chain (cache keyed on the flag, no script toggle); the fixed nine-tap shadow PCF rotates per fragment via four literal matrices selected by exact integer screen parity, keeping the four-target golden deterministic |
 
+| [0072](0072-renderer-mesh-playback-instancing.md) | Accepted | Mesh playback coalesces consecutive compatible `drawMesh` records into one instanced draw per surface (no script API): shared camera/lights/fog/materials/routing at record time, per-copy MVP/model/tint, cofactor normals, blend surfaces stay per-record sorted, culling/budget/shadows stay per record, and a coalesced/reference golden pair proves output equivalence |
+
 ## Adding a decision
 
 Copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-slug.md`, fill it in,

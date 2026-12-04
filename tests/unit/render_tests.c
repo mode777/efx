@@ -3384,6 +3384,290 @@ static int billboard_batching(void) {
     return 0;
 }
 
+static void reset_mesh_run_state(void) {
+    efx_camera3d cam;
+    memset(&cam, 0, sizeof(cam));
+    cam.pos[2] = 5.0f;
+    cam.fov = 60.0f;
+    cam.near_z = 0.1f;
+    cam.far_z = 100.0f;
+    efx_render_set_camera3d(&cam);
+    for (int i = 0; i < EFX_MAX_POINT_LIGHTS; i++) {
+        efx_render_set_point_light(i, NULL);
+    }
+    efx_render_set_directional_light(NULL);
+    efx_render_set_fog(NULL);
+    efx_render_set_blend(EFX_BLEND_ALPHA);
+}
+
+/* mesh playback instancing: consecutive compatible records coalesce; every
+ * shared-state difference or intervening record splits; culled draws never
+ * enter a run. Transform and tint are the only per-instance values. */
+static int mesh_runs(void) {
+    install_mock_sink();
+    efx_meshdata *md = make_two_surface_mesh();
+    uint64_t m = efx_render_mesh_create(md);
+    efx_meshdata_destroy(md);
+    efx_meshdata *md2 = make_two_surface_mesh();
+    uint64_t m2 = efx_render_mesh_create(md2);
+    efx_meshdata_destroy(md2);
+    if (!m || !m2) return fail("mesh fixtures");
+
+    float t_a[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    float t_b[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1};
+    float c_a[4] = {1, 0, 0, 1};
+    float c_b[4] = {0, 1, 0, 1};
+    int run_count = 0;
+    int rec_count = 0;
+    const efx_mesh_run *runs;
+
+    /* transform-only and color-only differences coalesce; order is kept */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, t_a, c_a, 0, 1, 0);
+    efx_render_mesh(m, t_b, c_b, 0, 1, 0);
+    runs = efx_render_mesh_runs(&run_count);
+    if (run_count != 1 || !runs) return fail("compatible run");
+    if (runs[0].start != 0 || runs[0].count != 2)
+        return fail("compatible run bounds");
+    efx_render_records(&rec_count);
+    if (rec_count != 2) return fail("run plan changed record count");
+    const efx_record *recs = efx_render_records(&rec_count);
+    if (!feq(recs[1].u.mesh.transform[12], 2) ||
+        !feq(recs[1].u.mesh.color[1], 1))
+        return fail("run lost per-record transform/tint");
+
+    /* a run of one is not emitted */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    runs = efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("single record run");
+
+    /* three compatible records form one run */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    for (int i = 0; i < 3; i++) efx_render_mesh(m, t_b, c_a, 0, 1, 0);
+    runs = efx_render_mesh_runs(&run_count);
+    if (run_count != 1 || runs[0].count != 3)
+        return fail("three-record run");
+
+    /* camera change splits */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_camera3d cam;
+    memset(&cam, 0, sizeof(cam));
+    cam.pos[2] = 8.0f;
+    cam.fov = 50.0f;
+    cam.near_z = 0.1f;
+    cam.far_z = 100.0f;
+    efx_render_set_camera3d(&cam);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("camera split");
+
+    /* light change splits */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_point_light pl;
+    memset(&pl, 0, sizeof(pl));
+    pl.enabled = 1;
+    pl.pos[0] = 2.0f;
+    pl.color[0] = pl.color[1] = pl.color[2] = 1.0f;
+    pl.range = 10.0f;
+    efx_render_set_point_light(0, &pl);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("light split");
+
+    /* fog change splits */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_fog fog;
+    memset(&fog, 0, sizeof(fog));
+    fog.enabled = 1;
+    fog.mode = EFX_FOG_LINEAR;
+    fog.near_z = 1.0f;
+    fog.far_z = 20.0f;
+    fog.color[0] = fog.color[1] = fog.color[2] = 1.0f;
+    efx_render_set_fog(&fog);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("fog split");
+
+    /* mesh handle change splits */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh(m2, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("mesh split");
+
+    /* depth-write change splits */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh(m, NULL, NULL, 0, 0, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("depth-write split");
+
+    /* skinned flag change splits */
+    efx_meshdata *smd = make_skinned_mesh();
+    uint64_t sm = smd ? efx_render_mesh_create(smd) : 0;
+    if (smd) efx_meshdata_destroy(smd);
+    if (!sm) return fail("skinned fixture");
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(sm, NULL, NULL, 0, 1, 0);
+    efx_render_mesh(sm, NULL, NULL, 1, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("skinned split");
+
+    /* two posed draws coalesce (all copies share the current pose) */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(sm, t_a, c_a, 1, 1, 0);
+    efx_render_mesh(sm, t_b, c_b, 1, 1, 0);
+    runs = efx_render_mesh_runs(&run_count);
+    if (run_count != 1 || runs[0].count != 2)
+        return fail("skinned run");
+
+    /* frame blend change splits the resolved surface blend */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_set_blend(EFX_BLEND_ADDITIVE);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("blend split");
+
+    /* material alpha-mode rebind splits the resolved surface route */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_material bm;
+    efx_material_default(&bm);
+    bm.alpha_mode = EFX_ALPHA_BLEND;
+    if (efx_render_mesh_set_material(m, 0, &bm, 1) != EFX_RENDER_OK)
+        return fail("alpha rebind");
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("alpha split");
+    efx_material om;
+    efx_material_default(&om);
+    if (efx_render_mesh_set_material(m, 0, &om, 1) != EFX_RENDER_OK)
+        return fail("alpha reset");
+
+    /* blend routing still forms a run plan; playback keeps those surfaces
+       in the per-record transparent pass (covered by the golden routing
+       tests), so the plan itself is expected to group them */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh_set_material(m, 0, &bm, 1);
+    efx_render_mesh(m, t_a, c_a, 0, 1, 0);
+    efx_render_mesh(m, t_b, c_b, 0, 1, 0);
+    runs = efx_render_mesh_runs(&run_count);
+    if (run_count != 1 || runs[0].count != 2)
+        return fail("blend run plan");
+    efx_render_mesh_set_material(m, 0, &om, 1);
+
+    /* an intervening quad splits */
+    uint8_t px[4] = {255, 255, 255, 255};
+    uint64_t tex = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
+                                             EFX_FILTER_LINEAR, 0, 0);
+    if (!tex) return fail("texture fixture");
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_quad(0, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("quad break");
+
+    /* an intervening billboard splits */
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    float bpos[3] = {0, 0, 0};
+    efx_render_billboard(tex, bpos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
+                         NULL, 0, EFX_BLEND_INHERIT);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("billboard break");
+
+    /* an intervening particle batch splits */
+    efx_particle_config pc;
+    memset(&pc, 0, sizeof(pc));
+    pc.texture = tex;
+    pc.max = 8;
+    pc.space = EFX_SPACE_WORLD;
+    pc.facing = EFX_FACING_VIEW;
+    pc.blend = EFX_BLEND_INHERIT;
+    pc.life_min = 1;
+    pc.life_max = 1;
+    pc.emitter_lifetime = -1;
+    pc.speed_scale = 1;
+    pc.size_count = 1;
+    pc.sizes[0] = 1;
+    pc.color_count = 1;
+    pc.colors[0][0] = pc.colors[0][1] = pc.colors[0][2] =
+        pc.colors[0][3] = 1;
+    int perr = 0;
+    uint64_t psys = efx_render_particles_create(&pc, &perr);
+    if (!psys) return fail("particle fixture");
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_particles_draw(psys);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("particle break");
+
+    /* a target switch splits */
+    uint64_t rt = efx_render_target_create(64, 64);
+    if (!rt) return fail("target fixture");
+    efx_render_begin_frame();
+    reset_mesh_run_state();
+    efx_render_begin_target(rt);
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_end_target();
+    efx_render_mesh(m, NULL, NULL, 0, 1, 0);
+    efx_render_mesh_runs(&run_count);
+    if (run_count != 0) return fail("target break");
+
+    /* culled draws record nothing and never enter a run; cull=0 records */
+    cull_camera();
+    uint64_t cm = make_origin_tri_mesh();
+    if (!cm) return fail("cull fixture");
+    float t_back[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 50, 1};
+    efx_render_begin_frame();
+    efx_render_mesh(cm, t_back, NULL, 0, 1, 1);
+    efx_render_mesh_runs(&run_count);
+    efx_render_records(&rec_count);
+    if (run_count != 0 || rec_count != 0)
+        return fail("culled draw entered a run");
+    efx_render_mesh(cm, t_back, NULL, 0, 1, 0);
+    efx_render_mesh(cm, t_back, NULL, 0, 1, 0);
+    runs = efx_render_mesh_runs(&run_count);
+    if (run_count != 1 || runs[0].count != 2)
+        return fail("cull=0 run");
+
+    efx_render_mesh_destroy(cm);
+    efx_render_mesh_destroy(sm);
+    efx_render_mesh_destroy(m2);
+    efx_render_mesh_destroy(m);
+    efx_render_texture_destroy(tex);
+    efx_render_particles_destroy(psys);
+    efx_render_target_destroy(rt);
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
 static const efx_test_case cases[] = {
     EFX_CASE(compose_camera),
     EFX_CASE(compose_quad),
@@ -3408,6 +3692,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(blend_overrides),
     EFX_CASE(mesh_record_order),
     EFX_CASE(mesh_record_budget),
+    EFX_CASE(mesh_runs),
     EFX_CASE(meshdata_bounds),
     EFX_CASE(mesh_frustum_cull),
     EFX_CASE(mesh_cull_budget),

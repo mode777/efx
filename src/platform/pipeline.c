@@ -44,6 +44,15 @@ typedef struct {
     float r, g, b, a;
 } pipe_mesh_vertex;
 
+/* one instanced mesh draw's per-copy data: the CPU-composed MVP and model
+ * matrix plus the draw tint. normals are derived from the model matrix in
+ * the instanced vertex shader. */
+typedef struct {
+    float mvp[16];
+    float model[16];
+    float tint[4];
+} pipe_mesh_instance;
+
 typedef struct {
     sg_image img;
     sg_view view;
@@ -107,6 +116,15 @@ typedef struct {
     sg_pipeline mesh_pip[3][2];    /* [blend][depth write on/off] */
     sg_pipeline mesh_pip_cw[3][2]; /* GL-family RT passes: projection y-flip
                                       mirrors winding (F5a) */
+    sg_shader mesh_inst_shd;       /* playback coalescing: instanced mesh */
+    sg_pipeline mesh_inst_pip[3][2];
+    sg_pipeline mesh_inst_pip_cw[3][2];
+    sg_buffer inst_vbuf;           /* per-frame instance data (dynamic) */
+    size_t inst_vbuf_size;
+    pipe_mesh_instance *inst_scratch;
+    int inst_scratch_cap;
+    int *mesh_run_first;           /* per-run instance index in inst_scratch */
+    int mesh_run_cap;
     /* directional shadow map (capacity `shadows`): engine-owned depth image,
        depth-only caster pipeline, comparison sampler, and the per-frame fit */
     sg_shader shadow_shd;
@@ -500,6 +518,7 @@ void efx_pipeline_install(void) {
 
     P.quad_shd = sg_make_shader(quad_shader_desc(sg_query_backend()));
     P.mesh_shd = sg_make_shader(mesh_shader_desc(sg_query_backend()));
+    P.mesh_inst_shd = sg_make_shader(mesh_inst_shader_desc(sg_query_backend()));
 
     static const sg_blend_state blends[3] = {
         /* alpha: src*sa + dst*(1-sa) */
@@ -578,6 +597,58 @@ void efx_pipeline_install(void) {
             md.face_winding = SG_FACEWINDING_CW;
             P.mesh_pip_cw[i][w] = sg_make_pipeline(&md);
         }
+
+        /* the same surface state with the instanced vertex stage: the mesh
+           vertex stays on buffer 0; the per-copy MVP/model/tint stream is
+           buffer 1 with a per-instance step rate. 14 attributes total. */
+        sg_pipeline_desc mid = md;
+        mid.shader = P.mesh_inst_shd;
+        mid.layout.buffers[1].stride = (int)sizeof(pipe_mesh_instance);
+        mid.layout.buffers[1].step_func = SG_VERTEXSTEP_PER_INSTANCE;
+        mid.layout.buffers[1].step_rate = 1;
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_mvp0] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 0};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_mvp1] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 16};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_mvp2] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 32};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_mvp3] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 48};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_model0] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 64};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_model1] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 80};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_model2] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 96};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_model3] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 112};
+        mid.layout.attrs[ATTR_mesh_inst_a_inst_tint] =
+            (sg_vertex_attr_state){.buffer_index = 1,
+                                   .format = SG_VERTEXFORMAT_FLOAT4,
+                                   .offset = 128};
+        for (int w = 0; w < 2; w++) {
+            mid.depth.write_enabled = w ? true : false;
+            mid.face_winding = SG_FACEWINDING_CCW;
+            P.mesh_inst_pip[i][w] = sg_make_pipeline(&mid);
+            mid.face_winding = SG_FACEWINDING_CW;
+            P.mesh_inst_pip_cw[i][w] = sg_make_pipeline(&mid);
+        }
     }
 
     /* directional shadow pass: depth-only pipeline (no color attachments),
@@ -637,6 +708,11 @@ void efx_pipeline_install(void) {
     P.vbuf_size = 256 * 1024;
     P.vbuf = sg_make_buffer(&(sg_buffer_desc){
         .size = P.vbuf_size,
+        .usage = {.vertex_buffer = true, .dynamic_update = true},
+    });
+    P.inst_vbuf_size = 64 * 1024;
+    P.inst_vbuf = sg_make_buffer(&(sg_buffer_desc){
+        .size = P.inst_vbuf_size,
         .usage = {.vertex_buffer = true, .dynamic_update = true},
     });
 
@@ -893,6 +969,34 @@ static pipe_mesh *mesh_record_setup(const efx_mesh_record *mr, float aspect,
     return m;
 }
 
+/* fill the per-surface material fragment uniforms and map handles; shared by
+ * the per-record path and the instanced run path */
+static void mesh_surface_material(const efx_mesh_record *mr, int i,
+                                  fs_params_t *fs, uint64_t maps[5]) {
+    efx_material mat;
+    efx_render_mesh_surface_material(mr->mesh, i, &mat);
+    /* scene ambient is the surface default; an explicitly supplied material
+       ambient color replaces it for this surface (record snapshot wins) */
+    memcpy(fs->ambient,
+           mat.has_ambient_color ? mat.ambient : mr->lights.ambient,
+           sizeof(fs->ambient));
+    memcpy(fs->diffuse, mat.diffuse, sizeof(fs->diffuse));
+    memcpy(fs->specular, mat.specular, sizeof(fs->specular));
+    memcpy(fs->emissive, mat.emissive, sizeof(fs->emissive));
+    fs->mat_params[0] = mat.shininess;
+    fs->mat_params[1] = mat.unlit ? 1.0f : 0.0f;
+    fs->mat_params[2] = (float)mat.alpha_mode;
+    fs->ambient_map_params[0] = mat.ambient_map_strength;
+    fs->ambient_map_params[1] = (float)mat.ambient_map_uv;
+    fs->ambient_map_params[2] = (float)mat.ambient_map_channel;
+    fs->ambient_map_params[3] = 0.0f;
+    maps[0] = mat.ambient_map;
+    maps[1] = mat.diffuse_map;
+    maps[2] = mat.specular_map;
+    maps[3] = mat.emissive_map;
+    maps[4] = mat.alpha_mask;
+}
+
 /* draw one mesh surface; `depth_write` selects the pipeline row (0 = test
    only — the transparent replay forces this regardless of the record's
    option) and `*cur_key` carries the applied-pipeline cache across the
@@ -915,29 +1019,11 @@ static void mesh_record_surface(const efx_mesh_record *mr, pipe_mesh *m, int i,
                           &(sg_range){.ptr = vs, .size = sizeof(*vs)});
         *cur_key = key;
     }
-    efx_material mat;
-    efx_render_mesh_surface_material(mr->mesh, i, &mat);
-    /* scene ambient is the surface default; an explicitly supplied material
-       ambient color replaces it for this surface (record snapshot wins) */
-    memcpy(fs->ambient,
-           mat.has_ambient_color ? mat.ambient : mr->lights.ambient,
-           sizeof(fs->ambient));
-    memcpy(fs->diffuse, mat.diffuse, sizeof(fs->diffuse));
-    memcpy(fs->specular, mat.specular, sizeof(fs->specular));
-    memcpy(fs->emissive, mat.emissive, sizeof(fs->emissive));
-    fs->mat_params[0] = mat.shininess;
-    fs->mat_params[1] = mat.unlit ? 1.0f : 0.0f;
-    fs->mat_params[2] = (float)mat.alpha_mode;
-    fs->ambient_map_params[0] = mat.ambient_map_strength;
-    fs->ambient_map_params[1] = (float)mat.ambient_map_uv;
-    fs->ambient_map_params[2] = (float)mat.ambient_map_channel;
-    fs->ambient_map_params[3] = 0.0f;
-
+    uint64_t maps[5];
+    mesh_surface_material(mr, i, fs, maps);
     /* F4b D3: bind all five maps; absent ones fall back to the engine
        white texture (color maps sample (1,1,1,1); the mask samples
        alpha 1, so it never discards). One shared sampler for all. */
-    uint64_t maps[5] = {mat.ambient_map, mat.diffuse_map, mat.specular_map,
-                        mat.emissive_map, mat.alpha_mask};
     sg_bindings bnd = {0};
     if (mr->skinned && s->has_posed) {
         /* F7: push the CPU-posed vertices once per pose revision, then
@@ -1082,6 +1168,95 @@ static void play_mesh_record(const efx_mesh_record *mr, float aspect, int flip,
         }
         mesh_record_surface(mr, m, i, &vs, &fs, white_view, flip, depth_write,
                             &cur_key);
+    }
+}
+
+/* playback of a coalesced mesh run: one instanced draw per opaque/mask
+ * surface; blend surfaces are deferred per record so the existing sort is
+ * untouched. All records share the mesh and the fragment-side state, so the
+ * material/binding setup happens once per surface. */
+static void play_mesh_run(const efx_record *records, int start, int count,
+                          float aspect, int flip, int inst_first) {
+    const efx_mesh_record *mr = &records[start].u.mesh;
+    vs_params_t vs;
+    fs_params_t fs;
+    sg_view white_view;
+    pipe_mesh *m = mesh_record_setup(mr, aspect, flip, &vs, &fs, &white_view);
+    if (!m) {
+        return;
+    }
+    vs_inst_params_t vi;
+    memset(&vi, 0, sizeof(vi));
+    memcpy(vi.shadow_matrix, vs.shadow_matrix, sizeof(vi.shadow_matrix));
+    memcpy(vi.shadow_vs, vs.shadow_vs, sizeof(vi.shadow_vs));
+
+    for (int k = 0; k < count; k++) {
+        const efx_mesh_record *rr = &records[start + k].u.mesh;
+        for (int i = 0; i < m->surface_count; i++) {
+            if (rr->surface_alpha[i] == EFX_ALPHA_BLEND) {
+                trans_push(start + k, i, rr, flip);
+            }
+        }
+    }
+
+    /* per-copy tint arrives through the flat varying; the draw-level tint
+       uniform is neutral for the instanced program */
+    fs.tint[0] = fs.tint[1] = fs.tint[2] = fs.tint[3] = 1.0f;
+    int depth_write = mr->depth_write ? 1 : 0;
+    int cur_key = -1;
+    for (int i = 0; i < m->surface_count; i++) {
+        pipe_mesh_surface *s = &m->surfaces[i];
+        if (!s->index_count) {
+            continue;
+        }
+        if (mr->surface_alpha[i] == EFX_ALPHA_BLEND) {
+            continue; /* deferred per record above */
+        }
+        int blend = mr->surface_blend[i];
+        int key = 64 + blend * 2 + depth_write;
+        if (key != cur_key) {
+            sg_apply_pipeline(flip ? P.mesh_inst_pip_cw[blend][depth_write]
+                                   : P.mesh_inst_pip[blend][depth_write]);
+            sg_apply_uniforms(UB_vs_inst_params,
+                              &(sg_range){.ptr = &vi, .size = sizeof(vi)});
+            cur_key = key;
+        }
+        uint64_t maps[5];
+        mesh_surface_material(mr, i, &fs, maps);
+
+        sg_bindings bnd = {0};
+        if (mr->skinned && s->has_posed) {
+            uint32_t rev = efx_render_mesh_pose_revision(mr->mesh);
+            if (rev != s->posed_rev) {
+                const float *p = efx_render_mesh_posed(mr->mesh, i);
+                if (p) {
+                    sg_update_buffer(s->posed_vbuf, &(sg_range){
+                        .ptr = p,
+                        .size = (size_t)s->vertex_count *
+                                sizeof(pipe_mesh_vertex)});
+                    s->posed_rev = rev;
+                }
+            }
+            bnd.vertex_buffers[0] = s->posed_vbuf;
+        } else {
+            bnd.vertex_buffers[0] = s->vbuf;
+        }
+        bnd.vertex_buffers[1] = P.inst_vbuf;
+        bnd.vertex_buffer_offsets[1] =
+            inst_first * (int)sizeof(pipe_mesh_instance);
+        bnd.index_buffer = s->ibuf;
+        for (int k = 0; k < 5; k++) {
+            sg_view map_view = view_for_handle(maps[k]);
+            bnd.views[k] =
+                map_view.id != SG_INVALID_ID ? map_view : white_view;
+            bnd.samplers[k] = sampler_for_handle(maps[k]);
+        }
+        bnd.views[5] = P.shadow_valid ? P.shadow_tex : P.shadow_dummy_tex;
+        bnd.samplers[5] = P.shadow_smp;
+        sg_apply_bindings(&bnd);
+        sg_apply_uniforms(UB_fs_params,
+                          &(sg_range){.ptr = &fs, .size = sizeof(fs)});
+        sg_draw(0, s->index_count, count);
     }
 }
 
@@ -1884,6 +2059,109 @@ static void upload_vertices(int vcount) {
     sg_update_buffer(P.vbuf, &(sg_range){.ptr = P.scratch, .size = bytes});
 }
 
+/* grow one int array to hold at least `need` entries */
+static int grow_int_array(int **a, int *cap, int need) {
+    if (need <= *cap) {
+        return 1;
+    }
+    int ncap = *cap ? *cap : 64;
+    while (ncap < need) {
+        ncap *= 2;
+    }
+    int *na = realloc(*a, (size_t)ncap * sizeof(int));
+    if (!na) {
+        return 0;
+    }
+    *a = na;
+    *cap = ncap;
+    return 1;
+}
+
+/* upload the frame's per-instance data; fixed-size Sokol buffers are
+ * replaced when the run set grows past the current allocation */
+static void upload_instances(int count) {
+    if (count <= 0) {
+        return;
+    }
+    size_t bytes = (size_t)count * sizeof(pipe_mesh_instance);
+    if (bytes > P.inst_vbuf_size) {
+        size_t size = P.inst_vbuf_size;
+        while (size < bytes) {
+            size *= 2;
+        }
+        sg_destroy_buffer(P.inst_vbuf);
+        P.inst_vbuf = sg_make_buffer(&(sg_buffer_desc){
+            .size = size,
+            .usage = {.vertex_buffer = true, .dynamic_update = true},
+        });
+        P.inst_vbuf_size = size;
+    }
+    sg_update_buffer(P.inst_vbuf,
+                     &(sg_range){.ptr = P.inst_scratch, .size = bytes});
+}
+
+/* pre-emit all mesh-run instances once per frame, mirroring the quad batch:
+ * CPU-compose each record's MVP with the run's shared view-projection, then
+ * upload the contiguous instance stream before the first pass. */
+static int prepare_mesh_instances(const efx_record *records,
+                                  const efx_mesh_run *runs, int run_count,
+                                  int use_post, int scene_w, int scene_h,
+                                  int vw, int vh) {
+    if (run_count <= 0) {
+        return 1;
+    }
+    int total = 0;
+    for (int i = 0; i < run_count; i++) {
+        total += runs[i].count;
+    }
+    if (total <= 0) {
+        return 1;
+    }
+    if (total > P.inst_scratch_cap) {
+        int cap = P.inst_scratch_cap ? P.inst_scratch_cap : 64;
+        while (cap < total) {
+            cap *= 2;
+        }
+        pipe_mesh_instance *grown = realloc(
+            P.inst_scratch, (size_t)cap * sizeof(pipe_mesh_instance));
+        if (!grown) {
+            return 0;
+        }
+        P.inst_scratch = grown;
+        P.inst_scratch_cap = cap;
+    }
+    if (!grow_int_array(&P.mesh_run_first, &P.mesh_run_cap, run_count)) {
+        return 0;
+    }
+    int at = 0;
+    for (int i = 0; i < run_count; i++) {
+        const efx_record *first = &records[runs[i].start];
+        const efx_mesh_record *fm = &first->u.mesh;
+        float aspect = rec_aspect(first, use_post, scene_w, scene_h, vw, vh);
+        int flip = rec_flip(first, use_post);
+        const float *vp = view_projection(&fm->camera, aspect, flip);
+        P.mesh_run_first[i] = at;
+        for (int j = 0; j < runs[i].count; j++) {
+            const efx_mesh_record *mr = &records[runs[i].start + j].u.mesh;
+            pipe_mesh_instance *inst = &P.inst_scratch[at++];
+            efx_math_mul(inst->mvp, vp, mr->transform);
+            if (P.depth_remap) {
+                /* same ADR 0025 fold as mesh_record_setup: map the GL-style
+                   clip depth onto D3D11/Metal's 0..1 range */
+                for (int c = 0; c < 4; c++) {
+                    inst->mvp[c * 4 + 2] =
+                        0.5f * inst->mvp[c * 4 + 2] +
+                        0.5f * inst->mvp[c * 4 + 3];
+                }
+            }
+            memcpy(inst->model, mr->transform, sizeof(inst->model));
+            memcpy(inst->tint, mr->color, sizeof(inst->tint));
+        }
+    }
+    upload_instances(total);
+    return 1;
+}
+
 /* apply a pipeline, bind the shared vertex buffer + texture view/sampler and
  * draw a vertex range (skipped when the texture is not live) */
 static void draw_textured(sg_pipeline pip, uint64_t handle, int first,
@@ -1945,6 +2223,7 @@ static void play_records(const efx_record *records, int count,
                          const int *run_first, const int *run_verts,
                          const efx_billboard_run *bruns, int brun_count,
                          const int *brun_first, const int *brun_verts,
+                         const efx_mesh_run *mruns, int mrun_count,
                          const int *boff, const int *bcnt, int use_post,
                          int scene_w, int scene_h, int vw, int vh,
                          uint64_t default_surface) {
@@ -1955,6 +2234,7 @@ static void play_records(const efx_record *records, int count,
     post_begin_pass(default_surface, frame_clear);
     int run_i = 0;
     int brun_i = 0;
+    int mrun_i = 0;
     P.trans_n = 0;
     for (int i = 0; i < count; i++) {
         const efx_record *r = &records[i];
@@ -1988,8 +2268,16 @@ static void play_records(const efx_record *records, int count,
                 i += runs[run_i - 1].count - 1;
             }
         } else if (r->type == EFX_RECORD_MESH) {
-            play_mesh_record(&r->u.mesh, aspect,
-                             P.rt_flip && (use_post || r->target != 0), i);
+            int flip = P.rt_flip && (use_post || r->target != 0);
+            if (mrun_i < mrun_count && mruns[mrun_i].start == i) {
+                play_mesh_run(records, mruns[mrun_i].start,
+                              mruns[mrun_i].count, aspect, flip,
+                              P.mesh_run_first[mrun_i]);
+                i += mruns[mrun_i].count - 1;
+                mrun_i++;
+            } else {
+                play_mesh_record(&r->u.mesh, aspect, flip, i);
+            }
         } else if (r->type == EFX_RECORD_BILLBOARD) {
             if (brun_i < brun_count && bruns[brun_i].start == i) {
                 /* playback-quick-wins D4: quad_pip is today the identical
@@ -2105,13 +2393,27 @@ void efx_pipeline_play(void) {
     }
     upload_vertices(total);
 
+    /* playback coalescing: pre-emit the instanced mesh runs once, before the
+       first pass, mirroring the quad batch (one update per frame) */
+    int mrun_count = 0;
+    const efx_mesh_run *mruns =
+        count > 0 ? efx_render_mesh_runs(&mrun_count) : NULL;
+    if (mrun_count > 0 && !mruns) {
+        return;
+    }
+    if (!prepare_mesh_instances(records, mruns, mrun_count, use_post, scene_w,
+                                scene_h, vw, vh)) {
+        return;
+    }
+
     /* one depth-only light-space pass before the scene pass opens; no-op
        when shadows are disabled, no lit mesh exists, or nothing casts */
     shadow_play(records, count);
 
     play_records(records, count, runs, run_count, run_first, run_verts, bruns,
-                 brun_count, P.brun_first, P.brun_verts, boff, bcnt, use_post,
-                 scene_w, scene_h, vw, vh, default_surface);
+                 brun_count, P.brun_first, P.brun_verts, mruns, mrun_count,
+                 boff, bcnt, use_post, scene_w, scene_h, vw, vh,
+                 default_surface);
 }
 
 void efx_pipeline_shutdown(void) {
@@ -2124,6 +2426,8 @@ void efx_pipeline_shutdown(void) {
         for (int w = 0; w < 2; w++) {
             sg_destroy_pipeline(P.mesh_pip[i][w]);
             sg_destroy_pipeline(P.mesh_pip_cw[i][w]);
+            sg_destroy_pipeline(P.mesh_inst_pip[i][w]);
+            sg_destroy_pipeline(P.mesh_inst_pip_cw[i][w]);
         }
     }
     for (int i = 0; i < POST_PROG_COUNT; i++) {
@@ -2154,8 +2458,10 @@ void efx_pipeline_shutdown(void) {
     }
     sg_destroy_buffer(P.vbuf);
     sg_destroy_buffer(P.post_vbuf);
+    sg_destroy_buffer(P.inst_vbuf);
     sg_destroy_shader(P.quad_shd);
     sg_destroy_shader(P.mesh_shd);
+    sg_destroy_shader(P.mesh_inst_shd);
     free(P.scratch);
     free(P.run_first);
     free(P.run_verts);
@@ -2163,5 +2469,7 @@ void efx_pipeline_shutdown(void) {
     free(P.brun_verts);
     free(P.rec_boff);
     free(P.rec_bcnt);
+    free(P.inst_scratch);
+    free(P.mesh_run_first);
     memset(&P, 0, sizeof(P));
 }
