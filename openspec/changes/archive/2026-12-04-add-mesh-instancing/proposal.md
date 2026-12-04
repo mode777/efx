@@ -9,7 +9,7 @@ changing the roadmap's milestone order or verification rules.
 
 EFX games naturally draw the same mesh many times — props, debris, voxels,
 crowds, repeated scenery — but every `drawMesh` call becomes its own
-display-list record and its own draw call. The geometry, materials, camera,
+display-list record and draw call. The geometry, materials, camera,
 lights, and fog are often identical; only the model matrix and tint differ.
 That leaves two costs on the table: a JS→native call and a full record
 snapshot per copy, and one GPU draw submission per copy. The 2D quad and
@@ -18,10 +18,9 @@ but mesh records are the remaining unbatched path. Sokol exposes per-instance
 vertex steps and `sg_draw(..., num_instances)`, so the renderer can close the
 gap entirely behind the existing API.
 
-This is the smallest useful version of the idea: no new script API, no new
-resource, no per-instance materials or poses. A plain `drawMesh` loop gets
-hardware instancing automatically. The showcase sample advertises that
-existing pattern, and the verification work proves that coalescing is an
+This is the smallest useful version: no new script API, no new resource,
+no per-instance materials or poses. A plain `drawMesh` loop gets hardware
+instancing automatically, and a showcase plus golden pair prove it is an
 optimization only.
 
 ## What Changes
