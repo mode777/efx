@@ -75,6 +75,18 @@ const matUnlitBad: Material = { unlit: 1 };
 // @ts-expect-error — alphaMode is a mode string, not a boolean
 const matAlphaBad: Material = { alphaMode: true };
 
+const toonDefaults: Material = { toon: {} };
+const toonExplicit: Material = { toon: { threshold: 0.4, softness: 0 } };
+const toonDisabled: Material = { toon: null };
+const toonShading: ToonShading = { threshold: 0.5, softness: 0.1 };
+toonShading.threshold = 0.6;
+// @ts-expect-error — toon.threshold is a number
+const toonBadThreshold: Material = { toon: { threshold: '0.5' } };
+// @ts-expect-error — toon.softness is a number
+const toonBadSoftness: Material = { toon: { softness: true } };
+// @ts-expect-error — unknown toon field
+const toonBadField: Material = { toon: { unknown: 1 } };
+
 // Inverted primitives (sky domes) and depthWrite:false (sky drawn first).
 const skyCube: EfxMeshData = efx.graphics.makeCube({ size: 20, inverted: true });
 const skySphere: EfxMeshData = efx.graphics.makeSphere({ radius: 50, inverted: true });

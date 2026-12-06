@@ -27,6 +27,13 @@
  * sample below 0.5 and saturate the output alpha to 1; blend never discards
  * and honors fragment alpha = diffuse.a × vertex alpha × tint alpha (glTF
  * BLEND semantics; the mask does not cut out in blend mode).
+ *
+ * Toon diffuse (add-toon-shading): toon_params carries the material's
+ * threshold, softness, and enabled flag. When enabled, each light's
+ * geometric max(N·L, 0) factor is replaced by a clamped smoothstep between
+ * the band edges, or a hard step when softness is 0. Ambient, emissive,
+ * specular, shadows, and fog are unchanged; the disabled branch returns the
+ * original N·L factor exactly.
  */
 
 @vs mesh_vs
@@ -147,6 +154,8 @@ layout(binding=1) uniform fs_params {
                              z = alpha mode (0 opaque, 1 mask, 2 blend) */
     vec4 ambient_map_params; /* x = strength, y = uv set (0 uv0, 1 uv1),
                                 z = channel (0 rgb, 1 red), w reserved */
+    vec4 toon_params;     /* x = threshold, y = softness, z = enabled (1/0),
+                             w reserved */
     vec4 camera_pos;      /* xyz = eye position */
     vec4 point_pos[4];    /* xyz = position, w = range (0 = no falloff) */
     vec4 point_color[4];  /* rgb = color, w = enabled (1/0) */
@@ -221,12 +230,30 @@ float efx_shadow_factor() {
     return sum / 9.0;
 }
 
+/* Toon diffuse transfer: disabled returns x unchanged; a back-facing light
+   contributes nothing even at threshold 0; the enabled path is a clamped
+   Hermite smoothstep, or a hard step when the band collapses. */
+float efx_toon_ramp(float x) {
+    if (toon_params.z < 0.5) {
+        return x;
+    }
+    if (x <= 0.0) {
+        return 0.0;
+    }
+    float e0 = clamp(toon_params.x - toon_params.y, 0.0, 1.0);
+    float e1 = clamp(toon_params.x + toon_params.y, 0.0, 1.0);
+    if (e1 <= e0) {
+        return x >= toon_params.x ? 1.0 : 0.0;
+    }
+    return smoothstep(e0, e1, x);
+}
+
 /* one light contribution: albedo already includes material diffuse ×
    vertex color × tint; specular is not modulated by the albedo; the
    per-channel map factors are folded into the channel colors (F4b D1) */
 vec3 efx_light_term(vec3 N, vec3 V, vec3 L, float atten, vec3 light_color,
                     vec3 albedo, vec3 diff_c, vec3 spec_c) {
-    float ndl = max(dot(N, L), 0.0);
+    float ndl = efx_toon_ramp(max(dot(N, L), 0.0));
     vec3 H = normalize(L + V);
     float ndh = max(dot(N, H), 0.0);
     float sp = pow(ndh, mat_params.x);

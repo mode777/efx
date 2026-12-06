@@ -990,6 +990,10 @@ static void mesh_surface_material(const efx_mesh_record *mr, int i,
     fs->ambient_map_params[1] = (float)mat.ambient_map_uv;
     fs->ambient_map_params[2] = (float)mat.ambient_map_channel;
     fs->ambient_map_params[3] = 0.0f;
+    fs->toon_params[0] = mat.toon_threshold;
+    fs->toon_params[1] = mat.toon_softness;
+    fs->toon_params[2] = mat.toon_enabled ? 1.0f : 0.0f;
+    fs->toon_params[3] = 0.0f;
     maps[0] = mat.ambient_map;
     maps[1] = mat.diffuse_map;
     maps[2] = mat.specular_map;

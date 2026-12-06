@@ -1374,9 +1374,59 @@ done:
     return rc;
 }
 
+/* parse the optional toon diffuse transfer; absent/null is handled by the
+ * caller, an empty object takes the material defaults */
+static int read_toon_options(JSContext *ctx, JSValueConst v,
+                             efx_material *out) {
+    if (!JS_IsObject(v)) {
+        efx_api_type_error(ctx, "toon must be an object");
+        return -1;
+    }
+    static const char *known[] = {"threshold", "softness"};
+    if (efx_api_check_known_fields(ctx, v, known, 2, "toon") != 0) {
+        return -1;
+    }
+    JSValue tv = JS_GetPropertyStr(ctx, v, "threshold");
+    if (!JS_IsUndefined(tv)) {
+        double d = 0;
+        if (!JS_IsNumber(tv) || JS_ToFloat64(ctx, &d, tv) < 0) {
+            JS_FreeValue(ctx, tv);
+            efx_api_type_error(ctx, "threshold must be a number");
+            return -1;
+        }
+        if (!isfinite(d) || d < 0.0 || d > 1.0) {
+            JS_FreeValue(ctx, tv);
+            efx_api_range_error(ctx,
+                                "threshold must be Finite and in [0, 1]");
+            return -1;
+        }
+        out->toon_threshold = (float)d;
+    }
+    JS_FreeValue(ctx, tv);
+    JSValue sv = JS_GetPropertyStr(ctx, v, "softness");
+    if (!JS_IsUndefined(sv)) {
+        double d = 0;
+        if (!JS_IsNumber(sv) || JS_ToFloat64(ctx, &d, sv) < 0) {
+            JS_FreeValue(ctx, sv);
+            efx_api_type_error(ctx, "softness must be a number");
+            return -1;
+        }
+        if (!isfinite(d) || d < 0.0 || d > 1.0) {
+            JS_FreeValue(ctx, sv);
+            efx_api_range_error(ctx,
+                                "softness must be Finite and in [0, 1]");
+            return -1;
+        }
+        out->toon_softness = (float)d;
+    }
+    JS_FreeValue(ctx, sv);
+    out->toon_enabled = 1;
+    return 0;
+}
+
 /* parse a material object into the engine snapshot (F4a/F4b spec: channel
- * defaults, specular.shininess, per-channel maps, alphaMask, unknown-field
- * rejection) */
+ * defaults, specular.shininess, per-channel maps, alphaMask, toon options,
+ * unknown-field rejection) */
 int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
     if (!JS_IsObject(v)) {
         efx_api_type_error(ctx, "material must be an object");
@@ -1384,8 +1434,9 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
     }
     efx_material_default(out);
     static const char *known[] = {"ambient", "diffuse", "specular", "emissive",
-                                  "alphaMask", "blend", "unlit", "alphaMode"};
-    if (efx_api_check_known_fields(ctx, v, known, 8, "material") != 0) {
+                                  "alphaMask", "blend", "unlit", "alphaMode",
+                                  "toon"};
+    if (efx_api_check_known_fields(ctx, v, known, 9, "material") != 0) {
         return -1;
     }
     static const char *chan_keys[] = {"ambient", "diffuse", "specular", "emissive"};
@@ -1518,6 +1569,14 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
         }
     }
     JS_FreeValue(ctx, av);
+    JSValue tv = JS_GetPropertyStr(ctx, v, "toon");
+    if (!JS_IsUndefined(tv) && !JS_IsNull(tv)) {
+        if (read_toon_options(ctx, tv, out) != 0) {
+            JS_FreeValue(ctx, tv);
+            return -1;
+        }
+    }
+    JS_FreeValue(ctx, tv);
     return 0;
 }
 

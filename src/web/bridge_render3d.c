@@ -383,7 +383,9 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_find_clip(double handle, const char *name) {
 
 /* ------------------------------------------------- F4a (lighting) */
 
-/* mat layout: ambient[4], diffuse[4], specular[4], emissive[4], shininess;
+/* mat layout: ambient[4], diffuse[4], specular[4], emissive[4], shininess,
+ * blend, unlit, alphaMode, hasAmbientColor, ambientMapChannel,
+ * ambientMapStrength, ambientMapUV, toonThreshold, toonSoftness, toonEnabled;
  * maps (F4b): [ambient, diffuse, specular, emissive, alphaMask] as doubles
  * (a float would truncate a 64-bit texture handle) */
 static void bridge_mat_from_wire(efx_material *m, const float *f,
@@ -406,6 +408,9 @@ static void bridge_mat_from_wire(efx_material *m, const float *f,
     m->ambient_map_channel = f[21] != 0.0f ? 1 : 0;
     m->ambient_map_strength = f[22];
     m->ambient_map_uv = f[23] != 0.0f ? 1 : 0;
+    m->toon_threshold = f[24];
+    m->toon_softness = f[25];
+    m->toon_enabled = f[26] != 0.0f;
     if (maps) {
         m->ambient_map = (uint64_t)maps[0];
         m->diffuse_map = (uint64_t)maps[1];

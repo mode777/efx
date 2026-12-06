@@ -1030,9 +1030,30 @@ interface SpecularChannel {
 }
 
 /**
- * A per-surface Phong material. It is JS-managed (no native handle, no
- * `destroy()`) and the engine snapshots it at binding time, so later mutation
- * of the script object does not change the bound material.
+ * A two-tone diffuse ramp for a lit material. When `Material.toon` is present,
+ * each light's geometric `max(N·L, 0)` factor is replaced by a smoothstep
+ * between `threshold - softness` and `threshold + softness` (clamped to
+ * `0..1`), or a hard step when `softness` is `0`. The lit tone remains the
+ * `diffuse` channel and the shadow tone remains the effective ambient;
+ * `specular` stays smooth Blinn-Phong.
+ *
+ * @group Values
+ */
+interface ToonShading {
+  /** N·L midpoint of the shadow-to-lit transition, in `0..1` (default `0.5`). */
+  threshold?: number;
+  /**
+   * Half-width of the transition, in `0..1` (default `0.05`). `0` selects a
+   * hard two-tone edge at `threshold`.
+   */
+  softness?: number;
+}
+
+/**
+ * A per-surface Phong material with an optional two-tone diffuse ramp. It is
+ * JS-managed (no native handle, no `destroy()`) and the engine snapshots it at
+ * binding time, so later mutation of the script object does not change the
+ * bound material.
  *
  * @example
  * ```js
@@ -1073,6 +1094,15 @@ interface Material {
    * exactly as authored.
    */
   unlit?: boolean;
+  /**
+   * Optional PS2-style two-tone diffuse ramp (default off). When present, each
+   * light's diffuse `N·L` factor is shaped by a smoothstep around the band;
+   * `null`/absent leaves the surface pure Phong. The lit tone is the `diffuse`
+   * channel and the shadow tone is the effective ambient (material or scene
+   * ambient). `specular` remains smooth Blinn-Phong — set it to black for a
+   * pure two-tone surface. Ignored when `unlit` is `true`.
+   */
+  toon?: ToonShading | null;
   /**
    * Transparency mode selecting the render path (default `'opaque'`).
    *

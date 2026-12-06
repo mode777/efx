@@ -6,9 +6,10 @@
 
 # Interface: Material
 
-A per-surface Phong material. It is JS-managed (no native handle, no
-`destroy()`) and the engine snapshots it at binding time, so later mutation
-of the script object does not change the bound material.
+A per-surface Phong material with an optional two-tone diffuse ramp. It is
+JS-managed (no native handle, no `destroy()`) and the engine snapshots it at
+binding time, so later mutation of the script object does not change the
+bound material.
 
 ## Example
 
@@ -91,6 +92,19 @@ Emissive channel (default black).
 > `optional` **specular?**: [`SpecularChannel`](SpecularChannel.md)
 
 Specular channel (default black, shininess 32).
+
+***
+
+### toon?
+
+> `optional` **toon?**: [`ToonShading`](ToonShading.md) \| `null`
+
+Optional PS2-style two-tone diffuse ramp (default off). When present, each
+light's diffuse `N·L` factor is shaped by a smoothstep around the band;
+`null`/absent leaves the surface pure Phong. The lit tone is the `diffuse`
+channel and the shadow tone is the effective ambient (material or scene
+ambient). `specular` remains smooth Blinn-Phong — set it to black for a
+pure two-tone surface. Ignored when `unlit` is `true`.
 
 ***
 
