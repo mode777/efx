@@ -115,7 +115,7 @@
 - [x] 5.3 Four-target gate: dispatch `gh workflow run ci.yml --ref <branch>`
   after 5.2 is green, and confirm Linux, Windows, macOS, and the web/golden
   jobs pass with archives published.
-- [ ] 5.4 Merge on green with `git merge --no-ff` and a
+- [x] 5.4 Merge on green with `git merge --no-ff` and a
   `Merge add-toon-shading: <summary> (ADR 0073)` message, push `main`, then
   archive the change with `npx openspec archive "add-toon-shading"` and push
   the archive commit. Verify: the change moves under
