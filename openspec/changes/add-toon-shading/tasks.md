@@ -55,19 +55,19 @@
   `null`/absent off, `{}` defaults, wrong types, out-of-range values, unknown
   nested fields, snapshot semantics, and `unlit` + `toon`. Verify:
   `ctest -R api_tests` passes.
-- [ ] 3.3 `tests/scripts/s_error_catalog.js`: add desktop/web cases for the
+- [x] 3.3 `tests/scripts/s_error_catalog.js`: add desktop/web cases for the
   `toon` validation errors and assert identical classes and messages. Verify:
   the error-catalog comparison passes on both runtimes.
 - [x] 3.4 `gallery/src/api/efx.type-test.ts`: add valid `toon` forms and
   invalid forms guarded with `@ts-expect-error`. Verify:
   `npm --prefix gallery run check` passes.
-- [ ] 3.5 Add `tests/goldens/toon_shading/` with a static camera, procedural
+- [x] 3.5 Add `tests/goldens/toon_shading/` with a static camera, procedural
   primitives, one directional light, a non-black ambient, and black specular:
   a soft-band sphere, a hard-step sphere, and a Phong control. Capture
   `golden.png` on the verification server with the documented llvmpipe recipe,
   then verify `ctest -R '^golden_toon_shading$'` passes and the existing
   goldens remain unchanged.
-- [ ] 3.6 Verify the new scene through the web golden path
+- [x] 3.6 Verify the new scene through the web golden path
   (`python3 tools/verify_remote.py all <branch>` or the pinned Chrome golden
   runner) and confirm the soft band stays within the 2/255, 99.5% tolerance.
   If the hard-step surface is unstable on a backend, keep the soft band as the
@@ -107,12 +107,12 @@
   -DEFX_HEADLESS=ON`, build `-j4`, and run
   `ctest --test-dir build -E golden`; confirm zero failures and the new
   unit/API cases pass.
-- [ ] 5.2 Server pre-filter (per `AGENTS.md`): commit the change to a branch,
+- [x] 5.2 Server pre-filter (per `AGENTS.md`): commit the change to a branch,
   push, and run `python3 tools/verify_remote.py all <branch>`; confirm native
   ctest including the new golden, the Emscripten golden suite, the gallery
   smoke, and the cross-runtime compare are green. Fix and re-verify until
   green; do not dispatch CI before this passes.
-- [ ] 5.3 Four-target gate: dispatch `gh workflow run ci.yml --ref <branch>`
+- [x] 5.3 Four-target gate: dispatch `gh workflow run ci.yml --ref <branch>`
   after 5.2 is green, and confirm Linux, Windows, macOS, and the web/golden
   jobs pass with archives published.
 - [ ] 5.4 Merge on green with `git merge --no-ff` and a
