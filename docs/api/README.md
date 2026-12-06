@@ -151,7 +151,7 @@ Shared value records, primitive aliases, and descriptors.
 | [EfxColor](interfaces/EfxColor.md) | Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`. Each is a `Color` (`[r, g, b, a]`) frozen at runtime, so a script cannot mutate engine state through it. There are no functions here. |
 | [FontOutline](interfaces/FontOutline.md) | A baked outline ring around glyphs. |
 | [FontShadow](interfaces/FontShadow.md) | A baked blurred shadow behind glyphs. |
-| [Material](interfaces/Material.md) | A per-surface Phong material. It is JS-managed (no native handle, no `destroy()`) and the engine snapshots it at binding time, so later mutation of the script object does not change the bound material. |
+| [Material](interfaces/Material.md) | A per-surface Phong material with an optional two-tone diffuse ramp. It is JS-managed (no native handle, no `destroy()`) and the engine snapshots it at binding time, so later mutation of the script object does not change the bound material. |
 | [MeshShape](interfaces/MeshShape.md) | A static triangle-mesh collider built from a live Mesh. |
 | [MeshSurfaceData](interfaces/MeshSurfaceData.md) | One mesh surface's attribute arrays (a Godot surface / glTF primitive). |
 | [PhongChannel](interfaces/PhongChannel.md) | A diffuse/emissive Phong channel. |
@@ -159,6 +159,7 @@ Shared value records, primitive aliases, and descriptors.
 | [SourceRect](interfaces/SourceRect.md) | A `{ x, y, w, h }` rectangle in texture pixels. |
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |
+| [ToonShading](interfaces/ToonShading.md) | A two-tone diffuse ramp for a lit material. When `Material.toon` is present, each light's geometric `max(N·L, 0)` factor is replaced by a smoothstep between `threshold - softness` and `threshold + softness` (clamped to `0..1`), or a hard step when `softness` is `0`. The lit tone remains the `diffuse` channel and the shadow tone remains the effective ambient; `specular` stays smooth Blinn-Phong. |
 | [Color](type-aliases/Color.md) | An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`. Most lighting and material channels ignore the alpha component. |
 | [FlatIndices](type-aliases/FlatIndices.md) | Flat index arrays: a plain array or a typed array of unsigned integers. |
 | [FlatNumbers](type-aliases/FlatNumbers.md) | Flat floating-point attribute arrays: a plain array or a typed array. |

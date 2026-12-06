@@ -286,7 +286,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 cube3d vertcolor3d surfaces3d depth3d transform3d plane3d
                 light_ambient light_scene_ambient light_directional light_specular
                 light_attenuation light_emissive light_multimaterial
-                light_reference
+                light_reference toon_shading
                 map_diffuse map_ambient map_specular map_emissive
                 map_alpha_mask map_multimap map_reference
                 rt_quad2d rt_scene3d rt_camera rt_materialmap

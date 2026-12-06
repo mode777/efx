@@ -876,6 +876,24 @@ static void lnormalize3(float out[3], const float v[3]) {
     }
 }
 
+/* toon diffuse transfer (add-toon-shading): mirrors the shader's
+ * efx_toon_ramp; disabled returns the original N·L factor exactly */
+static float toon_ramp(const efx_material *mat, float x) {
+    if (!mat->toon_enabled) {
+        return x;
+    }
+    if (x <= 0.0f) {
+        return 0.0f;
+    }
+    float e0 = lclampf(mat->toon_threshold - mat->toon_softness, 0.0f, 1.0f);
+    float e1 = lclampf(mat->toon_threshold + mat->toon_softness, 0.0f, 1.0f);
+    if (e1 <= e0) {
+        return x >= mat->toon_threshold ? 1.0f : 0.0f;
+    }
+    float t = lclampf((x - e0) / (e1 - e0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 /* one light's contribution (shares the exact formula with the shader;
  * channel maps scale the diffuse/specular colors, ADR 0026/0027) */
 static void lighting_term(const efx_material *mat, const efx_map_samples *maps,
@@ -886,6 +904,7 @@ static void lighting_term(const efx_material *mat, const efx_map_samples *maps,
     if (ndl < 0.0f) {
         ndl = 0.0f;
     }
+    ndl = toon_ramp(mat, ndl);
     float H[3] = {L[0] + V[0], L[1] + V[1], L[2] + V[2]};
     float Hn[3];
     lnormalize3(Hn, H);

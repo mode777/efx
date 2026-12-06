@@ -36,7 +36,10 @@ static const efx_material DEFAULT_MATERIAL = {
     .has_ambient_color = 0,
     .ambient_map_channel = 0,
     .ambient_map_strength = 1.0f,
-    .ambient_map_uv = 0};
+    .ambient_map_uv = 0,
+    .toon_threshold = 0.5f,
+    .toon_softness = 0.05f,
+    .toon_enabled = 0};
 
 static void apply_default_state(void) {
     R.camera = DEFAULT_CAMERA2D;

@@ -136,6 +136,19 @@ behavior.
   writing depth, so a camera-locked sky recorded first is neither occluded by
   nor occluding the scene. The `makeCube`/`makeSphere` `inverted` flag builds
   inward-facing geometry for such skies.
+- **Toon diffuse.** `Material.toon` (default off) enables a PS2-style
+  two-tone diffuse term. `threshold` (default `0.5`) is the `N·L` midpoint
+  and `softness` (default `0.05`) is the half-width; `softness: 0` is a hard
+  step. The ramp is applied per light to `max(N·L, 0)`, so one dominant light
+  gives the classic look while each light keeps its own attenuation and
+  shadow factor. The lit tone is the `diffuse` color × map × albedo; the
+  shadow tone is the effective ambient × AO × albedo. `ambient`, `emissive`,
+  and `specular` are not quantized — specular remains Blinn-Phong, so set it
+  to black for a pure two-tone surface. `unlit: true` wins over `toon`. Both
+  values are finite numbers in `0..1`; `toon: {}` takes the defaults and
+  `toon: null` disables. This is banded shading, not full cel rendering:
+  there are no outlines, ramp textures, or 3+ tone controls. It is a
+  per-material option, not a scene-wide toggle.
 - **Resources.** Loaders and creators return opaque resource objects (see
   [Resource & memory model](#resource--memory-model)); `res.destroy()`
   releases deterministically and GC is the backstop. Native-backed classes

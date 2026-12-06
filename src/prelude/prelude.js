@@ -477,7 +477,7 @@ function __efxMakeHeightfield(image, opts, natives) {
     var blocks = null, maps = null, matHas = 0;
     if (material !== undefined && material !== null) {
         var mf = __efxMaterialWire(material, natives.liveSample);
-        blocks = new Float32Array(24);
+        blocks = new Float32Array(28);
         maps = new Float64Array(5);
         blocks.set(mf.blocks);
         maps.set(mf.maps);
@@ -1576,19 +1576,21 @@ function __efxSampleHandle(sample) {
                                                            : sample;
 }
 
-/* Phong material -> the 24-float block + 5 map-handles wire (the layout of
+/* Phong material -> the 28-float block + 5 map-handles wire (the layout of
  * the bindings' material marshalling); `sample` resolves map resources.
  * Index 20 is has_ambient_color: 1 when the ambient channel supplied a
  * colour, 0 when the surface inherits the scene ambient. Indices 21..23 are
- * the ambient map options: channel (0 = rgb, 1 = red), strength, uv set. */
+ * the ambient map options: channel (0 = rgb, 1 = red), strength, uv set.
+ * Indices 24..26 are the toon options: threshold, softness, enabled. */
 function __efxMaterialWire(v, sample) {
     if (!__efxIsObject(v)) {
         throw new TypeError('material must be an object');
     }
     __efxCheckKnown(v, { ambient: 1, diffuse: 1, specular: 1, emissive: 1,
-                         alphaMask: 1, blend: 1, unlit: 1, alphaMode: 1 },
+                         alphaMask: 1, blend: 1, unlit: 1, alphaMode: 1,
+                         toon: 1 },
                     'material');
-    var out = new Float32Array(24);
+    var out = new Float32Array(28);
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 1;     /* ambient */
     out[4] = 1; out[5] = 1; out[6] = 1; out[7] = 1;     /* diffuse */
     out[8] = 0; out[9] = 0; out[10] = 0; out[11] = 1;   /* specular */
@@ -1601,6 +1603,10 @@ function __efxMaterialWire(v, sample) {
     out[21] = 0;                                        /* ambient channel: rgb */
     out[22] = 1;                                        /* ambient strength */
     out[23] = 0;                                        /* ambient uv set: uv0 */
+    out[24] = 0.5;                                      /* toon threshold */
+    out[25] = 0.05;                                     /* toon softness */
+    out[26] = 0;                                        /* toon enabled: false */
+    out[27] = 0;                                        /* reserved */
     var maps = new Float64Array(5);                     /* all absent (0) */
     var chan = ['ambient', 'diffuse', 'specular', 'emissive'];
     for (var ci = 0; ci < 4; ci++) {
@@ -1704,6 +1710,36 @@ function __efxMaterialWire(v, sample) {
         out[19] = __efxPartEnum(v['alphaMode'],
                                 { opaque: 0, mask: 1, blend: 2 }, 0,
                                 'alphaMode', 'unknown alpha mode');
+    }
+    if (v['toon'] !== undefined && v['toon'] !== null) {
+        var tn = v['toon'];
+        if (!__efxIsObject(tn)) {
+            throw new TypeError('toon must be an object');
+        }
+        __efxCheckKnown(tn, { threshold: 1, softness: 1 }, 'toon');
+        var th = tn['threshold'];
+        if (th !== undefined) {
+            if (typeof th !== 'number') {
+                throw new TypeError('threshold must be a number');
+            }
+            if (!isFinite(th) || th < 0 || th > 1) {
+                throw new RangeError(
+                    'threshold must be Finite and in [0, 1]');
+            }
+            out[24] = th;
+        }
+        var so = tn['softness'];
+        if (so !== undefined) {
+            if (typeof so !== 'number') {
+                throw new TypeError('softness must be a number');
+            }
+            if (!isFinite(so) || so < 0 || so > 1) {
+                throw new RangeError(
+                    'softness must be Finite and in [0, 1]');
+            }
+            out[25] = so;
+        }
+        out[26] = 1;
     }
     return { blocks: out, maps: maps };
 }
@@ -1810,7 +1846,7 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
     }
     var blocks = null, maps = null, matHas = new Int32Array(count);
     if (materials !== undefined) {
-        blocks = new Float32Array(count * 24);
+        blocks = new Float32Array(count * 28);
         maps = new Float64Array(count * 5);
         for (var mi = 0; mi < count; mi++) {
             var mv = materials[mi];
@@ -1818,7 +1854,7 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
                 continue;
             }
             var mf = __efxMaterialWire(mv, natives.liveSample);
-            blocks.set(mf.blocks, mi * 24);
+            blocks.set(mf.blocks, mi * 28);
             maps.set(mf.maps, mi * 5);
             matHas[mi] = 1;
         }

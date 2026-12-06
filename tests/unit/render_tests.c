@@ -1979,6 +1979,148 @@ static int lighting_reference(void) {
     return 0;
 }
 
+/* add-toon-shading: per-light diffuse transfer, hard/soft bands, and the
+ * unchanged channels around it */
+static int lighting_toon(void) {
+    efx_material mat;
+    efx_material_default(&mat);
+    float alb[4] = {1, 1, 1, 1};
+    float world[3] = {0, 0, 0};
+    float cam[3] = {0, 0, 5};
+    float out[4];
+
+    efx_light_set ls;
+    memset(&ls, 0, sizeof(ls));
+    ls.points[0].enabled = 1;
+    ls.points[0].pos[0] = 0;
+    ls.points[0].pos[1] = 0;
+    ls.points[0].pos[2] = 1;
+    ls.points[0].color[0] = 1;
+    ls.points[0].color[1] = 1;
+    ls.points[0].color[2] = 1;
+    ls.points[0].range = 0;
+
+    float n40[3] = {0.9165151f, 0, 0.4f};
+    float n50[3] = {0.8660254f, 0, 0.5f};
+    float n60[3] = {0.8f, 0, 0.6f};
+
+    /* disabled ignores the band values and returns the Phong N·L factor */
+    mat.toon_enabled = 0;
+    mat.toon_threshold = 0.9f;
+    mat.toon_softness = 0.0f;
+    efx_lighting_shade(&mat, &ls, world, n50, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.5f)) return fail("toon off is Phong");
+
+    /* hard step at 0.5 */
+    mat.toon_enabled = 1;
+    mat.toon_threshold = 0.5f;
+    mat.toon_softness = 0.0f;
+    efx_lighting_shade(&mat, &ls, world, n40, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.0f)) return fail("toon hard below");
+    efx_lighting_shade(&mat, &ls, world, n50, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 1.0f)) return fail("toon hard at edge");
+    efx_lighting_shade(&mat, &ls, world, n60, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 1.0f)) return fail("toon hard above");
+
+    /* soft band: smoothstep(0.4, 0.6, x) */
+    mat.toon_softness = 0.1f;
+    efx_lighting_shade(&mat, &ls, world, n40, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.0f)) return fail("toon soft low edge");
+    efx_lighting_shade(&mat, &ls, world, n50, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.5f)) return fail("toon soft midpoint");
+    efx_lighting_shade(&mat, &ls, world, n60, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 1.0f)) return fail("toon soft high edge");
+
+    /* a back-facing light stays dark even at threshold 0 / softness 0 */
+    mat.toon_threshold = 0.0f;
+    mat.toon_softness = 0.0f;
+    float back[3] = {0, 0, -1};
+    efx_lighting_shade(&mat, &ls, world, back, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.0f)) return fail("toon back light stays dark");
+
+    /* per-light: the point's 0.5 band and the directional's 1.0 band are
+       ramped independently, so a 0.25 diffuse sums to 0.375 */
+    efx_light_set two;
+    memset(&two, 0, sizeof(two));
+    two.points[0] = ls.points[0];
+    two.directional.enabled = 1;
+    two.directional.dir[0] = -n50[0];
+    two.directional.dir[1] = 0;
+    two.directional.dir[2] = -n50[2];
+    two.directional.color[0] = 1;
+    two.directional.color[1] = 1;
+    two.directional.color[2] = 1;
+    mat.toon_threshold = 0.5f;
+    mat.toon_softness = 0.1f;
+    mat.diffuse[0] = mat.diffuse[1] = mat.diffuse[2] = 0.25f;
+    efx_lighting_shade(&mat, &two, world, n50, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.375f)) return fail("toon per-light transfer");
+
+    /* shadow factor multiplies after the ramp: at N·L = 0.6 the point
+       contributes 0.25 and the directional contributes 0.25*S, so S=0.5
+       gives 0.375. Ramping after the shadow would see T(0.3) = 0. */
+    two.directional.dir[0] = 0;
+    two.directional.dir[1] = 0;
+    two.directional.dir[2] = -1;
+    efx_lighting_shade(&mat, &two, world, n60, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.5f)) return fail("toon lit sum");
+    efx_lighting_shade(&mat, &two, world, n60, cam, alb, NULL, 0.5f, out);
+    if (!feq(out[0], 0.375f)) return fail("toon shadow after ramp");
+
+    /* ambient and emissive stay flat regardless of the band */
+    efx_material flat;
+    efx_material_default(&flat);
+    flat.toon_enabled = 1;
+    flat.has_ambient_color = 1;
+    flat.ambient[0] = flat.ambient[1] = flat.ambient[2] = 0.1f;
+    flat.emissive[0] = flat.emissive[1] = flat.emissive[2] = 0.2f;
+    efx_light_set none;
+    memset(&none, 0, sizeof(none));
+    efx_lighting_shade(&flat, &none, world, n50, cam, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 0.3f)) return fail("toon ambient/emissive flat");
+
+    /* specular stays Blinn-Phong even below the diffuse band: 45-degree
+       light/camera gives H = N (specular peak) with N·L ~= 0.707 */
+    efx_material spec;
+    efx_material_default(&spec);
+    spec.toon_enabled = 1;
+    spec.toon_threshold = 0.9f;
+    spec.toon_softness = 0.0f;
+    spec.diffuse[0] = spec.diffuse[1] = spec.diffuse[2] = 0.0f;
+    spec.specular[0] = spec.specular[1] = spec.specular[2] = 1.0f;
+    spec.shininess = 32.0f;
+    efx_light_set dl;
+    memset(&dl, 0, sizeof(dl));
+    dl.directional.enabled = 1;
+    dl.directional.dir[0] = -0.7071068f;
+    dl.directional.dir[1] = 0;
+    dl.directional.dir[2] = -0.7071068f;
+    dl.directional.color[0] = 1;
+    dl.directional.color[1] = 1;
+    dl.directional.color[2] = 1;
+    float n[3] = {0, 0, 1};
+    float cam45[3] = {-0.7071068f, 0, 0.7071068f};
+    efx_lighting_shade(&spec, &dl, world, n, cam45, alb, NULL, 1.0f, out);
+    if (!feq(out[0], 1.0f)) return fail("toon specular unmodified");
+
+    /* unlit wins over toon */
+    efx_material un;
+    efx_material_default(&un);
+    un.unlit = 1;
+    un.diffuse[0] = 0.25f;
+    un.diffuse[1] = 0.5f;
+    un.diffuse[2] = 0.75f;
+    un.toon_enabled = 1;
+    float unlit_out[4];
+    efx_lighting_shade(&un, &ls, world, back, cam, alb, NULL, 1.0f, unlit_out);
+    un.toon_enabled = 0;
+    efx_lighting_shade(&un, &ls, world, back, cam, alb, NULL, 1.0f, out);
+    if (!feq(unlit_out[0], out[0]) || !feq(unlit_out[1], out[1]) ||
+        !feq(unlit_out[2], out[2]))
+        return fail("toon ignored when unlit");
+    return 0;
+}
+
 /* F4b: default/explicit/copied map handles (design D5) */
 static int material_maps(void) {
     static const uint8_t px[4] = {255, 255, 255, 255};
@@ -3705,6 +3847,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(fog_reference),
     EFX_CASE(material_binding),
     EFX_CASE(lighting_reference),
+    EFX_CASE(lighting_toon),
     EFX_CASE(alpha_route_snapshot),
     EFX_CASE(material_maps),
     EFX_CASE(map_retention),

@@ -358,8 +358,8 @@
                         if (!matHas[mi]) {
                             continue;
                         }
-                        var mptr = mallocCopyF32(blocks.subarray(mi * 24,
-                                                                 mi * 24 + 24));
+                        var mptr = mallocCopyF32(blocks.subarray(mi * 28,
+                                                                 mi * 28 + 28));
                         var mapsptr = mallocCopyF64(maps.subarray(mi * 5,
                                                                   mi * 5 + 5));
                         bridge['_efx_bridge_meshdata_set_material'](

@@ -128,9 +128,10 @@ typedef struct efx_fog {
  * may reference a Texture or a RenderTarget (texture coercion).
  *
  * This struct is marshalled as a parallel float block (channels + shininess
- * + blend + unlit + alpha_mode + has_ambient_color + ambient map options);
- * adding a field means updating every copy together: src/prelude/prelude.js
- * __efxMaterialWire, src/web/js/core.js __efxMaterial,
+ * + blend + unlit + alpha_mode + has_ambient_color + ambient map options
+ * + toon threshold/softness/enabled); adding a field means updating every
+ * copy together: src/prelude/prelude.js __efxMaterialWire,
+ * src/web/js/core.js __efxMaterial, src/api/api.c efx_api_read_material,
  * src/api/api_3d.c wire_mat_from_block,
  * src/web/bridge_render3d.c bridge_mat_from_wire, and the web createMeshData
  * stride in src/web/js/audio.js. */
@@ -152,6 +153,9 @@ typedef struct efx_material {
     int ambient_map_channel;   /* 0 = sample rgb, 1 = sample red as scalar */
     float ambient_map_strength; /* 0..1, mix(1, sample, strength) */
     int ambient_map_uv;        /* 0 = uvs, 1 = uvs1 */
+    float toon_threshold;      /* N·L midpoint of the shadow-to-lit band */
+    float toon_softness;       /* half-width of the band; 0 = hard step */
+    int toon_enabled;          /* 1 = apply the toon diffuse transfer */
 } efx_material;
 
 /* documented default material: white diffuse Phong, no maps */

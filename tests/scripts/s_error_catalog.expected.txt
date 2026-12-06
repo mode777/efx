@@ -133,6 +133,14 @@ video.texture-destroyed: TypeError: using a destroyed resource
 4a.smsm-bad-mat: TypeError: material must be an object
 4a.smsm-blend-unknown: TypeError: unknown blend mode
 4a.smsm-shininess0: RangeError: shininess must be Finite and > 0
+4c.toon-type: TypeError: toon must be an object
+4c.toon-threshold-type: TypeError: threshold must be a number
+4c.toon-threshold-range: RangeError: threshold must be Finite and in [0, 1]
+4c.toon-softness-type: TypeError: softness must be a number
+4c.toon-softness-range: RangeError: softness must be Finite and in [0, 1]
+4c.toon-unknown: TypeError: unknown toon option 'unknown'
+4c.md-toon-type: TypeError: toon must be an object
+4c.md-toon-range: RangeError: threshold must be Finite and in [0, 1]
 4a.smsm-destroyed: TypeError: using a destroyed resource
 4b.map-number: TypeError: expected a Texture or RenderTarget
 4b.map-object: TypeError: expected a Texture or RenderTarget

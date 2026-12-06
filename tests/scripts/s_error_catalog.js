@@ -265,6 +265,28 @@ C('4a.smsm-blend-unknown', function () {
 C('4a.smsm-shininess0', function () {
     matMesh.setSurfaceMaterial(0, { specular: { color: [1, 1, 1, 1], shininess: 0 } });
 });
+C('4c.toon-type', function () { matMesh.setSurfaceMaterial(0, { toon: 1 }); });
+C('4c.toon-threshold-type', function () {
+    matMesh.setSurfaceMaterial(0, { toon: { threshold: '0.5' } });
+});
+C('4c.toon-threshold-range', function () {
+    matMesh.setSurfaceMaterial(0, { toon: { threshold: 2 } });
+});
+C('4c.toon-softness-type', function () {
+    matMesh.setSurfaceMaterial(0, { toon: { softness: 'half' } });
+});
+C('4c.toon-softness-range', function () {
+    matMesh.setSurfaceMaterial(0, { toon: { softness: -0.1 } });
+});
+C('4c.toon-unknown', function () {
+    matMesh.setSurfaceMaterial(0, { toon: { unknown: 1 } });
+});
+C('4c.md-toon-type', function () {
+    efx.graphics.createMeshData([{ positions: P, indices: [0, 1, 2] }], [{ toon: 1 }]);
+});
+C('4c.md-toon-range', function () {
+    efx.graphics.createMeshData([{ positions: P, indices: [0, 1, 2] }], [{ toon: { threshold: 2 } }]);
+});
 var deadMatMesh = efx.graphics.createMesh(efx.graphics.createMeshData([{ positions: P, indices: [0, 1, 2] }]));
 deadMatMesh.destroy();
 C('4a.smsm-destroyed', function () { deadMatMesh.setSurfaceMaterial(0, {}); });

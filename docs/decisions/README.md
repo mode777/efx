@@ -88,6 +88,8 @@ directory holds only what stays true after a change is archived.
 
 | [0072](0072-renderer-mesh-playback-instancing.md) | Accepted | Mesh playback coalesces consecutive compatible `drawMesh` records into one instanced draw per surface (no script API): shared camera/lights/fog/materials/routing at record time, per-copy MVP/model/tint, cofactor normals, blend surfaces stay per-record sorted, culling/budget/shadows stay per record, and a coalesced/reference golden pair proves output equivalence |
 
+| [0073](0073-toon-diffuse-ramp.md) | Accepted | Toon is a per-material `{ threshold, softness }` diffuse transfer on the one mesh shader: `T(max(N·L,0))` per light, `softness: 0` is a hard step, ambient/emissive/specular are unchanged, `unlit` wins, material wire 24→28, no new sampler/pipeline/record state; outlines, ramp textures, and toon specular are separate features |
+
 ## Adding a decision
 
 Copy [`TEMPLATE.md`](TEMPLATE.md) to `NNNN-short-slug.md`, fill it in,

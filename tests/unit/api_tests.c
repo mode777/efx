@@ -793,6 +793,72 @@ static int unlit_depth_js(void) {
     return 0;
 }
 
+/* add-toon-shading: material wire/direct parsing, defaults, validation
+ * atomicity, snapshot fields, and unlit precedence data */
+static int toon_material_js(void) {
+    const char *code =
+        "const P=[0,0,0, 1,0,0, 0,1,0];"
+        "const A={ diffuse:{color:[1,0.5,0.25,1]}, toon:{} };"
+        "const B={ diffuse:{color:[0.2,0.4,0.6,1]},"
+        "  toon:{threshold:0.4,softness:0} };"
+        "const mdA=efx.graphics.createMeshData("
+        "  [{positions:P, indices:[0,1,2]}, {positions:P, indices:[0,1,2]}],"
+        "  [A,B]);"
+        "const meshA=efx.graphics.createMesh(mdA);"
+        "const mdB=efx.graphics.createMeshData([{positions:P, indices:[0,1,2]}],"
+        "  [{unlit:true,toon:{}}]);"
+        "const meshB=efx.graphics.createMesh(mdB);"
+        "const mdC=efx.graphics.createMeshData([{positions:P, indices:[0,1,2]}],"
+        "  [{toon:{threshold:0.7,softness:0.2}}]);"
+        "const meshC=efx.graphics.createMesh(mdC);"
+        "efx.graphics.setCamera3D([0,0,5],[0,0,0],60);"
+        "efx.graphics.drawMesh(meshA);"
+        "efx.graphics.drawMesh(meshB);"
+        "efx.graphics.drawMesh(meshC);"
+        T_HELPER
+        "t(()=>meshA.setSurfaceMaterial(0,{toon:1}), TypeError);"
+        "t(()=>meshA.setSurfaceMaterial(0,{toon:{threshold:'0.5'}}), TypeError);"
+        "t(()=>meshA.setSurfaceMaterial(0,{toon:{threshold:2}}), RangeError);"
+        "t(()=>meshA.setSurfaceMaterial(0,{toon:{softness:-0.1}}), RangeError);"
+        "t(()=>meshA.setSurfaceMaterial(0,{toon:{unknown:1}}), TypeError);"
+        "t(()=>efx.graphics.createMeshData([{positions:P,indices:[0,1,2]}],"
+        "  [{toon:{threshold:2}}]), RangeError);"
+        "globalThis.__efxKeep=[meshA,meshB,meshC];"
+        "mdA.destroy(); mdB.destroy(); mdC.destroy();";
+    REQUIRE(!ok_js(code), "toon material js");
+    REQUIRE(rec_count() == 3, "toon material records");
+    const efx_record *r = efx_render_records(NULL);
+    efx_material mat;
+    REQUIRE(efx_render_mesh_surface_material(r[0].u.mesh.mesh, 0, &mat) == 1,
+            "toon wire defaults bound");
+    REQUIRE(mat.toon_enabled == 1 && feq(mat.toon_threshold, 0.5f) &&
+                feq(mat.toon_softness, 0.05f),
+            "toon {} defaults");
+    REQUIRE(efx_render_mesh_surface_material(r[0].u.mesh.mesh, 1, &mat) == 1,
+            "toon wire explicit bound");
+    REQUIRE(mat.toon_enabled == 1 && feq(mat.toon_threshold, 0.4f) &&
+                feq(mat.toon_softness, 0.0f),
+            "toon wire explicit values");
+    REQUIRE(efx_render_mesh_surface_material(r[1].u.mesh.mesh, 0, &mat) == 1,
+            "unlit+toon bound");
+    REQUIRE(mat.unlit == 1 && mat.toon_enabled == 1 &&
+                feq(mat.toon_threshold, 0.5f) &&
+                feq(mat.toon_softness, 0.05f),
+            "unlit+toon accepted with defaults");
+    REQUIRE(efx_render_mesh_surface_material(r[2].u.mesh.mesh, 0, &mat) == 1,
+            "toon rebind bound");
+    REQUIRE(mat.toon_enabled == 1 && feq(mat.toon_threshold, 0.7f) &&
+                feq(mat.toon_softness, 0.2f),
+            "toon direct values");
+    /* invalid calls above bound nothing: surface 0 still has the defaults */
+    REQUIRE(efx_render_mesh_surface_material(r[0].u.mesh.mesh, 0, &mat) == 1 &&
+                feq(mat.toon_threshold, 0.5f) &&
+                feq(mat.toon_softness, 0.05f),
+            "toon invalid calls are atomic");
+    end_js();
+    return 0;
+}
+
 /* F5a: render targets through the JS bindings — lifecycle, validation,
  * redirection errors, texture coercion in drawQuad and material maps */
 static int f5a_js(void) {
@@ -2600,6 +2666,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(f4a_js),
     EFX_CASE(f4b_js),
     EFX_CASE(unlit_depth_js),
+    EFX_CASE(toon_material_js),
     EFX_CASE(f5a_js),
     EFX_CASE(f5b_js),
     EFX_CASE(resource_js),
