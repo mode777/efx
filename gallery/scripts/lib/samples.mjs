@@ -12,11 +12,20 @@ const here = path.dirname(url.fileURLToPath(import.meta.url));
 export const galleryDir = path.resolve(here, '..', '..');
 export const curatedDir = path.join(galleryDir, 'samples', 'curated');
 
-// Editor/tool noise that must never leak into a sample pack.
-const SKIP = new Set(['Thumbs.db', 'desktop.ini']);
+// Editor/tool noise that must never leak into a sample pack. TypeScript
+// authoring inputs stay in the repository for review but are not runtime
+// resources: the committed `.js` output is what the player and gallery load.
+const SKIP = new Set(['Thumbs.db', 'desktop.ini', 'tsconfig.json']);
 
 function isSkipped(name) {
-    return name.startsWith('.') || SKIP.has(name);
+    return (
+        name.startsWith('.') ||
+        SKIP.has(name) ||
+        name.endsWith('.ts') ||
+        name.endsWith('.tsx') ||
+        name.endsWith('.tsbuildinfo') ||
+        name.endsWith('.map')
+    );
 }
 
 function byName(a, b) {

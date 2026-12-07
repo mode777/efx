@@ -153,6 +153,21 @@ try {
         check(!!swarmFrame, 'mesh-swarm showcase runs');
     }
 
+    // The TypeScript showcase proves the committed tsc CommonJS output runs
+    // through the web bridge; run it by title so it is covered even when it
+    // sits beyond the sequential sample budget.
+    const tsClicked = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.item')];
+        const item = items.find((el) => /TypeScript Showcase/.test(el.textContent || ''));
+        if (item) item.click();
+        return !!item;
+    });
+    check(tsClicked, 'typescript showcase is listed');
+    if (tsClicked) {
+        const tsFrame = await waitBoot();
+        check(!!tsFrame, 'typescript showcase runs');
+    }
+
     // Editor surface + edit -> Run + inline error surfacing.
     async function setEditor(src) {
         return page.evaluate((code) => {

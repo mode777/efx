@@ -128,6 +128,7 @@ add_player_test(smoke_showcase_gltf ARGS "--script;${GALLERY}/gltf-showcase/main
 add_player_test(smoke_showcase_ao ARGS "--script;${GALLERY}/ao-showcase/main.js;--root;${GALLERY}/ao-showcase" EXPECT 0)
 add_player_test(smoke_showcase_fox ARGS "--script;${GALLERY}/fox-walk/main.js;--root;${GALLERY}/fox-walk" EXPECT 0)
 add_player_test(smoke_showcase_modules ARGS "--script;${GALLERY}/modules-showcase/main.js;--root;${GALLERY}/modules-showcase" EXPECT 0)
+add_player_test(smoke_showcase_typescript ARGS "--script;${GALLERY}/typescript-showcase/main.js;--root;${GALLERY}/typescript-showcase" EXPECT 0)
 add_player_test(smoke_showcase_text ARGS "--script;${GALLERY}/text-showcase/main.js;--root;${GALLERY}/text-showcase" EXPECT 0)
 add_player_test(smoke_showcase_physics ARGS "--script;${GALLERY}/physics-showcase/main.js" EXPECT 0)
 add_player_test(smoke_showcase_gamepad ARGS "--script;${GALLERY}/gamepad-tester/main.js;--root;${GALLERY}/gamepad-tester" EXPECT 0)
