@@ -27,4 +27,4 @@
 
 - [x] 5.1 Run `npm --prefix gallery run check`, `npm --prefix gallery run build`, and `openspec validate "show-typescript-authoring-in-gallery" --type change --strict`; confirm all pass.
 - [x] 5.2 Build and run the gallery smoke locally or on the verification server; confirm the TypeScript editor and edited-marker checks pass with no console/page errors.
-- [ ] 5.3 Commit and push the branch, run `python3 tools/verify_remote.py all show-typescript-authoring-in-gallery`, then dispatch the CI gate and wait for all four targets to pass.
+- [x] 5.3 Commit and push the branch, run `python3 tools/verify_remote.py all show-typescript-authoring-in-gallery`, then dispatch the CI gate and wait for all four targets to pass.
