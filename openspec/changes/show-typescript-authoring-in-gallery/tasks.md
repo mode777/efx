@@ -21,10 +21,10 @@
 ## 4. Smoke coverage
 
 - [x] 4.1 Extend `tools/run_gallery_smoke.mjs` to select the TypeScript showcase, assert the editor is showing `main.ts`/TypeScript, edit a TS marker, press Run, and observe the marker in the runner.
-- [ ] 4.2 Verify the existing gallery smoke still passes for JavaScript samples, the editor/Reset path, keyboard input, and dropped archives.
+- [x] 4.2 Verify the existing gallery smoke still passes for JavaScript samples, the editor/Reset path, keyboard input, and dropped archives.
 
 ## 5. Verification
 
 - [x] 5.1 Run `npm --prefix gallery run check`, `npm --prefix gallery run build`, and `openspec validate "show-typescript-authoring-in-gallery" --type change --strict`; confirm all pass.
-- [ ] 5.2 Build and run the gallery smoke locally or on the verification server; confirm the TypeScript editor and edited-marker checks pass with no console/page errors.
+- [x] 5.2 Build and run the gallery smoke locally or on the verification server; confirm the TypeScript editor and edited-marker checks pass with no console/page errors.
 - [ ] 5.3 Commit and push the branch, run `python3 tools/verify_remote.py all show-typescript-authoring-in-gallery`, then dispatch the CI gate and wait for all four targets to pass.
