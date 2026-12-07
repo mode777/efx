@@ -163,6 +163,41 @@ efx.graphics.drawPolygon([[0, 0], [1, 1, 2], [2, 0]]);
 // @ts-expect-error — shape color is a Color
 efx.graphics.drawRect(0, 0, 8, 8, { color: 'red' });
 
+// shape strokes and open polylines — mode selects the stroke geometry, and
+// drawLine has its own bag with caps but no shape transform
+efx.graphics.drawRect(0, 0, 64, 16, {
+  mode: 'line',
+  lineWidth: 4,
+  join: 'miter',
+  miterLimit: 4,
+});
+efx.graphics.drawCircle(320, 240, 32, {
+  mode: 'line', lineWidth: 2, join: 'bevel', segments: 64,
+});
+efx.graphics.drawPolygon([[0, 0], [64, 0], [32, 48]], {
+  mode: 'line', lineWidth: 1.5,
+});
+efx.graphics.drawLine([[0, 0], [64, 0], [64, 64]], {
+  color: efx.color.red,
+  lineWidth: 4,
+  join: 'bevel',
+  miterLimit: 10,
+  cap: 'square',
+  blend: 'additive',
+});
+// @ts-expect-error — mode is the fixed fill/line set
+efx.graphics.drawRect(0, 0, 8, 8, { mode: 'outline' });
+// @ts-expect-error — cap belongs to drawLine, not closed shapes
+efx.graphics.drawRect(0, 0, 8, 8, { mode: 'line', cap: 'square' });
+// @ts-expect-error — join is miter or bevel
+efx.graphics.drawLine([[0, 0], [8, 8]], { join: 'round' });
+// @ts-expect-error — cap is butt or square
+efx.graphics.drawLine([[0, 0], [8, 8]], { cap: 'round' });
+// @ts-expect-error — drawLine points are [x, y] pairs
+efx.graphics.drawLine([[0, 0], [8, 8, 8]]);
+// @ts-expect-error — drawLine has no shape transform
+efx.graphics.drawLine([[0, 0], [8, 8]], { rotation: 45 });
+
 // mesh bounds + frustum culling — the bounds query, the cull option, the
 // createMeshData bounds override
 const cb: MeshBounds = cube.bounds;

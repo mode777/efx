@@ -362,14 +362,17 @@ static JSValue build_prelude_natives(efx_runtime *rt) {
     n = JS_NewCFunction(rt->ctx, efx_js_set_camera2d_wire, "setCamera2D", 6);
     JS_SetPropertyStr(rt->ctx, natives, "setCamera2D", n);
     n = JS_NewCFunction(rt->ctx, efx_js_draw_shape_rect_wire, "drawShapeRect",
-                        14);
+                        18);
     JS_SetPropertyStr(rt->ctx, natives, "drawShapeRect", n);
     n = JS_NewCFunction(rt->ctx, efx_js_draw_shape_circle_wire,
-                        "drawShapeCircle", 14);
+                        "drawShapeCircle", 18);
     JS_SetPropertyStr(rt->ctx, natives, "drawShapeCircle", n);
     n = JS_NewCFunction(rt->ctx, efx_js_draw_shape_polygon_wire,
-                        "drawShapePolygon", 12);
+                        "drawShapePolygon", 16);
     JS_SetPropertyStr(rt->ctx, natives, "drawShapePolygon", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_draw_shape_line_wire, "drawShapeLine",
+                        11);
+    JS_SetPropertyStr(rt->ctx, natives, "drawShapeLine", n);
     n = JS_NewCFunction(rt->ctx, efx_js_set_camera3d_wire, "setCamera3D", 9);
     JS_SetPropertyStr(rt->ctx, natives, "setCamera3D", n);
     n = JS_NewCFunction(rt->ctx, efx_js_check_image_data, "checkImageData", 1);

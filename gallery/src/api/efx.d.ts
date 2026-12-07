@@ -824,16 +824,25 @@ interface DrawQuadOptions {
 }
 
 /**
- * Options for the filled shape verbs `drawRect` and `drawPolygon`.
+ * Options for the shape verbs `drawRect`, `drawCircle`, and `drawPolygon`.
  *
  * The shape is placed in 2D frame pixels, like `drawQuad`. Rotation and scale
  * pivot on the shape's natural anchor unless `origin` overrides it: the
  * rectangle's top-left, or the polygon's bounding-box center. Polygons are
  * simple (non-self-intersecting) and may be concave.
  *
+ * With `mode: 'line'` the shape strokes its closed boundary centered on the
+ * path, so the band extends `lineWidth / 2` to either side. Miter joins are
+ * the default; a corner sharper than `miterLimit` allows falls back to a
+ * bevel. The shape's rotation, scale, and origin transform the whole stroke,
+ * including its width.
+ *
  * @example
  * ```js
  * efx.graphics.drawRect(24, 24, 240, 14, { color: [0.9, 0.3, 0.2, 1] });
+ * efx.graphics.drawRect(24, 24, 240, 14, {
+ *   mode: 'line', lineWidth: 4, join: 'bevel',
+ * });
  * efx.graphics.drawPolygon([[320, 80], [380, 150], [300, 150]], {
  *   color: [1, 0.8, 0.2, 1],
  * });
@@ -841,7 +850,9 @@ interface DrawQuadOptions {
  * @group Configuration
  */
 interface DrawShapeOptions {
-  /** Fill color `[r, g, b, a]` (default opaque white). */
+  /** `'fill'` (default) or `'line'`; line mode strokes the closed boundary. */
+  mode?: 'fill' | 'line';
+  /** Fill color, or stroke color in line mode (default opaque white). */
   color?: Color;
   /** Rotation in degrees clockwise (default 0). */
   rotation?: number;
@@ -849,7 +860,45 @@ interface DrawShapeOptions {
   scale?: number;
   /** Pivot in shape-local pixels; defaults to the shape's natural anchor. */
   origin?: Vec2;
+  /** Stroke width in local frame pixels before the shape transform (default 1; ≤ 0 records nothing). */
+  lineWidth?: number;
+  /** Line-mode join style (default `'miter'`); miter falls back to bevel past `miterLimit`. */
+  join?: 'miter' | 'bevel';
+  /** Miter-length / line-width limit in line mode (default 4, must be ≥ 1). */
+  miterLimit?: number;
   /** Blend mode for this shape; overrides the frame's blend state for this draw only. */
+  blend?: EfxBlendMode;
+}
+
+/**
+ * Options for `drawLine`.
+ *
+ * `drawLine` records one open polyline in frame pixels: interior vertices use
+ * the selected join, and only the two ends receive caps. It never closes the
+ * path; use `drawPolygon` with `mode: 'line'` for a closed outline. Strokes
+ * are centered on the path, and there is no shape transform: the points and
+ * width are already in frame space.
+ *
+ * @example
+ * ```js
+ * efx.graphics.drawLine([[32, 120], [180, 120], [180, 220]], {
+ *   color: [0.2, 0.9, 0.6, 1], lineWidth: 6, cap: 'square',
+ * });
+ * ```
+ * @group Configuration
+ */
+interface DrawLineOptions {
+  /** Stroke color `[r, g, b, a]` (default opaque white). */
+  color?: Color;
+  /** Stroke width in frame pixels (default 1; ≤ 0 records nothing). */
+  lineWidth?: number;
+  /** Join style at interior vertices (default `'miter'`). */
+  join?: 'miter' | 'bevel';
+  /** Miter-length / line-width limit (default 4, must be ≥ 1). */
+  miterLimit?: number;
+  /** End cap style (default `'butt'`); square extends half the width past each end. */
+  cap?: 'butt' | 'square';
+  /** Blend mode for this line; overrides the frame's blend state for this draw only. */
   blend?: EfxBlendMode;
 }
 
@@ -2553,34 +2602,45 @@ interface EfxGraphics {
    */
   drawQuad(texture: EfxSample, x: number, y: number, opts?: DrawQuadOptions): void;
   /**
-   * Record one filled rectangle.
+   * Record one rectangle, filled by default or stroked in line mode.
    *
    * @param x - Rectangle top-left x in frame pixels.
    * @param y - Rectangle top-left y in frame pixels.
    * @param width - Rectangle width in frame pixels (finite; ≤ 0 is a no-op).
    * @param height - Rectangle height in frame pixels (finite; ≤ 0 is a no-op).
-   * @param opts - Optional color, transform, pivot, and blend.
+   * @param opts - Optional mode, color, transform, pivot, stroke controls, and blend.
    */
   drawRect(x: number, y: number, width: number, height: number,
            opts?: DrawShapeOptions): void;
   /**
-   * Record one filled circle.
+   * Record one circle, filled by default or stroked in line mode.
    *
    * @param x - Circle center x in frame pixels.
    * @param y - Circle center y in frame pixels.
    * @param radius - Circle radius in frame pixels (finite; ≤ 0 is a no-op).
-   * @param opts - Optional color, transform, pivot, blend, and segment count.
+   * @param opts - Optional mode, color, transform, pivot, stroke controls, blend, and segment count.
    */
   drawCircle(x: number, y: number, radius: number,
              opts?: DrawCircleOptions): void;
   /**
-   * Record one filled simple polygon. Concave polygons are supported;
-   * self-intersecting input is not.
+   * Record one simple polygon, filled by default or stroked closed in line
+   * mode. Concave polygons are supported; self-intersecting input is not.
    *
    * @param points - Polygon points in frame pixels.
-   * @param opts - Optional color, transform, pivot, and blend.
+   * @param opts - Optional mode, color, transform, pivot, stroke controls, and blend.
    */
   drawPolygon(points: Vec2[], opts?: DrawShapeOptions): void;
+  /**
+   * Record one open polyline with miter/bevel joins and butt/square caps.
+   *
+   * `drawLine` is always stroked and never closes the path. Consecutive
+   * duplicate points are skipped, and fewer than two distinct points is a
+   * no-op. Use `drawPolygon` with `mode: 'line'` for a closed outline.
+   *
+   * @param points - Two or more `[x, y]` points in frame pixels (at most 4096).
+   * @param opts - Optional color, width, join, miter limit, cap, and blend.
+   */
+  drawLine(points: Vec2[], opts?: DrawLineOptions): void;
   /**
    * Set the frame-local blend render state.
    *

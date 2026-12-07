@@ -179,7 +179,8 @@ Option and parameter bags that are not inlined into their operations.
 | [BlurPostEffect](interfaces/BlurPostEffect.md) | A separable gaussian blur post effect. |
 | [ColorFilterPostEffect](interfaces/ColorFilterPostEffect.md) | A color-filter post effect (identity with all defaults). |
 | [DrawCircleOptions](interfaces/DrawCircleOptions.md) | Options for `drawCircle`. |
-| [DrawShapeOptions](interfaces/DrawShapeOptions.md) | Options for the filled shape verbs `drawRect` and `drawPolygon`. |
+| [DrawLineOptions](interfaces/DrawLineOptions.md) | Options for `drawLine`. |
+| [DrawShapeOptions](interfaces/DrawShapeOptions.md) | Options for the shape verbs `drawRect`, `drawCircle`, and `drawPolygon`. |
 | [EmissionShapeOptions](interfaces/EmissionShapeOptions.md) | Emission volume for a particle system. |
 | [ParticleSystemCreateOptions](interfaces/ParticleSystemCreateOptions.md) | Options for `createParticleSystem` (`texture`, `max`, and `lifetime` are positional). |
 | [ParticleSystemOptions](interfaces/ParticleSystemOptions.md) | Full particle configuration; the creation inputs (`texture`, `max`, `lifetime`) are positional on `createParticleSystem`. |

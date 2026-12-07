@@ -713,6 +713,47 @@ int efx_render_shape_polygon(const float *points, int point_count,
                              const float color[4], float rotation_deg,
                              float scale, float origin_x, float origin_y,
                              int has_origin, int blend_override);
+
+/* 2D shape line mode (tier 2): one miter tessellator shared by every closed
+ * shape outline and by the open polyline. Strokes are centered on the path;
+ * `width` is in local pixels before the shape transform. */
+#define EFX_SHAPE_MODE_FILL 0
+#define EFX_SHAPE_MODE_LINE 1
+#define EFX_STROKE_JOIN_MITER 0
+#define EFX_STROKE_JOIN_BEVEL 1
+#define EFX_STROKE_CAP_BUTT 0
+#define EFX_STROKE_CAP_SQUARE 1
+
+typedef struct efx_stroke_style {
+    float width;       /* finite; <= 0 records nothing */
+    int join;          /* EFX_STROKE_JOIN_* */
+    float miter_limit; /* finite, >= 1 */
+    int cap;           /* EFX_STROKE_CAP_*, open paths only */
+} efx_stroke_style;
+
+int efx_render_shape_rect_stroke(float x, float y, float w, float h,
+                                 const float color[4], float rotation_deg,
+                                 float scale, float origin_x, float origin_y,
+                                 int has_origin,
+                                 const efx_stroke_style *stroke,
+                                 int blend_override);
+int efx_render_shape_circle_stroke(float x, float y, float radius,
+                                   int segments, const float color[4],
+                                   float rotation_deg, float scale,
+                                   float origin_x, float origin_y,
+                                   int has_origin,
+                                   const efx_stroke_style *stroke,
+                                   int blend_override);
+int efx_render_shape_polygon_stroke(const float *points, int point_count,
+                                    const float color[4], float rotation_deg,
+                                    float scale, float origin_x,
+                                    float origin_y, int has_origin,
+                                    const efx_stroke_style *stroke,
+                                    int blend_override);
+int efx_render_shape_polyline(const float *points, int point_count,
+                              const float color[4],
+                              const efx_stroke_style *stroke,
+                              int blend_override);
 const efx_shape_vertex *efx_render_shape_vertices(int *count);
 int efx_render_mesh(uint64_t mesh, const float transform[16],
                     const float color[4], int skinned, int depth_write,

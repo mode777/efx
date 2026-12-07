@@ -37,11 +37,59 @@ Blend mode for this shape; overrides the frame's blend state for this draw only.
 
 > `optional` **color?**: [`Color`](../type-aliases/Color.md)
 
-Fill color `[r, g, b, a]` (default opaque white).
+Fill color, or stroke color in line mode (default opaque white).
 
 #### Inherited from
 
 [`DrawShapeOptions`](DrawShapeOptions.md).[`color`](DrawShapeOptions.md#color)
+
+***
+
+### join?
+
+> `optional` **join?**: `"miter"` \| `"bevel"`
+
+Line-mode join style (default `'miter'`); miter falls back to bevel past `miterLimit`.
+
+#### Inherited from
+
+[`DrawShapeOptions`](DrawShapeOptions.md).[`join`](DrawShapeOptions.md#join)
+
+***
+
+### lineWidth?
+
+> `optional` **lineWidth?**: `number`
+
+Stroke width in local frame pixels before the shape transform (default 1; ≤ 0 records nothing).
+
+#### Inherited from
+
+[`DrawShapeOptions`](DrawShapeOptions.md).[`lineWidth`](DrawShapeOptions.md#linewidth)
+
+***
+
+### miterLimit?
+
+> `optional` **miterLimit?**: `number`
+
+Miter-length / line-width limit in line mode (default 4, must be ≥ 1).
+
+#### Inherited from
+
+[`DrawShapeOptions`](DrawShapeOptions.md).[`miterLimit`](DrawShapeOptions.md#miterlimit)
+
+***
+
+### mode?
+
+> `optional` **mode?**: `"fill"` \| `"line"`
+
+`'fill'` (default) or `'line'`; line mode strokes the closed boundary.
+
+#### Inherited from
+
+[`DrawShapeOptions`](DrawShapeOptions.md).[`mode`](DrawShapeOptions.md#mode)
 
 ***
 

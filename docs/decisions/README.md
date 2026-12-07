@@ -90,6 +90,7 @@ directory holds only what stays true after a change is archived.
 
 | [0073](0073-toon-diffuse-ramp.md) | Accepted | Toon is a per-material `{ threshold, softness }` diffuse transfer on the one mesh shader: `T(max(N·L,0))` per light, `softness: 0` is a hard step, ambient/emissive/specular are unchanged, `unlit` wins, material wire 24→28, no new sampler/pipeline/record state; outlines, ramp textures, and toon specular are separate features |
 | [0074](0074-2d-shape-fills-on-the-quad-strip.md) | Accepted | 2D shape fills are one flat-colored triangle batch on the existing 2D quad strip (no new shader/pipeline/resource): `drawRect`/`drawCircle`/`drawPolygon`, C tessellation (rect, pinned fan, deterministic ear clipping), shared-prelude validation, shape vertex bytes charged to the display-list budget; line mode/miter strokes are a separate tier |
+| [0075](0075-2d-strokes-use-a-miter-tessellator.md) | Accepted | 2D strokes are one in-house NanoVG-style miter tessellator feeding the tier-1 triangle batch (no new shader/resource): modal `mode: 'line'`, centered widths, miter/bevel joins with limit 4 and inner bevels, butt/square caps, and open `drawLine`; raylib rejected as a reference and round joins/caps stay additive |
 
 ## Adding a decision
 
