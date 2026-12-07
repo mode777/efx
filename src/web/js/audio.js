@@ -232,30 +232,47 @@
                                              rotation);
         },
         drawShapeRect: function (x, y, w, h, cr, cg, cb, ca, rotation,
-                                 scale, ox, oy, hasOrigin, blend) {
+                                 scale, ox, oy, hasOrigin, blend, mode,
+                                 lineWidth, join, miterLimit) {
             var rc = bridge['_efx_bridge_shape_rect'](x, y, w, h, cr, cg, cb,
-                ca, rotation, scale, ox, oy, hasOrigin, blend);
+                ca, rotation, scale, ox, oy, hasOrigin, blend, mode, lineWidth,
+                join, miterLimit);
             __efxRc(rc, 'drawRect', {
                 1: true, 4: true, 9: true,
                 12: [RangeError, 'invalid shape geometry'],
             });
         },
         drawShapeCircle: function (x, y, radius, segments, cr, cg, cb, ca,
-                                   rotation, scale, ox, oy, hasOrigin, blend) {
+                                   rotation, scale, ox, oy, hasOrigin, blend,
+                                   mode, lineWidth, join, miterLimit) {
             var rc = bridge['_efx_bridge_shape_circle'](x, y, radius, segments,
-                cr, cg, cb, ca, rotation, scale, ox, oy, hasOrigin, blend);
+                cr, cg, cb, ca, rotation, scale, ox, oy, hasOrigin, blend, mode,
+                lineWidth, join, miterLimit);
             __efxRc(rc, 'drawCircle', {
                 1: true, 4: true, 9: true,
                 12: [RangeError, 'invalid shape geometry'],
             });
         },
         drawShapePolygon: function (points, count, cr, cg, cb, ca, rotation,
-                                    scale, ox, oy, hasOrigin, blend) {
+                                    scale, ox, oy, hasOrigin, blend, mode,
+                                    lineWidth, join, miterLimit) {
             var ptr = mallocCopyF32(points);
             var rc = bridge['_efx_bridge_shape_polygon'](ptr, count, cr, cg,
-                cb, ca, rotation, scale, ox, oy, hasOrigin, blend);
+                cb, ca, rotation, scale, ox, oy, hasOrigin, blend, mode,
+                lineWidth, join, miterLimit);
             bridge['_free'](ptr);
             __efxRc(rc, 'drawPolygon', {
+                1: true, 4: true, 9: true,
+                12: [RangeError, 'invalid shape geometry'],
+            });
+        },
+        drawShapeLine: function (points, count, cr, cg, cb, ca, lineWidth,
+                                 join, miterLimit, cap, blend) {
+            var ptr = mallocCopyF32(points);
+            var rc = bridge['_efx_bridge_shape_line'](ptr, count, cr, cg, cb,
+                ca, lineWidth, join, miterLimit, cap, blend);
+            bridge['_free'](ptr);
+            __efxRc(rc, 'drawLine', {
                 1: true, 4: true, 9: true,
                 12: [RangeError, 'invalid shape geometry'],
             });

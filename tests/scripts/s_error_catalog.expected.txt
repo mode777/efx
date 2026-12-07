@@ -19,6 +19,23 @@
 2d.shape-polygon-point: TypeError: each polygon point must be [x, y]
 2d.shape-polygon-inf: RangeError: polygon coordinates must be finite numbers
 2d.shape-polygon-type: TypeError: points must be an array of [x, y] pairs
+2d.shape-mode-unknown: TypeError: mode must be 'fill' or 'line'
+2d.shape-mode-type: TypeError: mode must be 'fill' or 'line'
+2d.shape-linewidth-type: TypeError: lineWidth must be a finite number
+2d.shape-linewidth-inf: RangeError: lineWidth must be a finite number
+2d.shape-join-unknown: TypeError: join must be 'miter' or 'bevel'
+2d.shape-miter-type: TypeError: miterLimit must be a finite number
+2d.shape-miter-inf: RangeError: miterLimit must be a finite number
+2d.shape-miter-low: RangeError: miterLimit must be >= 1
+2d.shape-cap-unknown: TypeError: unknown drawRect option 'cap'
+2d.shape-fill-miter-low: RangeError: miterLimit must be >= 1
+2d.shape-line-noargs: TypeError: drawLine requires (points, opts?)
+2d.shape-line-one: RangeError: points must hold 2..4096 [x, y] pairs
+2d.shape-line-point: TypeError: each line point must be [x, y]
+2d.shape-line-inf: RangeError: line coordinates must be finite numbers
+2d.shape-line-cap: TypeError: cap must be 'butt' or 'square'
+2d.shape-line-linewidth: TypeError: lineWidth must be a finite number
+2d.shape-line-mode: TypeError: unknown drawLine option 'mode'
 2d.imagedata-short: RangeError: pixel bytes must be integers 0..255
 2d.imagedata-format: RangeError: unsupported image format (only 'rgba8')
 2d.imagedata-unknown: TypeError: unknown option 'pixles'

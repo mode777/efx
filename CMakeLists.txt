@@ -106,6 +106,7 @@ endif()
 set(EFX_RENDER_CORE_SOURCES
     src/render/render_records.c
     src/render/render_shapes.c
+    src/render/render_strokes.c
     src/render/render_texture.c
     src/render/render_target.c
     src/render/render_post.c

@@ -110,5 +110,64 @@ expectThrow('shape-polygon-point', () => efx.graphics.drawPolygon([[0, 0], [1], 
 expectThrow('shape-polygon-inf', () => efx.graphics.drawPolygon([[0, 0], [1, 1], [2, Infinity]]));
 expectThrow('shape-polygon-type', () => efx.graphics.drawPolygon('nope'));
 
+// shape strokes and open polylines: defaults, all join/cap styles, and
+// set transforms exercise the shared miter tessellator through the prelude
+try {
+    efx.graphics.drawRect(0, 0, 10, 10, { mode: 'line' });
+    efx.graphics.drawRect(0, 0, 10, 10, {
+        mode: 'line', lineWidth: 4, join: 'miter', miterLimit: 4,
+        color: [1, 0, 0, 1], rotation: 30, scale: 1.5, origin: [0, 0],
+        blend: 'additive',
+    });
+    efx.graphics.drawCircle(10, 10, 5, {
+        mode: 'line', lineWidth: 3, join: 'bevel', segments: 16,
+    });
+    efx.graphics.drawPolygon([[0, 0], [10, 0], [10, 10], [5, 5]], {
+        mode: 'line', lineWidth: 2, miterLimit: 10,
+    });
+    efx.graphics.drawLine([[0, 0], [10, 10]]);
+    efx.graphics.drawLine([[0, 0], [10, 0], [10, 10]], {
+        lineWidth: 4, join: 'bevel', miterLimit: 2, cap: 'square',
+        color: [1, 1, 1, 0.5], blend: 'subtractive',
+    });
+} catch (e) {
+    efx.log('FAIL stroke-draw: ' + e);
+    efx.quit(3);
+}
+// finite degenerate stroke values are tolerated no-ops
+try {
+    efx.graphics.drawRect(0, 0, 10, 10, { mode: 'line', lineWidth: 0 });
+    efx.graphics.drawRect(0, 0, 10, 10, { mode: 'line', lineWidth: -1 });
+    efx.graphics.drawCircle(0, 0, 10, { mode: 'line', lineWidth: 0 });
+    efx.graphics.drawPolygon([[0, 0], [10, 0], [20, 0]], {
+        mode: 'line', lineWidth: 4,
+    });
+    efx.graphics.drawLine([[1, 1], [1, 1]], { lineWidth: 4 });
+    efx.graphics.drawLine([[0, 0], [0, 0], [10, 0]], { lineWidth: 4 });
+} catch (e) {
+    efx.log('FAIL stroke-degenerate: ' + e);
+    efx.quit(3);
+}
+expectThrow('shape-mode-unknown', () => efx.graphics.drawRect(0, 0, 10, 10, { mode: 'outline' }));
+expectThrow('shape-mode-type', () => efx.graphics.drawRect(0, 0, 10, 10, { mode: 1 }));
+expectThrow('shape-linewidth-type', () => efx.graphics.drawRect(0, 0, 10, 10, { lineWidth: '4' }));
+expectThrow('shape-linewidth-inf', () => efx.graphics.drawRect(0, 0, 10, 10, { lineWidth: Infinity }));
+expectThrow('shape-join-unknown', () => efx.graphics.drawRect(0, 0, 10, 10, { join: 'round' }));
+expectThrow('shape-miter-type', () => efx.graphics.drawRect(0, 0, 10, 10, { miterLimit: '4' }));
+expectThrow('shape-miter-inf', () => efx.graphics.drawRect(0, 0, 10, 10, { miterLimit: Infinity }));
+expectThrow('shape-miter-low', () => efx.graphics.drawRect(0, 0, 10, 10, { miterLimit: 0 }));
+expectThrow('shape-cap-unknown', () => efx.graphics.drawRect(0, 0, 10, 10, { cap: 'square' }));
+expectThrow('shape-fill-miter-low', () => efx.graphics.drawCircle(0, 0, 5, { miterLimit: 0 }));
+expectThrow('line-noargs', () => efx.graphics.drawLine());
+expectThrow('line-one', () => efx.graphics.drawLine([[0, 0]]));
+expectThrow('line-point', () => efx.graphics.drawLine([[0, 0], [1]]));
+expectThrow('line-inf', () => efx.graphics.drawLine([[0, 0], [1, Infinity]]));
+expectThrow('line-cap', () => efx.graphics.drawLine([[0, 0], [1, 1]], { cap: 'round' }));
+expectThrow('line-linewidth-type', () => efx.graphics.drawLine([[0, 0], [1, 1]], { lineWidth: '4' }));
+expectThrow('line-mode', () => efx.graphics.drawLine([[0, 0], [1, 1]], { mode: 'line' }));
+const many = [];
+for (let i = 0; i < 4097; i++) many.push([i, 0]);
+expectThrow('line-many', () => efx.graphics.drawLine(many));
+
 efx.log('2d-validation-ok');
 efx.quit(0);

@@ -225,6 +225,38 @@ static int shape_fill_js(void) {
     return 0;
 }
 
+/* 2D shape line mode and drawLine: normalized stroke options reach the same
+ * C tessellator, each call records one triangle batch, and fill stays put. */
+static int shape_stroke_js(void) {
+    const char *code =
+        "efx.graphics.setCamera2D({ frame: [640, 480], x: 320, y: 240 });"
+        "efx.graphics.drawRect(10, 20, 100, 40, { mode: 'line', lineWidth: 4 });"
+        "efx.graphics.drawCircle(320, 240, 50,"
+        "  { mode: 'line', lineWidth: 4, segments: 16 });"
+        "efx.graphics.drawPolygon([[0, 0], [100, 0], [50, 80]],"
+        "  { mode: 'line', lineWidth: 4, join: 'bevel' });"
+        "efx.graphics.drawLine([[10, 200], [110, 200]], { lineWidth: 4 });"
+        "efx.graphics.drawLine([[0, 0], [100, 0], [100, 100]],"
+        "  { lineWidth: 4, cap: 'square' });";
+    REQUIRE(!ok_js(code), "stroke snippet");
+    REQUIRE(rec_count() == 5, "stroke record count");
+    const efx_record *r = efx_render_records(NULL);
+    for (int i = 0; i < 5; i++) {
+        REQUIRE(r[i].type == EFX_RECORD_TRIANGLES, "stroke record type");
+        REQUIRE(r[i].u.triangles.vertex_count > 0, "stroke vertices");
+        REQUIRE(r[i].u.triangles.texture != 0, "stroke texture");
+        REQUIRE(r[i].u.triangles.blend == EFX_BLEND_ALPHA, "stroke blend");
+    }
+    int vcount = 0;
+    const efx_shape_vertex *v = efx_render_shape_vertices(&vcount);
+    REQUIRE(v && vcount > 0, "stroke vertex pool");
+    /* the default camera maps frame-space vertices 1:1; the rectangle stroke
+     * starts at its top-left miter point (x - lineWidth/2, y - lineWidth/2) */
+    REQUIRE(feq(v[0].x, 8) && feq(v[0].y, 18), "stroke first corner");
+    end_js();
+    return 0;
+}
+
 /* shape defaults: degenerate sizes are no-ops, while malformed options and
  * points throw the documented classes. */
 static int shape_validation_js(void) {
@@ -2217,7 +2249,7 @@ static int destroy_no_pending_exception(void) {    static const struct {
     return failures ? fail("destroy left an exception pending") : 0;
 }
 
-/* ADR 0050/0051 guard: efx.graphics holds exactly the 34 functions plus the
+/* ADR 0050/0051 guard: efx.graphics holds exactly the 35 functions plus the
  * whiteTexture property; efx.math/efx.io/efx.color hold exactly their
  * members; efx.args is a read-only array; the root keeps only the lifecycle
  * members and the domain sub-namespaces. */
@@ -2229,7 +2261,7 @@ static int graphics_ns_js(void) {
         "  'createMesh', 'createMeshData', 'createParticleSystem',"
         "  'createRenderTarget', 'createTexture', 'drawBillboard', 'drawMesh',"
         "  'drawParticles', 'drawCircle', 'drawPolygon', 'drawQuad', 'drawRect',"
-        "  'drawSprites', 'drawText',"
+        "  'drawLine', 'drawSprites', 'drawText',"
         "  'endRenderTarget', 'loadFontData', 'loadImage', 'loadMeshData',"
         "  'makeCapsule', 'makeCube', 'makeHeightfield', 'makePlane',"
         "  'makeSphere',"
@@ -2709,6 +2741,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(white),
     EFX_CASE(quad_record),
     EFX_CASE(shape_fill_js),
+    EFX_CASE(shape_stroke_js),
     EFX_CASE(shape_validation_js),
     EFX_CASE(size_derivation),
     EFX_CASE(origin_pivot),

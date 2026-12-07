@@ -87,6 +87,53 @@ C('2d.shape-polygon-inf', function () {
     efx.graphics.drawPolygon([[0, 0], [1, 1], [2, Infinity]]);
 });
 C('2d.shape-polygon-type', function () { efx.graphics.drawPolygon('nope'); });
+C('2d.shape-mode-unknown', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { mode: 'outline' });
+});
+C('2d.shape-mode-type', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { mode: 1 });
+});
+C('2d.shape-linewidth-type', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { lineWidth: '4' });
+});
+C('2d.shape-linewidth-inf', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { lineWidth: Infinity });
+});
+C('2d.shape-join-unknown', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { join: 'round' });
+});
+C('2d.shape-miter-type', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { miterLimit: '4' });
+});
+C('2d.shape-miter-inf', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { miterLimit: Infinity });
+});
+C('2d.shape-miter-low', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { miterLimit: 0 });
+});
+C('2d.shape-cap-unknown', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { cap: 'square' });
+});
+C('2d.shape-fill-miter-low', function () {
+    efx.graphics.drawCircle(0, 0, 5, { miterLimit: 0 });
+});
+C('2d.shape-line-noargs', function () { efx.graphics.drawLine(); });
+C('2d.shape-line-one', function () { efx.graphics.drawLine([[0, 0]]); });
+C('2d.shape-line-point', function () {
+    efx.graphics.drawLine([[0, 0], [1]]);
+});
+C('2d.shape-line-inf', function () {
+    efx.graphics.drawLine([[0, 0], [1, Infinity]]);
+});
+C('2d.shape-line-cap', function () {
+    efx.graphics.drawLine([[0, 0], [1, 1]], { cap: 'round' });
+});
+C('2d.shape-line-linewidth', function () {
+    efx.graphics.drawLine([[0, 0], [1, 1]], { lineWidth: '4' });
+});
+C('2d.shape-line-mode', function () {
+    efx.graphics.drawLine([[0, 0], [1, 1]], { mode: 'line' });
+});
 C('2d.imagedata-short', function () {
     efx.graphics.createImageData(2, 2, [1, 2, 3]);
 });

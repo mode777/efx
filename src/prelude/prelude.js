@@ -2083,8 +2083,34 @@ function __efxShapeBlend(v) {
     throw new TypeError('unknown blend mode');
 }
 
+/* stroke option enums; the wire protocol carries the integer codes */
+var __EFX_SHAPE_MODES = { fill: 0, line: 1 };
+var __EFX_STROKE_JOINS = { miter: 0, bevel: 1 };
+var __EFX_STROKE_CAPS = { butt: 0, square: 1 };
+
+function __efxShapeEnum(v, table, msg) {
+    if (typeof v !== 'string' ||
+            !Object.prototype.hasOwnProperty.call(table, v)) {
+        throw new TypeError(msg);
+    }
+    return table[v];
+}
+
+function __efxShapeLineWidth(v) {
+    return __efxShapeNumber(v, 'lineWidth must be a finite number');
+}
+
+function __efxShapeMiterLimit(v) {
+    var n = __efxShapeNumber(v, 'miterLimit must be a finite number');
+    if (n < 1) {
+        throw new RangeError('miterLimit must be >= 1');
+    }
+    return n;
+}
+
 /* shared shape option bag. `allow_segments` is true only for drawCircle;
- * the other verbs reject it as an unknown field. */
+ * the other verbs reject it as an unknown field. Line-only fields are
+ * validated even in fill mode (type errors always throw) and ignored there. */
 function __efxShapeOpts(opts, where, allow_segments) {
     var out = {
         color: [1, 1, 1, 1],
@@ -2095,6 +2121,10 @@ function __efxShapeOpts(opts, where, allow_segments) {
         hasOrigin: 0,
         blend: -1,
         segments: 32,
+        mode: 0,
+        lineWidth: 1,
+        join: 0,
+        miterLimit: 4,
     };
     if (opts === undefined) {
         return out;
@@ -2102,9 +2132,13 @@ function __efxShapeOpts(opts, where, allow_segments) {
     if (!__efxIsObject(opts) || Array.isArray(opts)) {
         throw new TypeError(where + ' options must be an object');
     }
-    var known = allow_segments
-        ? { color: 1, rotation: 1, scale: 1, origin: 1, blend: 1, segments: 1 }
-        : { color: 1, rotation: 1, scale: 1, origin: 1, blend: 1 };
+    var known = {
+        color: 1, rotation: 1, scale: 1, origin: 1, blend: 1,
+        mode: 1, lineWidth: 1, join: 1, miterLimit: 1,
+    };
+    if (allow_segments) {
+        known.segments = 1;
+    }
     __efxCheckKnown(opts, known, where);
     if (opts['color'] !== undefined) {
         out.color = __efxColor(opts['color']);
@@ -2139,6 +2173,62 @@ function __efxShapeOpts(opts, where, allow_segments) {
         }
         out.segments = sv;
     }
+    if (opts['mode'] !== undefined) {
+        out.mode = __efxShapeEnum(opts['mode'], __EFX_SHAPE_MODES,
+            "mode must be 'fill' or 'line'");
+    }
+    if (opts['lineWidth'] !== undefined) {
+        out.lineWidth = __efxShapeLineWidth(opts['lineWidth']);
+    }
+    if (opts['join'] !== undefined) {
+        out.join = __efxShapeEnum(opts['join'], __EFX_STROKE_JOINS,
+            "join must be 'miter' or 'bevel'");
+    }
+    if (opts['miterLimit'] !== undefined) {
+        out.miterLimit = __efxShapeMiterLimit(opts['miterLimit']);
+    }
+    return out;
+}
+
+/* drawLine's bag: no shape transform or mode, and `cap` is its alone. */
+function __efxLineOpts(opts) {
+    var out = {
+        color: [1, 1, 1, 1],
+        lineWidth: 1,
+        join: 0,
+        miterLimit: 4,
+        cap: 0,
+        blend: -1,
+    };
+    if (opts === undefined) {
+        return out;
+    }
+    if (!__efxIsObject(opts) || Array.isArray(opts)) {
+        throw new TypeError('drawLine options must be an object');
+    }
+    __efxCheckKnown(opts,
+        { color: 1, lineWidth: 1, join: 1, miterLimit: 1, cap: 1, blend: 1 },
+        'drawLine');
+    if (opts['color'] !== undefined) {
+        out.color = __efxColor(opts['color']);
+    }
+    if (opts['lineWidth'] !== undefined) {
+        out.lineWidth = __efxShapeLineWidth(opts['lineWidth']);
+    }
+    if (opts['join'] !== undefined) {
+        out.join = __efxShapeEnum(opts['join'], __EFX_STROKE_JOINS,
+            "join must be 'miter' or 'bevel'");
+    }
+    if (opts['miterLimit'] !== undefined) {
+        out.miterLimit = __efxShapeMiterLimit(opts['miterLimit']);
+    }
+    if (opts['cap'] !== undefined) {
+        out.cap = __efxShapeEnum(opts['cap'], __EFX_STROKE_CAPS,
+            "cap must be 'butt' or 'square'");
+    }
+    if (opts['blend'] !== undefined) {
+        out.blend = __efxShapeBlend(opts['blend']);
+    }
     return out;
 }
 
@@ -2148,12 +2238,13 @@ function __efxDrawRect(natives, x, y, w, h, opts) {
     var wv = __efxShapeNumber(w, 'width and height must be finite numbers');
     var hv = __efxShapeNumber(h, 'width and height must be finite numbers');
     var o = __efxShapeOpts(opts, 'drawRect', false);
-    if (wv <= 0 || hv <= 0) {
+    if (wv <= 0 || hv <= 0 || (o.mode === 1 && o.lineWidth <= 0)) {
         return;
     }
     natives.drawShapeRect(xv, yv, wv, hv,
         o.color[0], o.color[1], o.color[2], o.color[3],
-        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend);
+        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend,
+        o.mode, o.lineWidth, o.join, o.miterLimit);
 }
 
 function __efxDrawCircle(natives, x, y, radius, opts) {
@@ -2161,12 +2252,13 @@ function __efxDrawCircle(natives, x, y, radius, opts) {
     var yv = __efxShapeNumber(y, 'x and y must be finite numbers');
     var rv = __efxShapeNumber(radius, 'radius must be a finite number');
     var o = __efxShapeOpts(opts, 'drawCircle', true);
-    if (rv <= 0) {
+    if (rv <= 0 || (o.mode === 1 && o.lineWidth <= 0)) {
         return;
     }
     natives.drawShapeCircle(xv, yv, rv, o.segments,
         o.color[0], o.color[1], o.color[2], o.color[3],
-        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend);
+        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend,
+        o.mode, o.lineWidth, o.join, o.miterLimit);
 }
 
 function __efxDrawPolygon(natives, points, opts) {
@@ -2189,9 +2281,41 @@ function __efxDrawPolygon(natives, points, opts) {
         flat[i * 2 + 1] = __efxShapeNumber(p[1],
             'polygon coordinates must be finite numbers');
     }
+    if (o.mode === 1 && o.lineWidth <= 0) {
+        return;
+    }
     natives.drawShapePolygon(flat, count,
         o.color[0], o.color[1], o.color[2], o.color[3],
-        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend);
+        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend,
+        o.mode, o.lineWidth, o.join, o.miterLimit);
+}
+
+function __efxDrawLine(natives, points, opts) {
+    if (!Array.isArray(points)) {
+        throw new TypeError('points must be an array of [x, y] pairs');
+    }
+    var count = points.length;
+    if (count < 2 || count > 4096) {
+        throw new RangeError('points must hold 2..4096 [x, y] pairs');
+    }
+    var o = __efxLineOpts(opts);
+    var flat = new Float32Array(count * 2);
+    for (var i = 0; i < count; i++) {
+        var p = points[i];
+        if (!Array.isArray(p) || p.length !== 2) {
+            throw new TypeError('each line point must be [x, y]');
+        }
+        flat[i * 2] = __efxShapeNumber(p[0],
+            'line coordinates must be finite numbers');
+        flat[i * 2 + 1] = __efxShapeNumber(p[1],
+            'line coordinates must be finite numbers');
+    }
+    if (o.lineWidth <= 0) {
+        return;
+    }
+    natives.drawShapeLine(flat, count,
+        o.color[0], o.color[1], o.color[2], o.color[3],
+        o.lineWidth, o.join, o.miterLimit, o.cap, o.blend);
 }
 
 function __efxPreludeInstall(efx, natives) {
@@ -2312,6 +2436,14 @@ function __efxPreludeInstall(efx, natives) {
                 throw new TypeError('drawPolygon requires (points, opts?)');
             }
             return __efxDrawPolygon(natives, points, opts);
+        };
+    }
+    if (natives && natives.drawShapeLine) {
+        g.drawLine = function (points, opts) {
+            if (arguments.length < 1) {
+                throw new TypeError('drawLine requires (points, opts?)');
+            }
+            return __efxDrawLine(natives, points, opts);
         };
     }
     if (natives && natives.makeHeightfieldWire) {

@@ -409,7 +409,7 @@ Texture-pixel atlas region; defaults to the full texture.
 
 > **drawCircle**(`x`, `y`, `radius`, `opts?`): `void`
 
-Record one filled circle.
+Record one circle, filled by default or stroked in line mode.
 
 #### Parameters
 
@@ -435,7 +435,37 @@ Circle radius in frame pixels (finite; ≤ 0 is a no-op).
 
 [`DrawCircleOptions`](DrawCircleOptions.md)
 
-Optional color, transform, pivot, blend, and segment count.
+Optional mode, color, transform, pivot, stroke controls, blend, and segment count.
+
+#### Returns
+
+`void`
+
+***
+
+### drawLine()
+
+> **drawLine**(`points`, `opts?`): `void`
+
+Record one open polyline with miter/bevel joins and butt/square caps.
+
+`drawLine` is always stroked and never closes the path. Consecutive
+duplicate points are skipped, and fewer than two distinct points is a
+no-op. Use `drawPolygon` with `mode: 'line'` for a closed outline.
+
+#### Parameters
+
+##### points
+
+[`Vec2`](../type-aliases/Vec2.md)[]
+
+Two or more `[x, y]` points in frame pixels (at most 4096).
+
+##### opts?
+
+[`DrawLineOptions`](DrawLineOptions.md)
+
+Optional color, width, join, miter limit, cap, and blend.
 
 #### Returns
 
@@ -532,8 +562,8 @@ System whose live particles to draw.
 
 > **drawPolygon**(`points`, `opts?`): `void`
 
-Record one filled simple polygon. Concave polygons are supported;
-self-intersecting input is not.
+Record one simple polygon, filled by default or stroked closed in line
+mode. Concave polygons are supported; self-intersecting input is not.
 
 #### Parameters
 
@@ -547,7 +577,7 @@ Polygon points in frame pixels.
 
 [`DrawShapeOptions`](DrawShapeOptions.md)
 
-Optional color, transform, pivot, and blend.
+Optional mode, color, transform, pivot, stroke controls, and blend.
 
 #### Returns
 
@@ -637,7 +667,7 @@ Texture-pixel region to sample; defaults to the full texture.
 
 > **drawRect**(`x`, `y`, `width`, `height`, `opts?`): `void`
 
-Record one filled rectangle.
+Record one rectangle, filled by default or stroked in line mode.
 
 #### Parameters
 
@@ -669,7 +699,7 @@ Rectangle height in frame pixels (finite; ≤ 0 is a no-op).
 
 [`DrawShapeOptions`](DrawShapeOptions.md)
 
-Optional color, transform, pivot, and blend.
+Optional mode, color, transform, pivot, stroke controls, and blend.
 
 #### Returns
 

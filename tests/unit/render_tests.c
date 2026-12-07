@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../test_support.h"
 
@@ -4064,6 +4065,563 @@ static int shape_target_sinkless(void) {
     return 0;
 }
 
+/* ------------------------------------------------- 2D shape line mode (tier 2) */
+
+static const efx_shape_vertex *shape_pool_at(int *count) {
+    return efx_render_shape_vertices(count);
+}
+
+static float max_radius_near(const efx_shape_vertex *v, int count, float cx,
+                             float cy, float maxd) {
+    float best = 0.0f;
+    for (int i = 0; i < count; i++) {
+        float dx = v[i].x - cx;
+        float dy = v[i].y - cy;
+        float d2 = dx * dx + dy * dy;
+        if (d2 <= maxd * maxd) {
+            float d = sqrtf(d2);
+            if (d > best) best = d;
+        }
+    }
+    return best;
+}
+
+/* unit direction of the outer miter bisector at the middle vertex of a
+ * three-point V path (the side that bevels when the limit is exceeded) */
+static void outer_bisector(const float *pts, float *ux, float *uy) {
+    float d0x = pts[2] - pts[0], d0y = pts[3] - pts[1];
+    float d1x = pts[4] - pts[2], d1y = pts[5] - pts[3];
+    float l0 = sqrtf(d0x * d0x + d0y * d0y);
+    float l1 = sqrtf(d1x * d1x + d1y * d1y);
+    d0x /= l0;
+    d0y /= l0;
+    d1x /= l1;
+    d1y /= l1;
+    float n0x = d0y, n0y = -d0x;
+    float n1x = d1y, n1y = -d1x;
+    float cross = d1x * d0y - d0x * d1y;
+    float sign = cross > 0.0f ? -1.0f : 1.0f;
+    float ax = (n0x + n1x) * 0.5f * sign;
+    float ay = (n0y + n1y) * 0.5f * sign;
+    float len = sqrtf(ax * ax + ay * ay);
+    *ux = ax / len;
+    *uy = ay / len;
+}
+
+static float max_outer_radius_near(const efx_shape_vertex *v, int count,
+                                   float cx, float cy, float maxd, float ux,
+                                   float uy) {
+    float best = 0.0f;
+    for (int i = 0; i < count; i++) {
+        float dx = v[i].x - cx;
+        float dy = v[i].y - cy;
+        float d2 = dx * dx + dy * dy;
+        if (d2 > maxd * maxd || dx * ux + dy * uy < -0.001f) {
+            continue;
+        }
+        float d = sqrtf(d2);
+        if (d > best) best = d;
+    }
+    return best;
+}
+
+static void stroke_bounds(const efx_shape_vertex *v, int count, float *minx,
+                          float *miny, float *maxx, float *maxy) {
+    *minx = *maxx = v[0].x;
+    *miny = *maxy = v[0].y;
+    for (int i = 1; i < count; i++) {
+        if (v[i].x < *minx) *minx = v[i].x;
+        if (v[i].x > *maxx) *maxx = v[i].x;
+        if (v[i].y < *miny) *miny = v[i].y;
+        if (v[i].y > *maxy) *maxy = v[i].y;
+    }
+}
+
+static int stroke_path_normalization(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    efx_stroke_style miter = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                              EFX_STROKE_CAP_BUTT};
+    float raw[6] = {0, 0, 100, 0, 100, 100};
+    float dup[10] = {0, 0, 0, 0, 100, 0, 100, 0, 100, 100};
+    int before = 0;
+    shape_pool_at(&before);
+    if (efx_render_shape_polyline(raw, 3, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("raw polyline");
+    int after_raw = 0;
+    shape_pool_at(&after_raw);
+    if (efx_render_shape_polyline(dup, 5, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("dup polyline");
+    int after_dup = 0;
+    const efx_shape_vertex *v = shape_pool_at(&after_dup);
+    if (after_raw <= before || after_dup <= after_raw)
+        return fail("polyline vertices");
+    if (after_raw - before != after_dup - after_raw)
+        return fail("duplicate point count");
+    if (memcmp(&v[before], &v[after_raw],
+               (size_t)(after_raw - before) * sizeof(*v)) != 0)
+        return fail("duplicate points changed geometry");
+
+    /* closed paths normalize winding: clockwise and counter-clockwise produce
+     * the same stroke stream */
+    float ccw[8] = {0, 0, 100, 0, 100, 100, 0, 100};
+    float cw[8] = {0, 0, 0, 100, 100, 100, 100, 0};
+    int before_ccw = 0;
+    shape_pool_at(&before_ccw);
+    if (efx_render_shape_polygon_stroke(ccw, 4, NULL, 0, 1, 0, 0, 0, &miter,
+                                        EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("ccw polygon stroke");
+    int after_ccw = 0;
+    shape_pool_at(&after_ccw);
+    if (efx_render_shape_polygon_stroke(cw, 4, NULL, 0, 1, 0, 0, 0, &miter,
+                                        EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("cw polygon stroke");
+    int after_cw = 0;
+    v = shape_pool_at(&after_cw);
+    float ccw_area = tri_area_sum(&v[before_ccw], after_ccw - before_ccw);
+    float cw_area = tri_area_sum(&v[after_ccw], after_cw - after_ccw);
+    if (fabsf(ccw_area - cw_area) > 0.01f)
+        return fail("winding changed area");
+    float ax0, ay0, ax1, ay1, bx0, by0, bx1, by1;
+    stroke_bounds(&v[before_ccw], after_ccw - before_ccw, &ax0, &ay0, &ax1,
+                  &ay1);
+    stroke_bounds(&v[after_ccw], after_cw - after_ccw, &bx0, &by0, &bx1, &by1);
+    if (fabsf(ax0 - bx0) > 0.001f || fabsf(ay0 - by0) > 0.001f ||
+        fabsf(ax1 - bx1) > 0.001f || fabsf(ay1 - by1) > 0.001f)
+        return fail("winding changed bounds");
+
+    /* collapsed paths are no-ops; malformed input is rejected */
+    /* a repeated closing point on drawLine is a duplicate endpoint, not a
+     * closed-path request: the open path is unchanged */
+    float open3[6] = {0, 0, 100, 0, 100, 100};
+    float open4[8] = {0, 0, 100, 0, 100, 100, 0, 0};
+    int before_open = after_cw;
+    if (efx_render_shape_polyline(open3, 3, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("open path");
+    int after_open = 0;
+    shape_pool_at(&after_open);
+    if (efx_render_shape_polyline(open4, 4, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("repeated open endpoint");
+    int after_open4 = 0;
+    v = shape_pool_at(&after_open4);
+    if (after_open - before_open != after_open4 - after_open)
+        return fail("repeated endpoint count");
+    if (memcmp(&v[before_open], &v[after_open],
+               (size_t)(after_open - before_open) * sizeof(*v)) != 0)
+        return fail("repeated endpoint changed line");
+
+    int before_noop = after_open4;
+    float same[4] = {5, 5, 5, 5};
+    if (efx_render_shape_polyline(same, 2, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("collapsed line rc");
+    float collinear[6] = {0, 0, 10, 0, 20, 0};
+    if (efx_render_shape_polygon_stroke(collinear, 3, NULL, 0, 1, 0, 0, 0,
+                                        &miter,
+                                        EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("collapsed polygon rc");
+    int after_noop = 0;
+    shape_pool_at(&after_noop);
+    if (after_noop != before_noop) return fail("collapsed path recorded");
+    float one[2] = {1, 2};
+    if (efx_render_shape_polyline(one, 1, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_ERR_ARG)
+        return fail("one-point line accepted");
+    float bad[4] = {0, 0, 10, INFINITY};
+    if (efx_render_shape_polyline(bad, 2, NULL, &miter,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_ERR_ARG)
+        return fail("non-finite line accepted");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int stroke_rect_area(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    efx_stroke_style s = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                          EFX_STROKE_CAP_BUTT};
+    int before = 0;
+    shape_pool_at(&before);
+    if (efx_render_shape_rect_stroke(10, 20, 100, 40, NULL, 0, 1, 0, 0, 0, &s,
+                                     EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("rect stroke rc");
+    int after = 0;
+    const efx_shape_vertex *v = shape_pool_at(&after);
+    int n = after - before;
+    if (n <= 0) return fail("rect stroke vertices");
+    int recs = 0;
+    const efx_record *r = efx_render_records(&recs);
+    if (recs != 1 || r[0].type != EFX_RECORD_TRIANGLES)
+        return fail("rect stroke record");
+    if (!feq(r[0].u.triangles.frame_w, 640) ||
+        !feq(r[0].u.triangles.frame_h, 480))
+        return fail("rect stroke frame");
+    float minx, miny, maxx, maxy;
+    stroke_bounds(&v[before], n, &minx, &miny, &maxx, &maxy);
+    if (fabsf(minx - 8) > 0.001f || fabsf(miny - 18) > 0.001f ||
+        fabsf(maxx - 112) > 0.001f || fabsf(maxy - 62) > 0.001f)
+        return fail("rect stroke bounds");
+    /* centered band on a closed rectangle: outer area - inner area */
+    if (fabsf(tri_area_sum(&v[before], n) - 1120.0f) > 0.05f)
+        return fail("rect stroke area");
+    /* the default fill path is still exactly two triangles */
+    before = after;
+    if (efx_render_shape_rect(10, 20, 100, 40, NULL, 0, 1, 0, 0, 0,
+                              EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("fill still works");
+    v = shape_pool_at(&after);
+    if (after - before != 6) return fail("fill vertex count changed");
+    if (fabsf(tri_area_sum(&v[before], 6) - 4000.0f) > 0.01f)
+        return fail("fill area changed");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int stroke_miter_limits(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    efx_stroke_style m4 = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                           EFX_STROKE_CAP_BUTT};
+    efx_stroke_style m10 = {4.0f, EFX_STROKE_JOIN_MITER, 10.0f,
+                            EFX_STROKE_CAP_BUTT};
+    efx_stroke_style bevel = {4.0f, EFX_STROKE_JOIN_BEVEL, 4.0f,
+                              EFX_STROKE_CAP_BUTT};
+    float v90[6] = {-100, 0, 0, 0, 0, 100};
+    float v45[6] = {-100, 0, 0, 0, -70.710678f, 70.710678f};
+    float v20[6] = {-100, 0, 0, 0, -93.969262f, 34.202014f};
+    struct {
+        const float *pts;
+        const efx_stroke_style *s;
+        float want;
+    } rows[] = {
+        {v90, &m4, 2.0f * 1.41421356f},  /* 90 deg, miter */
+        {v45, &m4, 2.0f * 2.61312593f},  /* 45 deg, miter */
+        {v20, &m4, 2.0f},                /* 20 deg, limit 4 bevels */
+        {v20, &m10, 2.0f * 5.75877048f}, /* 20 deg, limit 10 miters */
+        {v90, &bevel, 2.0f},             /* explicit bevel */
+    };
+    for (int i = 0; i < 5; i++) {
+        int before = 0;
+        shape_pool_at(&before);
+        if (efx_render_shape_polyline(rows[i].pts, 3, NULL, rows[i].s,
+                                      EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+            return fail("miter polyline rc");
+        int after = 0;
+        const efx_shape_vertex *v = shape_pool_at(&after);
+        float ux, uy;
+        outer_bisector(rows[i].pts, &ux, &uy);
+        float got = max_outer_radius_near(&v[before], after - before, 0, 0,
+                                          30.0f, ux, uy);
+        if (fabsf(got - rows[i].want) > 0.01f) {
+            fprintf(stderr, "miter row %d: got %f want %f\n", i, got,
+                    rows[i].want);
+            return fail("miter ratio geometry");
+        }
+        /* the same matrix of limits on a closed rectangle keeps every corner
+         * sharp at the default limit */
+    }
+    int before = 0;
+    shape_pool_at(&before);
+    if (efx_render_shape_rect_stroke(0, 0, 100, 100, NULL, 0, 1, 0, 0, 0, &m4,
+                                     EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("miter rectangle rc");
+    int after = 0;
+    const efx_shape_vertex *v = shape_pool_at(&after);
+    float got = max_radius_near(&v[before], after - before, 100, 0, 20.0f);
+    if (fabsf(got - 2.0f * 1.41421356f) > 0.01f)
+        return fail("rect corner miter");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int stroke_caps(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    efx_stroke_style butt = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                             EFX_STROKE_CAP_BUTT};
+    efx_stroke_style square = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                               EFX_STROKE_CAP_SQUARE};
+    float line[4] = {10, 20, 110, 20};
+    int before = 0;
+    shape_pool_at(&before);
+    if (efx_render_shape_polyline(line, 2, NULL, &butt,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("butt line rc");
+    int after_butt = 0;
+    const efx_shape_vertex *v = shape_pool_at(&after_butt);
+    float minx, miny, maxx, maxy;
+    stroke_bounds(&v[before], after_butt - before, &minx, &miny, &maxx, &maxy);
+    if (fabsf(minx - 10) > 0.001f || fabsf(maxx - 110) > 0.001f ||
+        fabsf(miny - 18) > 0.001f || fabsf(maxy - 22) > 0.001f)
+        return fail("butt cap bounds");
+    if (fabsf(tri_area_sum(&v[before], after_butt - before) - 400.0f) > 0.01f)
+        return fail("butt cap area");
+    int before_sq = after_butt;
+    if (efx_render_shape_polyline(line, 2, NULL, &square,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("square line rc");
+    int after_sq = 0;
+    v = shape_pool_at(&after_sq);
+    stroke_bounds(&v[before_sq], after_sq - before_sq, &minx, &miny, &maxx,
+                  &maxy);
+    if (fabsf(minx - 8) > 0.001f || fabsf(maxx - 112) > 0.001f)
+        return fail("square cap bounds");
+    if (fabsf(tri_area_sum(&v[before_sq], after_sq - before_sq) - 416.0f) >
+        0.01f)
+        return fail("square cap area");
+
+    /* multi-point polyline: joins at the interior vertex, caps only at ends */
+    float l[6] = {0, 0, 100, 0, 100, 100};
+    float ldup[10] = {0, 0, 0, 0, 100, 0, 100, 0, 100, 100};
+    int before_l = after_sq;
+    if (efx_render_shape_polyline(l, 3, NULL, &butt,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("polyline rc");
+    int after_l = 0;
+    shape_pool_at(&after_l);
+    if (fabsf(tri_area_sum(&v[before_l], after_l - before_l) - 800.0f) >
+        0.05f)
+        return fail("polyline area");
+    int before_ldup = after_l;
+    if (efx_render_shape_polyline(ldup, 5, NULL, &butt,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("duplicate polyline rc");
+    int after_ldup = 0;
+    v = shape_pool_at(&after_ldup);
+    if (after_ldup - before_ldup != after_l - before_l)
+        return fail("duplicate line count");
+    if (memcmp(&v[before_l], &v[before_ldup],
+               (size_t)(after_l - before_l) * sizeof(*v)) != 0)
+        return fail("duplicate line geometry");
+
+    /* width <= 0 is a no-op; malformed stroke settings are rejected */
+    efx_stroke_style zero = {0.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                             EFX_STROKE_CAP_BUTT};
+    int before_noop = after_ldup;
+    if (efx_render_shape_polyline(line, 2, NULL, &zero,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("zero width rc");
+    int after_noop = 0;
+    shape_pool_at(&after_noop);
+    if (after_noop != before_noop) return fail("zero width recorded");
+    efx_stroke_style bad_join = {4.0f, 7, 4.0f, EFX_STROKE_CAP_BUTT};
+    efx_stroke_style bad_cap = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f, 7};
+    efx_stroke_style bad_limit = {4.0f, EFX_STROKE_JOIN_MITER, 0.5f,
+                                  EFX_STROKE_CAP_BUTT};
+    if (efx_render_shape_polyline(line, 2, NULL, &bad_join,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_ERR_ARG)
+        return fail("unknown join accepted");
+    if (efx_render_shape_polyline(line, 2, NULL, &bad_cap,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_ERR_ARG)
+        return fail("unknown cap accepted");
+    if (efx_render_shape_polyline(line, 2, NULL, &bad_limit,
+                                  EFX_BLEND_INHERIT) != EFX_RENDER_ERR_ARG)
+        return fail("small miter limit accepted");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int stroke_overwide(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    efx_stroke_style s = {20.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                          EFX_STROKE_CAP_BUTT};
+    int before = 0;
+    shape_pool_at(&before);
+    if (efx_render_shape_rect_stroke(10, 10, 20, 10, NULL, 0, 1, 0, 0, 0, &s,
+                                     EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("overwide rect rc");
+    int after_rect = 0;
+    const efx_shape_vertex *v = shape_pool_at(&after_rect);
+    float minx, miny, maxx, maxy;
+    stroke_bounds(&v[before], after_rect - before, &minx, &miny, &maxx, &maxy);
+    if (fabsf(minx - 0) > 0.001f || fabsf(miny - 0) > 0.001f ||
+        fabsf(maxx - 40) > 0.001f || fabsf(maxy - 30) > 0.001f)
+        return fail("overwide rect bounds");
+    if (fabsf(tri_area_sum(&v[before], after_rect - before) - 1200.0f) > 0.01f)
+        return fail("overwide rect area");
+    int before_circle = after_rect;
+    if (efx_render_shape_circle_stroke(100, 100, 10, 32, NULL, 0, 1, 0, 0, 0,
+                                       &s,
+                                       EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("overwide circle rc");
+    int after_circle = 0;
+    v = shape_pool_at(&after_circle);
+    stroke_bounds(&v[before_circle], after_circle - before_circle, &minx,
+                  &miny, &maxx, &maxy);
+    if (fabsf(minx - 80) > 0.001f || fabsf(maxx - 120) > 0.001f ||
+        fabsf(miny - 80) > 0.001f || fabsf(maxy - 120) > 0.001f)
+        return fail("overwide circle bounds");
+    float area = tri_area_sum(&v[before_circle], after_circle - before_circle);
+    if (area < 1200.0f || area > 1300.0f) return fail("overwide circle area");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int stroke_transform(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    efx_stroke_style s = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                          EFX_STROKE_CAP_BUTT};
+    int before = 0;
+    shape_pool_at(&before);
+    int rc = efx_render_shape_rect_stroke(10, 20, 100, 40, NULL, 90, 2, 0, 0,
+                                          0, &s, EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("transform rect rc");
+    int after = 0;
+    const efx_shape_vertex *v = shape_pool_at(&after);
+    int n = after - before;
+    if (fabsf(tri_area_sum(&v[before], n) - 4480.0f) > 0.2f)
+        return fail("transform rect area");
+    efx_affine m = efx_quad_matrix(10, 20, 50, 20, 90, 2);
+    float corners[8] = {-2, -2, 102, -2, 102, 42, -2, 42};
+    float exmin = 1e9f, eymin = 1e9f, exmax = -1e9f, eymax = -1e9f;
+    for (int i = 0; i < 4; i++) {
+        float x = m.a * corners[i * 2] + m.c * corners[i * 2 + 1] + m.tx;
+        float y = m.b * corners[i * 2] + m.d * corners[i * 2 + 1] + m.ty;
+        if (x < exmin) exmin = x;
+        if (x > exmax) exmax = x;
+        if (y < eymin) eymin = y;
+        if (y > eymax) eymax = y;
+    }
+    float minx, miny, maxx, maxy;
+    stroke_bounds(&v[before], n, &minx, &miny, &maxx, &maxy);
+    if (fabsf(minx - exmin) > 0.002f || fabsf(miny - eymin) > 0.002f ||
+        fabsf(maxx - exmax) > 0.002f || fabsf(maxy - eymax) > 0.002f)
+        return fail("transform rect bounds");
+
+    /* explicit origin pivots the whole stroke, including its width */
+    int before2 = after;
+    rc = efx_render_shape_rect_stroke(10, 20, 100, 40, NULL, 90, 2, 0, 0, 1,
+                                      &s, EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("origin rect rc");
+    int after2 = 0;
+    v = shape_pool_at(&after2);
+    m = efx_quad_matrix(10, 20, 0, 0, 90, 2);
+    exmin = eymin = 1e9f;
+    exmax = eymax = -1e9f;
+    for (int i = 0; i < 4; i++) {
+        float x = m.a * corners[i * 2] + m.c * corners[i * 2 + 1] + m.tx;
+        float y = m.b * corners[i * 2] + m.d * corners[i * 2 + 1] + m.ty;
+        if (x < exmin) exmin = x;
+        if (x > exmax) exmax = x;
+        if (y < eymin) eymin = y;
+        if (y > eymax) eymax = y;
+    }
+    stroke_bounds(&v[before2], after2 - before2, &minx, &miny, &maxx, &maxy);
+    if (fabsf(minx - exmin) > 0.002f || fabsf(miny - eymin) > 0.002f ||
+        fabsf(maxx - exmax) > 0.002f || fabsf(maxy - eymax) > 0.002f)
+        return fail("origin rect bounds");
+
+    /* circle and polygon strokes use the same local-space transform */
+    int before3 = after2;
+    rc = efx_render_shape_circle_stroke(100, 100, 20, 32, NULL, 0, 2, 0, 0, 0,
+                                        &s, EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("transform circle rc");
+    int after3 = 0;
+    v = shape_pool_at(&after3);
+    stroke_bounds(&v[before3], after3 - before3, &minx, &miny, &maxx, &maxy);
+    /* the 32-gon miter join pushes the outer radius to
+     * (radius + halfWidth / cos(pi/32)) * scale */
+    float outer = (20.0f + 2.0f / cosf((float)M_PI / 32.0f)) * 2.0f;
+    if (fabsf(minx - (100 - outer)) > 0.03f ||
+        fabsf(maxx - (100 + outer)) > 0.03f ||
+        fabsf(miny - (100 - outer)) > 0.03f ||
+        fabsf(maxy - (100 + outer)) > 0.03f)
+        return fail("transform circle bounds");
+    float carea = tri_area_sum(&v[before3], after3 - before3);
+    if (carea < 1950.0f || carea > 2050.0f) return fail("transform circle area");
+
+    int before4 = after3;
+    float square[8] = {0, 0, 100, 0, 100, 100, 0, 100};
+    rc = efx_render_shape_polygon_stroke(square, 4, NULL, 0, 2, 0, 0, 0, &s,
+                                         EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("transform polygon rc");
+    int after4 = 0;
+    v = shape_pool_at(&after4);
+    float parea = tri_area_sum(&v[before4], after4 - before4);
+    if (fabsf(parea - 6400.0f) > 0.2f)
+        return fail("transform polygon area");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int stroke_snapshot_order(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_camera2d cam1 = {640, 480, 320, 240, 2, 0};
+    efx_render_set_camera(&cam1);
+    efx_render_begin_frame();
+    efx_stroke_style s = {4.0f, EFX_STROKE_JOIN_MITER, 4.0f,
+                          EFX_STROKE_CAP_BUTT};
+    if (efx_render_shape_rect_stroke(10, 20, 40, 20, NULL, 0, 1, 0, 0, 0, &s,
+                                     EFX_BLEND_ADDITIVE) != EFX_RENDER_OK)
+        return fail("snapshot stroke 1");
+    efx_camera2d cam2 = {640, 480, 100, 100, 1, 0};
+    efx_render_set_camera(&cam2);
+    if (efx_render_shape_rect_stroke(10, 20, 40, 20, NULL, 0, 1, 0, 0, 0, &s,
+                                     EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("snapshot stroke 2");
+    int recs = 0;
+    const efx_record *r = efx_render_records(&recs);
+    if (recs != 2) return fail("snapshot records");
+    if (r[0].u.triangles.blend != EFX_BLEND_ADDITIVE ||
+        r[1].u.triangles.blend != EFX_BLEND_ALPHA)
+        return fail("stroke blend snapshot");
+    int vn = 0;
+    const efx_shape_vertex *v = efx_render_shape_vertices(&vn);
+    efx_affine view1 = efx_camera_matrix(&cam1, 640, 480);
+    efx_affine model = efx_quad_matrix(10, 20, 20, 10, 0, 1);
+    /* local (-2,-2) is the first strip vertex of the mitered rectangle */
+    float wx = model.a * -2 + model.c * -2 + model.tx;
+    float wy = model.b * -2 + model.d * -2 + model.ty;
+    if (!feq(v[0].x, view1.a * wx + view1.c * wy + view1.tx) ||
+        !feq(v[0].y, view1.b * wx + view1.d * wy + view1.ty))
+        return fail("stroke camera snapshot 1");
+    efx_affine view2 = efx_camera_matrix(&cam2, 640, 480);
+    /* second record starts at the first record's vertex count */
+    int off = r[0].u.triangles.vertex_count;
+    if (!feq(v[off].x, view2.a * wx + view2.c * wy + view2.tx) ||
+        !feq(v[off].y, view2.b * wx + view2.d * wy + view2.ty))
+        return fail("stroke camera snapshot 2");
+
+    /* painter's order: records keep their insertion order */
+    efx_render_begin_frame();
+    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4,
+                    EFX_BLEND_INHERIT);
+    if (efx_render_shape_rect_stroke(20, 0, 8, 8, NULL, 0, 1, 0, 0, 0, &s,
+                                     EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("order stroke");
+    efx_render_quad(40, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4,
+                    EFX_BLEND_INHERIT);
+    r = efx_render_records(&recs);
+    if (recs != 3) return fail("order record count");
+    if (r[0].type != EFX_RECORD_QUAD || r[1].type != EFX_RECORD_TRIANGLES ||
+        r[2].type != EFX_RECORD_QUAD)
+        return fail("stroke painter order");
+    if (!(r[0].sort_key < r[1].sort_key && r[1].sort_key < r[2].sort_key))
+        return fail("stroke sort keys");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
 static const efx_test_case cases[] = {
     EFX_CASE(compose_camera),
     EFX_CASE(compose_quad),
@@ -4086,6 +4644,13 @@ static const efx_test_case cases[] = {
     EFX_CASE(shape_target_sinkless),
     EFX_CASE(shape_batching),
     EFX_CASE(shape_budget),
+    EFX_CASE(stroke_path_normalization),
+    EFX_CASE(stroke_rect_area),
+    EFX_CASE(stroke_miter_limits),
+    EFX_CASE(stroke_caps),
+    EFX_CASE(stroke_overwide),
+    EFX_CASE(stroke_transform),
+    EFX_CASE(stroke_snapshot_order),
     EFX_CASE(meshdata_validation),
     EFX_CASE(meshdata_skinning),
     EFX_CASE(mesh_lifecycle),

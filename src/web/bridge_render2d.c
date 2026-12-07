@@ -146,13 +146,23 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_imagedata_height(int id) {
     return s ? s->h : 0;
 }
 
-/* 2D shape fills (tier 1): normalized values arrive from the shared prelude;
- * returns an EFX_RENDER_* code the JS wrapper maps to an exception. */
+/* 2D shape fills/strokes (tiers 1/2): normalized values arrive from the shared
+ * prelude; returns an EFX_RENDER_* code the JS wrapper maps to an exception. */
 EMSCRIPTEN_KEEPALIVE int efx_bridge_shape_rect(
     float x, float y, float w, float h, float cr, float cg, float cb, float ca,
     float rotation, float scale, float ox, float oy, int has_origin,
-    int blend) {
+    int blend, int mode, float line_width, int join, float miter_limit) {
     float color[4] = {cr, cg, cb, ca};
+    if (mode == EFX_SHAPE_MODE_LINE) {
+        efx_stroke_style stroke = {line_width, join, miter_limit,
+                                   EFX_STROKE_CAP_BUTT};
+        return efx_render_shape_rect_stroke(x, y, w, h, color, rotation, scale,
+                                            ox, oy, has_origin, &stroke,
+                                            blend);
+    }
+    if (mode != EFX_SHAPE_MODE_FILL) {
+        return EFX_RENDER_ERR_ARG;
+    }
     return efx_render_shape_rect(x, y, w, h, color, rotation, scale, ox, oy,
                                  has_origin, blend);
 }
@@ -160,8 +170,18 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_shape_rect(
 EMSCRIPTEN_KEEPALIVE int efx_bridge_shape_circle(
     float x, float y, float radius, int segments, float cr, float cg, float cb,
     float ca, float rotation, float scale, float ox, float oy, int has_origin,
-    int blend) {
+    int blend, int mode, float line_width, int join, float miter_limit) {
     float color[4] = {cr, cg, cb, ca};
+    if (mode == EFX_SHAPE_MODE_LINE) {
+        efx_stroke_style stroke = {line_width, join, miter_limit,
+                                   EFX_STROKE_CAP_BUTT};
+        return efx_render_shape_circle_stroke(x, y, radius, segments, color,
+                                              rotation, scale, ox, oy,
+                                              has_origin, &stroke, blend);
+    }
+    if (mode != EFX_SHAPE_MODE_FILL) {
+        return EFX_RENDER_ERR_ARG;
+    }
     return efx_render_shape_circle(x, y, radius, segments, color, rotation,
                                    scale, ox, oy, has_origin, blend);
 }
@@ -169,8 +189,26 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_shape_circle(
 EMSCRIPTEN_KEEPALIVE int efx_bridge_shape_polygon(
     const float *points, int count, float cr, float cg, float cb, float ca,
     float rotation, float scale, float ox, float oy, int has_origin,
-    int blend) {
+    int blend, int mode, float line_width, int join, float miter_limit) {
     float color[4] = {cr, cg, cb, ca};
+    if (mode == EFX_SHAPE_MODE_LINE) {
+        efx_stroke_style stroke = {line_width, join, miter_limit,
+                                   EFX_STROKE_CAP_BUTT};
+        return efx_render_shape_polygon_stroke(points, count, color, rotation,
+                                               scale, ox, oy, has_origin,
+                                               &stroke, blend);
+    }
+    if (mode != EFX_SHAPE_MODE_FILL) {
+        return EFX_RENDER_ERR_ARG;
+    }
     return efx_render_shape_polygon(points, count, color, rotation, scale, ox,
                                     oy, has_origin, blend);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_shape_line(
+    const float *points, int count, float cr, float cg, float cb, float ca,
+    float line_width, int join, float miter_limit, int cap, int blend) {
+    float color[4] = {cr, cg, cb, ca};
+    efx_stroke_style stroke = {line_width, join, miter_limit, cap};
+    return efx_render_shape_polyline(points, count, color, &stroke, blend);
 }
