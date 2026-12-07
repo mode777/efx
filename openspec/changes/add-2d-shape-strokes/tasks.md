@@ -86,7 +86,7 @@
   verification server with the documented llvmpipe recipe. Verify:
   `ctest -R '^golden_shapes2d_stroke$'` passes; the tier-1 fill golden and all
   existing goldens are unchanged.
-- [ ] 5.2 Run the native and web golden comparisons, portable scripts, `ctest`,
+- [x] 5.2 Run the native and web golden comparisons, portable scripts, `ctest`,
   and `npx openspec validate "add-2d-shape-strokes" --type change --strict`;
   then commit, push, run `python3 tools/verify_remote.py all <branch>`, dispatch
   the four-target gate, and fix until green. Verify: all four targets pass and
