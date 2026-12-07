@@ -19,9 +19,9 @@
 
 ## 4. Smoke and deployment checks
 
-- [ ] 4.1 Add `smoke_showcase_typescript` to `tests/CMakeLists.txt`; verify it passes under the native player (and covers the `--root` sample directory).
-- [ ] 4.2 Add an explicit TypeScript-showcase click to `tools/run_gallery_smoke.mjs` (like the AO and mesh-swarm cases); verify the built gallery smoke reports the sample runs with no console/page errors.
-- [ ] 4.3 Add `check:ts-samples` to the CI samples job and the Pages deploy workflow; verify both workflow files are syntactically valid and the check runs on a clean checkout.
+- [x] 4.1 Add `smoke_showcase_typescript` to `tests/CMakeLists.txt`; verify it passes under the native player (and covers the `--root` sample directory).
+- [x] 4.2 Add an explicit TypeScript-showcase click to `tools/run_gallery_smoke.mjs` (like the AO and mesh-swarm cases); verify the built gallery smoke reports the sample runs with no console/page errors.
+- [x] 4.3 Add `check:ts-samples` to the CI samples job and the Pages deploy workflow; verify both workflow files are syntactically valid and the check runs on a clean checkout.
 
 ## 5. Verification
 
