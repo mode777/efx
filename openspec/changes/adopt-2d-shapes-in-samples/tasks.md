@@ -59,7 +59,7 @@
   `npm --prefix gallery run check`, `npm --prefix gallery run build`. Verify:
   `gallery/src/samples/generated.json` contains only the expected sample-source
   changes, the sample set/assets are unchanged, and the build passes.
-- [ ] 5.2 Run the migrated samples through their player smoke cases and the
+- [x] 5.2 Run the migrated samples through their player smoke cases and the
   headless gallery smoke (`node tools/run_gallery_smoke.mjs` after the player
   and gallery build); add a player smoke case for any migrated sample that has
   no existing case. Verify: every migrated sample boots, the game-sample loop
