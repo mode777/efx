@@ -11,30 +11,54 @@
 
   let selectedId: string | null = $state(samples.length ? samples[0].id : null);
   let editorCode: string = $state(samples.length ? samples[0].source : '');
+  let runtimeCode: string = $state(
+    samples.length ? (samples[0].runtime ?? samples[0].source) : ''
+  );
   let runId = $state(0);
   let error: string | null = $state(null);
+  let transpileTs: (() => Promise<string>) | null = $state(null);
 
   const selected = $derived(samples.find((s) => s.id === selectedId) ?? null);
   const frameAssets = $derived(selected?.assets ?? null);
+  const editorFiles = $derived(selected?.files ?? []);
+  const editorLanguage = $derived(selected?.language ?? 'javascript');
 
   function select(sample: Sample) {
     selectedId = sample.id;
     editorCode = sample.source;
+    runtimeCode = sample.runtime ?? sample.source;
     error = null;
     runId++;
   }
 
-  function run() {
+  async function run() {
     error = null;
-    runId++;
+    try {
+      let code = editorCode;
+      if (selected?.language === 'typescript') {
+        if (!transpileTs) {
+          throw new Error('TypeScript compiler is still loading; try Run again');
+        }
+        code = await transpileTs();
+      }
+      runtimeCode = code;
+      runId++;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
   }
 
   function reset() {
     if (selected) {
       editorCode = selected.source;
+      runtimeCode = selected.runtime ?? selected.source;
     }
     error = null;
     runId++;
+  }
+
+  function onEditorReady(transpile: () => Promise<string>) {
+    transpileTs = transpile;
   }
 </script>
 
@@ -54,7 +78,7 @@
       </header>
       <div class="screen">
         {#if selectedId}
-          <Frame code={editorCode} assets={frameAssets} {runId} onError={(m) => (error = m)} />
+          <Frame code={runtimeCode} assets={frameAssets} {runId} onError={(m) => (error = m)} />
         {/if}
       </div>
       {#if error}
@@ -66,13 +90,20 @@
 
     <section class="code panel">
       <header class="bar">
-        <span class="title">main.js</span>
+        <span class="title">{selected?.entry ?? 'main.js'}</span>
         <span class="spacer"></span>
         <button class="btn" onclick={reset}>Reset</button>
         <button class="btn primary" onclick={run}>Run</button>
       </header>
       <div class="editor-wrap">
-        <Editor value={editorCode} onChange={(v) => (editorCode = v)} dts={efxDts} />
+        <Editor
+          value={editorCode}
+          onChange={(v) => (editorCode = v)}
+          dts={efxDts}
+          language={editorLanguage}
+          files={editorFiles}
+          onReady={onEditorReady}
+        />
       </div>
     </section>
   </main>

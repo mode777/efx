@@ -172,8 +172,11 @@ try {
     async function setEditor(src) {
         return page.evaluate((code) => {
             const w = window;
-            if (w.monaco && w.monaco.editor && w.monaco.editor.getModels().length) {
-                w.monaco.editor.getModels()[0].setValue(code);
+            const models = w.monaco?.editor?.getModels?.() ?? [];
+            if (models.length) {
+                const main =
+                    models.find((m) => /\/(main\.ts|main\.js)$/.test(m.uri.path)) ?? models[0];
+                main.setValue(code);
                 return 'monaco';
             }
             const t = document.querySelector('textarea.fallback');
@@ -197,28 +200,73 @@ try {
             if (run) run.click();
         });
     }
+    async function waitGlobal(name, expected, timeout = 10000) {
+        const deadline = Date.now() + timeout;
+        while (Date.now() < deadline) {
+            const frame = runner();
+            if (frame) {
+                const value = await frame
+                    .evaluate((key) => globalThis[key], name)
+                    .catch(() => undefined);
+                if (value === expected) return true;
+            }
+            await new Promise((r) => setTimeout(r, 150));
+        }
+        return false;
+    }
+    async function waitEditorEntry(entry, timeout = 5000) {
+        const deadline = Date.now() + timeout;
+        while (Date.now() < deadline) {
+            const ok = await page
+                .evaluate((expected) => {
+                    const title = document.querySelector('.code .bar .title');
+                    const models = window.monaco?.editor?.getModels?.() ?? [];
+                    return (
+                        title?.textContent?.trim() === expected &&
+                        models.some((m) => m.uri.path.endsWith('/' + expected))
+                    );
+                }, entry)
+                .catch(() => false);
+            if (ok) return true;
+            await new Promise((r) => setTimeout(r, 100));
+        }
+        return false;
+    }
+
+    // TypeScript authoring: the showcase must open as main.ts, and edits made
+    // in the TypeScript editor must be transpiled before the runner sees them.
+    const tsEditor = await waitEditorEntry('main.ts');
+    const tsLanguage = await page.evaluate(() => {
+        const model = window.monaco?.editor
+            ?.getModels?.()
+            .find((m) => m.uri.path.endsWith('/main.ts'));
+        return model?.getLanguageId() ?? '';
+    });
+    check(
+        tsEditor && tsLanguage === 'typescript',
+        `typescript editor shows main.ts (${tsLanguage || 'no model'})`
+    );
+
+    const tsEdited = await page.evaluate(() => {
+        const model = window.monaco?.editor
+            ?.getModels?.()
+            .find((m) => m.uri.path.endsWith('/main.ts'));
+        if (!model) return false;
+        model.setValue(
+            "globalThis.__ts_marker = 13;\nexport function update() {}\nexport function render() {}\n"
+        );
+        return true;
+    });
+    check(tsEdited, 'typescript main model is editable');
+    await clickRun();
+    check(await waitGlobal('__ts_marker', 13), 'edited TypeScript transpiles and runs');
 
     const editorKind = await setEditor(
         "globalThis.__edited_marker = 7;\nfunction update() {}\nfunction render() {}\n"
     );
     check(editorKind !== null, `editor surface present (${editorKind ?? 'none'})`);
     await clickRun();
-    const editedFrame = await waitBoot();
-    let editApplied = false;
-    if (editedFrame) {
-        // The runner may mount the selected sample's asset pack before it
-        // evaluates the edited source, so poll for the marker rather than
-        // sampling once right after boot.
-        const deadline = Date.now() + 8000;
-        while (Date.now() < deadline) {
-            editApplied = await editedFrame
-                .evaluate(() => globalThis.__edited_marker === 7)
-                .catch(() => false);
-            if (editApplied) break;
-            await new Promise((r) => setTimeout(r, 100));
-        }
-    }
-    check(editApplied, 'edited source runs after Run');
+    check(await waitGlobal('__edited_marker', 7), 'edited source runs after Run');
 
     // Compositor screenshot of the runner box should not be a single flat fill.
     try {
@@ -235,14 +283,16 @@ try {
     // (ADR 0043). The sample records both the onDown callback and the held
     // query into globals the smoke reads back.
     await setEditor(
-        "globalThis.__kb_event = false;\n" +
+        "globalThis.__kb_ready = true;\n" +
+            "globalThis.__kb_event = false;\n" +
             "globalThis.__kb_down = false;\n" +
             "efx.keyboard.onDown(function (e) { if (e.key === 'a') globalThis.__kb_event = true; });\n" +
             "function update() { if (efx.keyboard.isDown('a')) globalThis.__kb_down = true; }\n" +
             "function render() {}\n"
     );
     await clickRun();
-    const kbFrame = await waitBoot();
+    const kbReady = await waitGlobal('__kb_ready', true);
+    const kbFrame = kbReady ? runner() : null;
     check(!!kbFrame, 'keyboard sample boots');
     if (kbFrame) {
         const fbox = await page.evaluate(() => {
