@@ -64,7 +64,7 @@
   and gallery build); add a player smoke case for any migrated sample that has
   no existing case. Verify: every migrated sample boots, the game-sample loop
   passes, and there are no new console/page errors.
-- [ ] 5.3 Run the full gate path: `npx openspec validate
+- [x] 5.3 Run the full gate path: `npx openspec validate
   "adopt-2d-shapes-in-samples" --type change --strict`, commit, push, run
   `python3 tools/verify_remote.py all <branch>`, dispatch the four-target gate,
   and fix until green. Verify: all four targets pass and the diff contains no
