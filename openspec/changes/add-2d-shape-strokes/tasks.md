@@ -49,7 +49,7 @@
   validation. Regenerate `src/prelude/prelude.h`. Verify:
   `python3 tools/gen_prelude.py --check` passes and portable validation cases
   throw the canonical classes/messages.
-- [ ] 3.2 Add desktop prelude natives and Emscripten bridge exports that
+- [x] 3.2 Add desktop prelude natives and Emscripten bridge exports that
   forward normalized stroke options and point arrays to the same C shape
   functions. Verify: portable scripts record line-mode shapes and polylines
   through both runtimes and the error catalog is byte-identical.
@@ -59,7 +59,7 @@
 
 ## 4. Tests, docs, and ADR
 
-- [ ] 4.1 Extend `tests/scripts/s_2d_validation.js` and the error catalog with
+- [x] 4.1 Extend `tests/scripts/s_2d_validation.js` and the error catalog with
   line-mode defaults, miter/bevel/cap validation, polyline point validation,
   degenerate no-ops, and headless acceptance. Verify: the portable 2D case
   passes on both runtimes.
@@ -79,7 +79,7 @@
 
 ## 5. Golden and integration
 
-- [ ] 5.1 Add a `tests/goldens/shapes2d_stroke/` scene with a static camera,
+- [x] 5.1 Add a `tests/goldens/shapes2d_stroke/` scene with a static camera,
   a line-mode rectangle, a line-mode concave polygon with a mitered point and a
   beveled sharp point, a multi-point `drawLine` with square caps, and one
   translucent wide stroke over a background. Capture `golden.png` on the
