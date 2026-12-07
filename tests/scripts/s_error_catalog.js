@@ -58,6 +58,35 @@ C('2d.camera-frame2', function () { efx.graphics.setCamera2D({ frame: [0, 0] });
 C('2d.camera-frame3', function () { efx.graphics.setCamera2D({ frame: [10, 10, 10] }); });
 C('2d.blend-unknown', function () { efx.graphics.setBlendMode('nope'); });
 C('2d.blend-missing', function () { efx.graphics.setBlendMode(); });
+C('2d.shape-rect-few', function () { efx.graphics.drawRect(0, 0, 10); });
+C('2d.shape-rect-type', function () { efx.graphics.drawRect(0, 0, 'x', 10); });
+C('2d.shape-rect-inf', function () { efx.graphics.drawRect(0, 0, Infinity, 10); });
+C('2d.shape-rect-unknown', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { colour: [1, 1, 1, 1] });
+});
+C('2d.shape-rect-scale', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { scale: 0 });
+});
+C('2d.shape-rect-segments', function () {
+    efx.graphics.drawRect(0, 0, 10, 10, { segments: 8 });
+});
+C('2d.shape-circle-inf', function () { efx.graphics.drawCircle(0, 0, Infinity); });
+C('2d.shape-circle-seg-low', function () {
+    efx.graphics.drawCircle(0, 0, 5, { segments: 2 });
+});
+C('2d.shape-circle-seg-type', function () {
+    efx.graphics.drawCircle(0, 0, 5, { segments: '8' });
+});
+C('2d.shape-polygon-few', function () {
+    efx.graphics.drawPolygon([[0, 0], [1, 1]]);
+});
+C('2d.shape-polygon-point', function () {
+    efx.graphics.drawPolygon([[0, 0], [1], [2, 2]]);
+});
+C('2d.shape-polygon-inf', function () {
+    efx.graphics.drawPolygon([[0, 0], [1, 1], [2, Infinity]]);
+});
+C('2d.shape-polygon-type', function () { efx.graphics.drawPolygon('nope'); });
 C('2d.imagedata-short', function () {
     efx.graphics.createImageData(2, 2, [1, 2, 3]);
 });

@@ -470,7 +470,7 @@ void color_or_white(float out[4], const float color[4]) {
 int record_push(efx_record *rec) {
     rec->target = R.active_target;
     rec->sort_key = (uint32_t)R.record_count;
-    if ((size_t)(R.record_count + 1) * sizeof(efx_record) >
+    if (R.budget_used + sizeof(efx_record) >
         EFX_RENDER_RECORD_BUDGET_BYTES) {
         return EFX_RENDER_ERR_BUDGET;
     }
@@ -481,16 +481,13 @@ int record_push(efx_record *rec) {
         }
     }
     R.records[R.record_count++] = *rec;
+    R.budget_used += sizeof(efx_record);
     return EFX_RENDER_OK;
 }
 
-int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
-                    const float color[4], float rotation_deg, float scale,
-                    const float src_rect[4], int has_src,
-                    float origin_x, float origin_y, int blend_override) {
-    ensure_state();
-    /* F5a: the active render target is the rendering surface — the default
-       camera frame follows it exactly as it follows the window */
+/* current 2D frame extent and world->frame view (the active render target
+ * plays the window's role when no explicit frame is set) */
+static void current_2d_view(efx_affine *view, float *out_fw, float *out_fh) {
     int surf_w = 0, surf_h = 0;
     efx_render_surface_size(&surf_w, &surf_h);
     float fw = R.camera.frame_w > 0.0f
@@ -505,7 +502,31 @@ int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
     efx_camera2d cam = R.camera;
     cam.x = cx;
     cam.y = cy;
-    efx_affine view = efx_camera_matrix(&cam, fw, fh);
+    *view = efx_camera_matrix(&cam, fw, fh);
+    if (out_fw) {
+        *out_fw = fw;
+    }
+    if (out_fh) {
+        *out_fh = fh;
+    }
+}
+
+static uint32_t pack_rgba(const float c[4]) {
+    uint32_t r = (uint32_t)(c[0] * 255.0f + 0.5f);
+    uint32_t g = (uint32_t)(c[1] * 255.0f + 0.5f);
+    uint32_t b = (uint32_t)(c[2] * 255.0f + 0.5f);
+    uint32_t a = (uint32_t)(c[3] * 255.0f + 0.5f);
+    return (a << 24) | (b << 16) | (g << 8) | r;
+}
+
+int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
+                    const float color[4], float rotation_deg, float scale,
+                    const float src_rect[4], int has_src,
+                    float origin_x, float origin_y, int blend_override) {
+    ensure_state();
+    float fw = 0, fh = 0;
+    efx_affine view;
+    current_2d_view(&view, &fw, &fh);
     efx_affine model = efx_quad_matrix(x, y, origin_x, origin_y,
                                        rotation_deg, scale);
 
@@ -555,6 +576,84 @@ int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
     color_or_white(q->color, color);
     q->blend = (uint8_t)(blend_override < 0 ? R.blend : blend_override);
     return record_push(&rec);
+}
+
+/* record one flat-colored triangle batch. `xy` holds `vertex_count` 2D
+ * frame-space positions (three per triangle); the current camera view is
+ * applied at record time and the pack is stored in the frame vertex pool. */
+int efx_render_shape_triangles(const float *xy, int vertex_count,
+                               const float color[4], uint64_t texture,
+                               int blend_override) {
+    ensure_state();
+    if (!xy || vertex_count <= 0 || (vertex_count % 3) != 0) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    if (!texture) {
+        texture = efx_render_white_texture();
+        if (!texture) {
+            return EFX_RENDER_ERR_SINK;
+        }
+    }
+    if (texture == R.active_target) {
+        return EFX_RENDER_ERR_FEEDBACK;
+    }
+    size_t add = sizeof(efx_record) +
+                 (size_t)vertex_count * sizeof(efx_shape_vertex);
+    if (R.budget_used + add > EFX_RENDER_RECORD_BUDGET_BYTES) {
+        return EFX_RENDER_ERR_BUDGET;
+    }
+    int need = R.shape_vertex_count + vertex_count;
+    if (need < R.shape_vertex_count) {
+        return EFX_RENDER_ERR_BUDGET;
+    }
+    if (!pool_grow((void **)&R.shape_vertices, &R.shape_vertex_cap, need,
+                   sizeof(efx_shape_vertex), 256)) {
+        return EFX_RENDER_ERR_NOMEM;
+    }
+
+    float fw = 0, fh = 0;
+    efx_affine view;
+    current_2d_view(&view, &fw, &fh);
+    float c[4];
+    color_or_white(c, color);
+    uint32_t rgba = pack_rgba(c);
+    int first = R.shape_vertex_count;
+    for (int i = 0; i < vertex_count; i++) {
+        float x = xy[(size_t)i * 2];
+        float y = xy[(size_t)i * 2 + 1];
+        if (!isfinite(x) || !isfinite(y)) {
+            return EFX_RENDER_ERR_ARG;
+        }
+        efx_shape_vertex *v = &R.shape_vertices[first + i];
+        v->x = view.a * x + view.c * y + view.tx;
+        v->y = view.b * x + view.d * y + view.ty;
+        v->rgba = rgba;
+    }
+
+    efx_record rec;
+    memset(&rec, 0, sizeof(rec));
+    rec.type = EFX_RECORD_TRIANGLES;
+    efx_triangles_record *t = &rec.u.triangles;
+    t->first_vertex = first;
+    t->vertex_count = vertex_count;
+    t->frame_w = fw;
+    t->frame_h = fh;
+    t->texture = texture;
+    t->blend = (uint8_t)(blend_override < 0 ? R.blend : blend_override);
+    int rc = record_push(&rec);
+    if (rc != EFX_RENDER_OK) {
+        return rc;
+    }
+    R.shape_vertex_count = need;
+    R.budget_used += (size_t)vertex_count * sizeof(efx_shape_vertex);
+    return EFX_RENDER_OK;
+}
+
+const efx_shape_vertex *efx_render_shape_vertices(int *count) {
+    if (count) {
+        *count = R.shape_vertex_count;
+    }
+    return R.shape_vertices;
 }
 
 int efx_render_mesh(uint64_t mesh, const float transform[16],
@@ -668,18 +767,22 @@ const efx_record *efx_render_records(int *count) {
 }
 
 const efx_draw_run *efx_render_runs(int *count) {
-    /* batch consecutive same-texture, same-blend quad records (design
-       D3/D10); mesh records break runs */
+    /* batch consecutive same-texture, same-blend 2D records (quads and shape
+       triangle batches); mesh/target/billboard/particle records break runs */
     static efx_draw_run *runs = NULL;
     static int run_cap = 0;
     int n = 0;
     for (int i = 0; i < R.record_count; i++) {
         efx_record *r = &R.records[i];
-        if (r->type != EFX_RECORD_QUAD) {
+        int is_quad = r->type == EFX_RECORD_QUAD;
+        int is_tri = r->type == EFX_RECORD_TRIANGLES;
+        if (!is_quad && !is_tri) {
             continue;
         }
-        if (n > 0 && runs[n - 1].texture == r->u.quad.texture &&
-            runs[n - 1].blend == r->u.quad.blend &&
+        uint64_t texture = is_quad ? r->u.quad.texture : r->u.triangles.texture;
+        uint8_t blend = is_quad ? r->u.quad.blend : r->u.triangles.blend;
+        if (n > 0 && runs[n - 1].texture == texture &&
+            runs[n - 1].blend == blend &&
             runs[n - 1].start + runs[n - 1].count == i) {
             runs[n - 1].count++;
         } else {
@@ -692,8 +795,8 @@ const efx_draw_run *efx_render_runs(int *count) {
             }
             runs[n].start = i;
             runs[n].count = 1;
-            runs[n].texture = r->u.quad.texture;
-            runs[n].blend = r->u.quad.blend;
+            runs[n].texture = texture;
+            runs[n].blend = blend;
             n++;
         }
     }
@@ -804,6 +907,8 @@ const efx_mesh_run *efx_render_mesh_runs(int *count) {
 void efx_render_begin_frame(void) {
     ensure_state();
     R.record_count = 0;
+    R.budget_used = 0;
+    R.shape_vertex_count = 0;
     R.active_target = 0; /* a new frame never inherits an open segment */
     /* blend is frame-local render state: a mode set at load time must not
        leak into later frames (per-object overrides still win per draw) */
@@ -901,6 +1006,7 @@ static void render_teardown_resources(int sink_shutdown) {
     free(R.ps);
     free(R.deferred_ps);
     free(R.records);
+    free(R.shape_vertices);
     free(R.deferred_tex);
     free(R.deferred_mesh);
     free(R.deferred_rt);

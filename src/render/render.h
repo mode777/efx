@@ -58,9 +58,10 @@
 /* fixed limit: surfaces per mesh (vision.md fixed limits, F3) */
 #define EFX_MESH_MAX_SURFACES 16
 
-/* hard per-frame record budget: charged per record as sizeof(efx_record);
- * sized so the mesh record (the union's largest member, light snapshot
- * included) keeps the documented ~170k quad capacity. */
+/* hard per-frame display-list budget: charged per record as
+ * sizeof(efx_record) plus the frame pool bytes used by shape triangle
+ * batches; sized so the mesh record (the union's largest member, light
+ * snapshot included) keeps the documented ~170k quad capacity. */
 #define EFX_RENDER_RECORD_BUDGET_BYTES (64 * 1024 * 1024)
 
 /* row-major 2D affine: x' = a*x + c*y + tx ; y' = b*x + d*y + ty */
@@ -238,12 +239,30 @@ typedef struct efx_particle_record {
     float frame_w, frame_h; /* screen-space frame */
 } efx_particle_record;
 
+/* one frame-transient 2D shape vertex: frame-space position + packed RGBA
+ * (the same pack order as the quad pipeline's ub4n color). */
+typedef struct efx_shape_vertex {
+    float x, y;
+    uint32_t rgba;
+} efx_shape_vertex;
+
+/* one flat-colored 2D triangle batch (2D shape fills, tier 1): vertices live
+ * in the render state's frame pool; `vertex_count` is a multiple of 3. */
+typedef struct efx_triangles_record {
+    int first_vertex;
+    int vertex_count;
+    float frame_w, frame_h;
+    uint64_t texture; /* resolved white texture (future shapes may vary) */
+    uint8_t blend;
+} efx_triangles_record;
+
 #define EFX_RECORD_QUAD 0
 #define EFX_RECORD_MESH 1
 #define EFX_RECORD_BEGIN_TARGET 2
 #define EFX_RECORD_END_TARGET 3
 #define EFX_RECORD_BILLBOARD 4
 #define EFX_RECORD_PARTICLES 5
+#define EFX_RECORD_TRIANGLES 6
 
 /* one display-list record; sort key = record index (F2: playback order
  * equals record order, ADR 0019). `target` is the rendering surface the
@@ -259,11 +278,13 @@ typedef struct efx_record {
         efx_begin_target_record begin_target;
         efx_billboard_record billboard;
         efx_particle_record particles;
+        efx_triangles_record triangles;
     } u;
 } efx_record;
 
-/* one batched quad playback run: consecutive quad records sharing
- * texture + blend (mesh records break runs) */
+/* one batched 2D playback run: consecutive quad and/or shape-triangle
+ * records sharing texture + blend (mesh, target, billboard and particle
+ * records break runs) */
 typedef struct efx_draw_run {
     int start;      /* index of first record */
     int count;      /* number of records in the run */
@@ -674,6 +695,25 @@ int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
                     const float color[4], float rotation_deg, float scale,
                     const float src_rect[4], int has_src,
                     float origin_x, float origin_y, int blend_override);
+/* 2D shape fills (tier 1): geometry is generated in C and recorded as one
+ * flat-colored triangle batch. `points`/`xy` are frame-space; `has_origin`
+ * selects the shape's default pivot when 0. */
+int efx_render_shape_triangles(const float *xy, int vertex_count,
+                               const float color[4], uint64_t texture,
+                               int blend_override);
+int efx_render_shape_rect(float x, float y, float w, float h,
+                          const float color[4], float rotation_deg,
+                          float scale, float origin_x, float origin_y,
+                          int has_origin, int blend_override);
+int efx_render_shape_circle(float x, float y, float radius, int segments,
+                            const float color[4], float rotation_deg,
+                            float scale, float origin_x, float origin_y,
+                            int has_origin, int blend_override);
+int efx_render_shape_polygon(const float *points, int point_count,
+                             const float color[4], float rotation_deg,
+                             float scale, float origin_x, float origin_y,
+                             int has_origin, int blend_override);
+const efx_shape_vertex *efx_render_shape_vertices(int *count);
 int efx_render_mesh(uint64_t mesh, const float transform[16],
                     const float color[4], int skinned, int depth_write,
                     int cull);

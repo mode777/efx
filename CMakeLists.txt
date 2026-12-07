@@ -105,6 +105,7 @@ endif()
 # headless test executables (bottom of this file) are composed from them.
 set(EFX_RENDER_CORE_SOURCES
     src/render/render_records.c
+    src/render/render_shapes.c
     src/render/render_texture.c
     src/render/render_target.c
     src/render/render_post.c
@@ -152,6 +153,7 @@ set(EFX_RESOURCE_SOURCES
 set(EFX_API_SOURCES
     src/api/api.c
     src/api/api_2d.c
+    src/api/api_shapes.c
     src/api/api_3d.c
     src/api/api_lighting.c
     src/api/api_target_post.c

@@ -6,6 +6,19 @@
 2d.camera-frame3: RangeError: wrong array length
 2d.blend-unknown: TypeError: unknown blend mode
 2d.blend-missing: TypeError: setBlendMode requires a mode string
+2d.shape-rect-few: TypeError: drawRect requires (x, y, width, height, opts?)
+2d.shape-rect-type: TypeError: width and height must be finite numbers
+2d.shape-rect-inf: RangeError: width and height must be finite numbers
+2d.shape-rect-unknown: TypeError: unknown drawRect option 'colour'
+2d.shape-rect-scale: RangeError: scale must be > 0
+2d.shape-rect-segments: TypeError: unknown drawRect option 'segments'
+2d.shape-circle-inf: RangeError: radius must be a finite number
+2d.shape-circle-seg-low: RangeError: segments must be an integer in 3..4096
+2d.shape-circle-seg-type: TypeError: segments must be a number
+2d.shape-polygon-few: RangeError: points must hold 3..4096 [x, y] pairs
+2d.shape-polygon-point: TypeError: each polygon point must be [x, y]
+2d.shape-polygon-inf: RangeError: polygon coordinates must be finite numbers
+2d.shape-polygon-type: TypeError: points must be an array of [x, y] pairs
 2d.imagedata-short: RangeError: pixel bytes must be integers 0..255
 2d.imagedata-format: RangeError: unsupported image format (only 'rgba8')
 2d.imagedata-unknown: TypeError: unknown option 'pixles'

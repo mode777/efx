@@ -24,6 +24,11 @@ JSValue efx_js_drawQuad(JSContext *ctx, JSValueConst this_val, int argc, JSValue
 JSValue efx_js_setBlendMode(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_whiteTexture(JSContext *ctx, JSValueConst this_val);
 
+/* 2D shape fills (tier 1): shared-prelude wire natives */
+JSValue efx_js_draw_shape_rect_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue efx_js_draw_shape_circle_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue efx_js_draw_shape_polygon_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+
 /* F3 — 3D core */
 JSValue efx_js_set_camera3d_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_mat4_transform_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);

@@ -134,6 +134,9 @@ typedef struct {
     uint64_t white_handle;
     efx_record *records;
     int record_count, record_cap;
+    size_t budget_used;              /* record + shape-vertex bytes */
+    efx_shape_vertex *shape_vertices; /* frame-transient 2D shape pool */
+    int shape_vertex_count, shape_vertex_cap;
     /* deferred texture/mesh/target/material destroys (slot indexes) */
     int *deferred_tex;
     int deferred_tex_count, deferred_tex_cap;

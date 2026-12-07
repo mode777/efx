@@ -191,6 +191,68 @@ static int quad_record(void) {
     return 0;
 }
 
+/* 2D shape fills: the prelude installs the verbs, the native geometry lands
+ * in one triangle batch per call, and the default camera maps frame-space
+ * vertices 1:1. */
+static int shape_fill_js(void) {
+    const char *code =
+        "efx.graphics.setCamera2D({ frame: [640, 480], x: 320, y: 240 });"
+        "efx.graphics.drawRect(10, 20, 100, 40,"
+        "  { color: [1, 0, 0, 1] });"
+        "efx.graphics.drawCircle(320, 240, 50);"
+        "efx.graphics.drawPolygon([[0, 0], [100, 0], [100, 100], [50, 50]]);";
+    REQUIRE(!ok_js(code), "shape snippet");
+    REQUIRE(rec_count() == 3, "shape record count");
+    const efx_record *r = efx_render_records(NULL);
+    REQUIRE(r[0].type == EFX_RECORD_TRIANGLES &&
+                r[1].type == EFX_RECORD_TRIANGLES &&
+                r[2].type == EFX_RECORD_TRIANGLES,
+            "shape record types");
+    REQUIRE(r[0].u.triangles.vertex_count == 6, "rect triangle count");
+    REQUIRE(r[1].u.triangles.vertex_count == 32 * 3, "circle triangle count");
+    REQUIRE(r[2].u.triangles.vertex_count == 6, "concave quad triangle count");
+    REQUIRE(r[0].u.triangles.texture != 0, "shape texture");
+    REQUIRE(r[0].u.triangles.blend == EFX_BLEND_ALPHA, "shape blend");
+    int vcount = 0;
+    const efx_shape_vertex *v = efx_render_shape_vertices(&vcount);
+    REQUIRE(v && vcount == 6 + 32 * 3 + 6, "shape vertex pool count");
+    REQUIRE(feq(v[0].x, 10) && feq(v[0].y, 20), "rect first corner");
+    REQUIRE(feq(v[1].x, 110) && feq(v[1].y, 20), "rect second corner");
+    REQUIRE(v[0].rgba == 0xFF0000FFu, "rect packed color");
+    REQUIRE(feq(v[6].x, 320) && feq(v[6].y, 240), "circle center");
+    REQUIRE(feq(v[7].x, 370) && feq(v[7].y, 240), "circle +x rim point");
+    end_js();
+    return 0;
+}
+
+/* shape defaults: degenerate sizes are no-ops, while malformed options and
+ * points throw the documented classes. */
+static int shape_validation_js(void) {
+    const char *code =
+        T_HELPER
+        "efx.graphics.drawRect(0, 0, 0, 10);"
+        "efx.graphics.drawRect(0, 0, 10, -1);"
+        "efx.graphics.drawCircle(0, 0, 0);"
+        "efx.graphics.drawPolygon([[0, 0], [10, 0], [20, 0]]);"
+        "t(()=>efx.graphics.drawRect(0, 0, 10), TypeError);"
+        "t(()=>efx.graphics.drawRect(0, 0, 'x', 10), TypeError);"
+        "t(()=>efx.graphics.drawRect(0, 0, Infinity, 10), RangeError);"
+        "t(()=>efx.graphics.drawRect(0, 0, 10, 10, { colour: [1,1,1,1] }), TypeError);"
+        "t(()=>efx.graphics.drawRect(0, 0, 10, 10, { scale: 0 }), RangeError);"
+        "t(()=>efx.graphics.drawRect(0, 0, 10, 10, { segments: 8 }), TypeError);"
+        "t(()=>efx.graphics.drawCircle(0, 0, 10, { segments: 2 }), RangeError);"
+        "t(()=>efx.graphics.drawCircle(0, 0, 10, { segments: 4.5 }), RangeError);"
+        "t(()=>efx.graphics.drawCircle(0, 0, 10, { segments: '8' }), TypeError);"
+        "t(()=>efx.graphics.drawPolygon([[0, 0], [1, 1]]), RangeError);"
+        "t(()=>efx.graphics.drawPolygon([[0, 0], [1], [2, 2]]), TypeError);"
+        "t(()=>efx.graphics.drawPolygon([[0, 0], [1, 1], [2, Infinity]]), RangeError);"
+        "t(()=>efx.graphics.drawPolygon('nope'), TypeError);";
+    REQUIRE(!ok_js(code), "shape validation snippet");
+    REQUIRE(rec_count() == 0, "degenerate/validation records nothing");
+    end_js();
+    return 0;
+}
+
 /* size derivation: explicit size -> sourceRect extent -> texture pixels;
  * scale applies after the size is determined */
 static int size_derivation(void) {
@@ -2166,7 +2228,8 @@ static int graphics_ns_js(void) {
         "var names = ['beginRenderTarget', 'createFont', 'createImageData',"
         "  'createMesh', 'createMeshData', 'createParticleSystem',"
         "  'createRenderTarget', 'createTexture', 'drawBillboard', 'drawMesh',"
-        "  'drawParticles', 'drawQuad', 'drawSprites', 'drawText',"
+        "  'drawParticles', 'drawCircle', 'drawPolygon', 'drawQuad', 'drawRect',"
+        "  'drawSprites', 'drawText',"
         "  'endRenderTarget', 'loadFontData', 'loadImage', 'loadMeshData',"
         "  'makeCapsule', 'makeCube', 'makeHeightfield', 'makePlane',"
         "  'makeSphere',"
@@ -2645,6 +2708,8 @@ static const efx_test_case cases[] = {
     EFX_CASE(physics_debug_draw_js),
     EFX_CASE(white),
     EFX_CASE(quad_record),
+    EFX_CASE(shape_fill_js),
+    EFX_CASE(shape_validation_js),
     EFX_CASE(size_derivation),
     EFX_CASE(origin_pivot),
     EFX_CASE(quad_validation),
