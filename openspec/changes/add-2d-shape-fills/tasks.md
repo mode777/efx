@@ -82,14 +82,14 @@
 
 ## 5. Golden and integration
 
-- [ ] 5.1 Add a `tests/goldens/shapes2d_fill/` scene with a static camera,
+- [x] 5.1 Add a `tests/goldens/shapes2d_fill/` scene with a static camera,
   frame-sized clear color, a filled rect with rotation/scale, a filled circle
   at the default and a custom segment count, a concave star, and overlapping
   painter-order quads. Capture `golden.png` on the verification server with
   the documented llvmpipe recipe. Verify:
   `ctest -R '^golden_shapes2d_fill$'` passes and existing goldens are
   unchanged.
-- [ ] 5.2 Run the native and web golden comparisons, the portable script
+- [x] 5.2 Run the native and web golden comparisons, the portable script
   cases, `ctest`, and `npx openspec validate "add-2d-shape-fills" --type
   change --strict`; then commit, push, run
   `python3 tools/verify_remote.py all <branch>`, dispatch the four-target
