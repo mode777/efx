@@ -405,6 +405,44 @@ Texture-pixel atlas region; defaults to the full texture.
 
 ***
 
+### drawCircle()
+
+> **drawCircle**(`x`, `y`, `radius`, `opts?`): `void`
+
+Record one filled circle.
+
+#### Parameters
+
+##### x
+
+`number`
+
+Circle center x in frame pixels.
+
+##### y
+
+`number`
+
+Circle center y in frame pixels.
+
+##### radius
+
+`number`
+
+Circle radius in frame pixels (finite; ≤ 0 is a no-op).
+
+##### opts?
+
+[`DrawCircleOptions`](DrawCircleOptions.md)
+
+Optional color, transform, pivot, blend, and segment count.
+
+#### Returns
+
+`void`
+
+***
+
 ### drawMesh()
 
 > **drawMesh**(`mesh`, `opts?`): `void`
@@ -490,6 +528,33 @@ System whose live particles to draw.
 
 ***
 
+### drawPolygon()
+
+> **drawPolygon**(`points`, `opts?`): `void`
+
+Record one filled simple polygon. Concave polygons are supported;
+self-intersecting input is not.
+
+#### Parameters
+
+##### points
+
+[`Vec2`](../type-aliases/Vec2.md)[]
+
+Polygon points in frame pixels.
+
+##### opts?
+
+[`DrawShapeOptions`](DrawShapeOptions.md)
+
+Optional color, transform, pivot, and blend.
+
+#### Returns
+
+`void`
+
+***
+
 ### drawQuad()
 
 > **drawQuad**(`texture`, `x`, `y`, `opts?`): `void`
@@ -561,6 +626,50 @@ Quad size `[width, height]` in frame pixels; defaults to the source rect or text
 [`SourceRect`](SourceRect.md)
 
 Texture-pixel region to sample; defaults to the full texture.
+
+#### Returns
+
+`void`
+
+***
+
+### drawRect()
+
+> **drawRect**(`x`, `y`, `width`, `height`, `opts?`): `void`
+
+Record one filled rectangle.
+
+#### Parameters
+
+##### x
+
+`number`
+
+Rectangle top-left x in frame pixels.
+
+##### y
+
+`number`
+
+Rectangle top-left y in frame pixels.
+
+##### width
+
+`number`
+
+Rectangle width in frame pixels (finite; ≤ 0 is a no-op).
+
+##### height
+
+`number`
+
+Rectangle height in frame pixels (finite; ≤ 0 is a no-op).
+
+##### opts?
+
+[`DrawShapeOptions`](DrawShapeOptions.md)
+
+Optional color, transform, pivot, and blend.
 
 #### Returns
 

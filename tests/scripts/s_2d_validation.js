@@ -67,5 +67,48 @@ expectThrow('getter-destroyed-texture-h', () => tex.height);
 expectThrow('update-destroyed-texture', () => tex.update(dynImg));
 dyn.destroy();
 expectThrow('update-destroyed-dynamic', () => dyn.update(dynImg));
+
+// shape fills: defaults, degenerate no-ops, and option/point validation
+try {
+    efx.graphics.drawRect(0, 0, 10, 10);
+    efx.graphics.drawRect(0, 0, 10, 10, {
+        color: [1, 0, 0, 1], rotation: 45, scale: 2, origin: [0, 0],
+        blend: 'additive',
+    });
+    efx.graphics.drawCircle(10, 10, 5);
+    efx.graphics.drawCircle(10, 10, 5, { segments: 3 });
+    efx.graphics.drawPolygon([[0, 0], [10, 0], [10, 10], [5, 5]]);
+} catch (e) {
+    efx.log('FAIL shape-draw: ' + e);
+    efx.quit(3);
+}
+// finite degenerate values are tolerated no-ops
+try {
+    efx.graphics.drawRect(0, 0, 0, 10);
+    efx.graphics.drawRect(0, 0, -1, 10);
+    efx.graphics.drawCircle(0, 0, 0);
+    efx.graphics.drawCircle(0, 0, -1);
+    efx.graphics.drawPolygon([[0, 0], [1, 0], [2, 0]]);
+} catch (e) {
+    efx.log('FAIL shape-degenerate: ' + e);
+    efx.quit(3);
+}
+expectThrow('shape-rect-few', () => efx.graphics.drawRect(0, 0, 10));
+expectThrow('shape-rect-type', () => efx.graphics.drawRect(0, 0, 'x', 10));
+expectThrow('shape-rect-inf', () => efx.graphics.drawRect(0, 0, Infinity, 10));
+expectThrow('shape-rect-unknown', () => efx.graphics.drawRect(0, 0, 10, 10, { colour: [1, 1, 1, 1] }));
+expectThrow('shape-rect-scale', () => efx.graphics.drawRect(0, 0, 10, 10, { scale: 0 }));
+expectThrow('shape-rect-segments', () => efx.graphics.drawRect(0, 0, 10, 10, { segments: 8 }));
+expectThrow('shape-rect-origin', () => efx.graphics.drawRect(0, 0, 10, 10, { origin: [NaN, 0] }));
+expectThrow('shape-rect-blend', () => efx.graphics.drawRect(0, 0, 10, 10, { blend: 'multiply' }));
+expectThrow('shape-circle-few', () => efx.graphics.drawCircle(0, 0));
+expectThrow('shape-circle-inf', () => efx.graphics.drawCircle(0, 0, Infinity));
+expectThrow('shape-circle-seg-low', () => efx.graphics.drawCircle(0, 0, 5, { segments: 2 }));
+expectThrow('shape-circle-seg-type', () => efx.graphics.drawCircle(0, 0, 5, { segments: '8' }));
+expectThrow('shape-polygon-few', () => efx.graphics.drawPolygon([[0, 0], [1, 1]]));
+expectThrow('shape-polygon-point', () => efx.graphics.drawPolygon([[0, 0], [1], [2, 2]]));
+expectThrow('shape-polygon-inf', () => efx.graphics.drawPolygon([[0, 0], [1, 1], [2, Infinity]]));
+expectThrow('shape-polygon-type', () => efx.graphics.drawPolygon('nope'));
+
 efx.log('2d-validation-ok');
 efx.quit(0);

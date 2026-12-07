@@ -6,6 +6,7 @@
 #include "render/render_shadow.h"
 #include "render/skin.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 #include "../test_support.h"
@@ -3810,6 +3811,259 @@ static int mesh_runs(void) {
     return 0;
 }
 
+static int shape_rect_circle(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    float red[4] = {1, 0, 0, 1};
+    int rc = efx_render_shape_rect(10, 20, 100, 40, red, 0, 1, 0, 0, 0,
+                                   EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("rect rc");
+    rc = efx_render_shape_circle(320, 240, 50, 32, NULL, 0, 1, 0, 0, 0,
+                                 EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("circle rc");
+    int n = 0;
+    const efx_record *r = efx_render_records(&n);
+    if (n != 2) return fail("shape record count");
+    if (r[0].type != EFX_RECORD_TRIANGLES || r[1].type != EFX_RECORD_TRIANGLES)
+        return fail("shape record type");
+    if (r[0].u.triangles.vertex_count != 6) return fail("rect vertices");
+    if (r[1].u.triangles.vertex_count != 32 * 3) return fail("circle vertices");
+    if (!r[0].u.triangles.texture) return fail("shape texture");
+    if (r[0].u.triangles.blend != EFX_BLEND_ALPHA) return fail("shape blend");
+    if (!feq(r[0].u.triangles.frame_w, 640) ||
+        !feq(r[0].u.triangles.frame_h, 480))
+        return fail("shape frame");
+    int vn = 0;
+    const efx_shape_vertex *v = efx_render_shape_vertices(&vn);
+    if (vn != 6 + 32 * 3) return fail("shape vertex count");
+    if (!feq(v[0].x, 10) || !feq(v[0].y, 20) ||
+        !feq(v[1].x, 110) || !feq(v[1].y, 20))
+        return fail("rect corners");
+    if (v[0].rgba != 0xFF0000FFu) return fail("rect color pack");
+    if (!feq(v[6].x, 320) || !feq(v[6].y, 240) ||
+        !feq(v[7].x, 370) || !feq(v[7].y, 240))
+        return fail("circle fan");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static float poly_area(const float *pts, int n) {
+    float a = 0;
+    for (int i = 0; i < n; i++) {
+        int j = (i + 1) % n;
+        a += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1];
+    }
+    return fabsf(a) * 0.5f;
+}
+
+static float tri_area_sum(const efx_shape_vertex *v, int count) {
+    float a = 0;
+    for (int i = 0; i + 2 < count; i += 3) {
+        float x0 = v[i].x, y0 = v[i].y;
+        float x1 = v[i + 1].x, y1 = v[i + 1].y;
+        float x2 = v[i + 2].x, y2 = v[i + 2].y;
+        a += fabsf((x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)) * 0.5f;
+    }
+    return a;
+}
+
+static int shape_polygon(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    float pts[8] = {0, 0, 100, 0, 30, 30, 0, 100};
+    float cw[8];
+    for (int i = 0; i < 4; i++) {
+        cw[i * 2] = pts[(3 - i) * 2];
+        cw[i * 2 + 1] = pts[(3 - i) * 2 + 1];
+    }
+    efx_render_begin_frame();
+    int rc = efx_render_shape_polygon(pts, 4, NULL, 0, 1, 0, 0, 0,
+                                      EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("poly rc");
+    rc = efx_render_shape_polygon(cw, 4, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("cw poly rc");
+    /* consecutive duplicate + repeated closing point are dropped */
+    float dup[10] = {0, 0, 0, 0, 100, 0, 30, 30, 0, 100};
+    rc = efx_render_shape_polygon(dup, 5, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("dup poly rc");
+    /* collinear vertices are redundant and are removed before ear clipping */
+    float collinear[10] = {0, 0, 50, 0, 100, 0, 100, 100, 0, 100};
+    rc = efx_render_shape_polygon(collinear, 5, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("collinear poly rc");
+    /* a redundant point on the closing diagonal must not defeat ear clipping */
+    float tri_mid[8] = {0, 0, 100, 0, 100, 100, 50, 50};
+    rc = efx_render_shape_polygon(tri_mid, 4, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("midpoint poly rc");
+    /* zero-area collinear input is a no-op */
+    float line[6] = {0, 0, 10, 0, 20, 0};
+    rc = efx_render_shape_polygon(line, 3, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("zero-area poly rc");
+    int n = 0;
+    efx_render_records(&n);
+    if (n != 5) return fail("poly record count");
+    int vn = 0;
+    const efx_shape_vertex *v = efx_render_shape_vertices(&vn);
+    if (vn != 4 * 6 + 3) return fail("poly vertex count");
+    float want = poly_area(pts, 4);
+    for (int i = 0; i < 3; i++) {
+        if (fabsf(tri_area_sum(&v[i * 6], 6) - want) > 0.01f)
+            return fail("poly triangulation area");
+    }
+    if (fabsf(tri_area_sum(&v[24], 3) - 5000.0f) > 0.01f)
+        return fail("midpoint triangle area");
+    /* point cap is rejected before reading geometry */
+    float *big = malloc(4097u * 2u * sizeof(float));
+    if (!big) return fail("big alloc");
+    rc = efx_render_shape_polygon(big, 4097, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    free(big);
+    if (rc != EFX_RENDER_ERR_ARG) return fail("poly point cap");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int shape_transform_snapshot(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_camera2d cam1 = {640, 480, 320, 240, 2, 0};
+    efx_render_set_camera(&cam1);
+    efx_render_begin_frame();
+    int rc = efx_render_shape_rect(10, 20, 40, 20, NULL, 90, 2, 0, 0, 0,
+                                   EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("transform rect");
+    efx_camera2d cam2 = {640, 480, 100, 100, 1, 0};
+    efx_render_set_camera(&cam2);
+    rc = efx_render_shape_rect(10, 20, 40, 20, NULL, 0, 1, 0, 0, 0,
+                               EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("snapshot rect");
+    int vn = 0;
+    const efx_shape_vertex *v = efx_render_shape_vertices(&vn);
+    efx_affine view1 = efx_camera_matrix(&cam1, 640, 480);
+    efx_affine model1 = efx_quad_matrix(10, 20, 20, 10, 90, 2);
+    efx_affine v1 = efx_affine_mul(view1, model1);
+    if (!feq(v[0].x, v1.tx) || !feq(v[0].y, v1.ty))
+        return fail("transform origin");
+    /* first vertex is the local top-left transformed by the model + camera */
+    efx_affine view2 = efx_camera_matrix(&cam2, 640, 480);
+    if (!feq(v[6].x, view2.a * 10 + view2.c * 20 + view2.tx) ||
+        !feq(v[6].y, view2.b * 10 + view2.d * 20 + view2.ty))
+        return fail("camera snapshot");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int shape_batching(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    uint8_t px[4] = {255, 255, 255, 255};
+    uint64_t tex = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
+                                             EFX_FILTER_LINEAR, 0, 0);
+    efx_render_begin_frame();
+    /* white quad + shape + white quad -> one run */
+    efx_render_quad(0, 0, 4, 4, 0, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    efx_render_shape_rect(5, 0, 4, 4, NULL, 0, 1, 0, 0, 0,
+                          EFX_BLEND_INHERIT);
+    efx_render_quad(10, 0, 4, 4, 0, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    int run_count = 0;
+    const efx_draw_run *runs = efx_render_runs(&run_count);
+    if (run_count != 1 || runs[0].count != 3) return fail("white merge");
+    if (runs[0].texture == 0) return fail("white texture handle");
+    /* a real texture quad breaks the run around a shape */
+    efx_render_begin_frame();
+    efx_render_quad(0, 0, 4, 4, 0, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    efx_render_shape_rect(5, 0, 4, 4, NULL, 0, 1, 0, 0, 0,
+                          EFX_BLEND_INHERIT);
+    efx_render_quad(10, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    efx_render_shape_rect(15, 0, 4, 4, NULL, 0, 1, 0, 0, 0,
+                          EFX_BLEND_INHERIT);
+    runs = efx_render_runs(&run_count);
+    if (run_count != 3) return fail("texture break");
+    if (runs[0].count != 2 || runs[1].count != 1 || runs[2].count != 1)
+        return fail("texture break counts");
+    efx_render_texture_destroy(tex);
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int shape_budget(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    int pushed = 0;
+    for (;;) {
+        int rc = efx_render_shape_rect(0, 0, 1, 1, NULL, 0, 1, 0, 0, 0,
+                                       EFX_BLEND_INHERIT);
+        if (rc == EFX_RENDER_ERR_BUDGET) break;
+        if (rc != EFX_RENDER_OK) return fail("shape budget rc");
+        pushed++;
+        if (pushed > 1000000) return fail("shape budget never reached");
+    }
+    size_t unit = sizeof(efx_record) + 6 * sizeof(efx_shape_vertex);
+    size_t max_shapes = EFX_RENDER_RECORD_BUDGET_BYTES / unit;
+    if ((size_t)pushed != max_shapes) return fail("shape budget capacity");
+    int vn = 0;
+    efx_render_shape_vertices(&vn);
+    if (vn != pushed * 6) return fail("shape budget vertices");
+    efx_render_begin_frame();
+    efx_render_records(&pushed);
+    efx_render_shape_vertices(&vn);
+    if (pushed != 0 || vn != 0) return fail("shape budget rewind");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int shape_target_sinkless(void) {
+    install_mock_sink();
+    efx_render_set_viewport(640, 480);
+    uint64_t rt = efx_render_target_create(64, 64);
+    if (!rt) return fail("target fixture");
+    efx_render_begin_frame();
+    if (efx_render_begin_target(rt) != EFX_RENDER_OK) return fail("begin");
+    if (efx_render_shape_rect(0, 0, 10, 10, NULL, 0, 1, 0, 0, 0,
+                              EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("target shape rc");
+    if (efx_render_end_target() != EFX_RENDER_OK) return fail("end");
+    int n = 0;
+    const efx_record *r = efx_render_records(&n);
+    if (n != 3) return fail("target record count");
+    if (r[1].type != EFX_RECORD_TRIANGLES || r[1].target != rt)
+        return fail("shape target tag");
+    if (!feq(r[1].u.triangles.frame_w, 64) ||
+        !feq(r[1].u.triangles.frame_h, 64))
+        return fail("shape target frame");
+    efx_render_end_frame();
+    efx_render_shutdown();
+
+    /* no sink: the shape still records with the CPU-only white texture */
+    efx_render_install_sink(NULL);
+    efx_render_reset_state();
+    efx_render_set_viewport(640, 480);
+    efx_render_begin_frame();
+    if (efx_render_shape_rect(0, 0, 10, 10, NULL, 0, 1, 0, 0, 0,
+                              EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+        return fail("sinkless shape rc");
+    efx_render_records(&n);
+    if (n != 1) return fail("sinkless shape record");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
 static const efx_test_case cases[] = {
     EFX_CASE(compose_camera),
     EFX_CASE(compose_quad),
@@ -3826,6 +4080,12 @@ static const efx_test_case cases[] = {
     EFX_CASE(texture_dynamic_retained),
     EFX_CASE(record_fields),
     EFX_CASE(batching),
+    EFX_CASE(shape_rect_circle),
+    EFX_CASE(shape_polygon),
+    EFX_CASE(shape_transform_snapshot),
+    EFX_CASE(shape_target_sinkless),
+    EFX_CASE(shape_batching),
+    EFX_CASE(shape_budget),
     EFX_CASE(meshdata_validation),
     EFX_CASE(meshdata_skinning),
     EFX_CASE(mesh_lifecycle),

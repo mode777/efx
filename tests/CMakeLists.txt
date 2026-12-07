@@ -300,7 +300,8 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                  material_alpha_modes vertex_alpha_blend
                  mesh_instancing mesh_instancing_reference
                  ao_uv1 ao_direct
-                 fog_linear fog_exp2 shadow_directional shadow_skinned)
+                 fog_linear fog_exp2 shadow_directional shadow_skinned
+                 shapes2d_fill)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)
             add_test(NAME golden_${SCENE}
                 COMMAND ${CMAKE_COMMAND}

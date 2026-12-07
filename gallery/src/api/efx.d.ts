@@ -824,6 +824,51 @@ interface DrawQuadOptions {
 }
 
 /**
+ * Options for the filled shape verbs `drawRect` and `drawPolygon`.
+ *
+ * The shape is placed in 2D frame pixels, like `drawQuad`. Rotation and scale
+ * pivot on the shape's natural anchor unless `origin` overrides it: the
+ * rectangle's top-left, or the polygon's bounding-box center. Polygons are
+ * simple (non-self-intersecting) and may be concave.
+ *
+ * @example
+ * ```js
+ * efx.graphics.drawRect(24, 24, 240, 14, { color: [0.9, 0.3, 0.2, 1] });
+ * efx.graphics.drawPolygon([[320, 80], [380, 150], [300, 150]], {
+ *   color: [1, 0.8, 0.2, 1],
+ * });
+ * ```
+ * @group Configuration
+ */
+interface DrawShapeOptions {
+  /** Fill color `[r, g, b, a]` (default opaque white). */
+  color?: Color;
+  /** Rotation in degrees clockwise (default 0). */
+  rotation?: number;
+  /** Uniform scale factor (default 1, must be > 0). */
+  scale?: number;
+  /** Pivot in shape-local pixels; defaults to the shape's natural anchor. */
+  origin?: Vec2;
+  /** Blend mode for this shape; overrides the frame's blend state for this draw only. */
+  blend?: EfxBlendMode;
+}
+
+/**
+ * Options for `drawCircle`.
+ *
+ * @example
+ * ```js
+ * efx.graphics.drawCircle(320, 240, 48, { color: [0.2, 0.8, 1, 1] });
+ * efx.graphics.drawCircle(320, 240, 48, { segments: 64, color: [1, 1, 1, 0.5] });
+ * ```
+ * @group Configuration
+ */
+interface DrawCircleOptions extends DrawShapeOptions {
+  /** Rim subdivision count (integer 3..4096, default 32). */
+  segments?: number;
+}
+
+/**
  * Options for `setCamera2D`.
  *
  * @example
@@ -2507,6 +2552,35 @@ interface EfxGraphics {
    * @param opts - Optional tint, transform, size, origin, source rect, and blend.
    */
   drawQuad(texture: EfxSample, x: number, y: number, opts?: DrawQuadOptions): void;
+  /**
+   * Record one filled rectangle.
+   *
+   * @param x - Rectangle top-left x in frame pixels.
+   * @param y - Rectangle top-left y in frame pixels.
+   * @param width - Rectangle width in frame pixels (finite; ≤ 0 is a no-op).
+   * @param height - Rectangle height in frame pixels (finite; ≤ 0 is a no-op).
+   * @param opts - Optional color, transform, pivot, and blend.
+   */
+  drawRect(x: number, y: number, width: number, height: number,
+           opts?: DrawShapeOptions): void;
+  /**
+   * Record one filled circle.
+   *
+   * @param x - Circle center x in frame pixels.
+   * @param y - Circle center y in frame pixels.
+   * @param radius - Circle radius in frame pixels (finite; ≤ 0 is a no-op).
+   * @param opts - Optional color, transform, pivot, blend, and segment count.
+   */
+  drawCircle(x: number, y: number, radius: number,
+             opts?: DrawCircleOptions): void;
+  /**
+   * Record one filled simple polygon. Concave polygons are supported;
+   * self-intersecting input is not.
+   *
+   * @param points - Polygon points in frame pixels.
+   * @param opts - Optional color, transform, pivot, and blend.
+   */
+  drawPolygon(points: Vec2[], opts?: DrawShapeOptions): void;
   /**
    * Set the frame-local blend render state.
    *

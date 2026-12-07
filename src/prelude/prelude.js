@@ -2053,6 +2053,147 @@ function __efxNoiseParse(opts, where, extra) {
     return [seed, type, frequency, octaves, lacunarity, gain, warp];
 }
 
+/* strict shape number: non-number -> TypeError, non-finite -> RangeError
+   (shape draws document that class split; __efxFinite uses TypeError for
+   both, so the shape validators carry their own helper). */
+function __efxShapeNumber(v, msg) {
+    if (typeof v !== 'number') {
+        throw new TypeError(msg);
+    }
+    if (!isFinite(v)) {
+        throw new RangeError(msg);
+    }
+    return v;
+}
+
+/* blend mode string -> EFX_BLEND_* (-1 = inherit the frame state) */
+function __efxShapeBlend(v) {
+    if (v === undefined) {
+        return -1;
+    }
+    if (v === 'alpha') {
+        return 0;
+    }
+    if (v === 'additive') {
+        return 1;
+    }
+    if (v === 'subtractive') {
+        return 2;
+    }
+    throw new TypeError('unknown blend mode');
+}
+
+/* shared shape option bag. `allow_segments` is true only for drawCircle;
+ * the other verbs reject it as an unknown field. */
+function __efxShapeOpts(opts, where, allow_segments) {
+    var out = {
+        color: [1, 1, 1, 1],
+        rotation: 0,
+        scale: 1,
+        ox: 0,
+        oy: 0,
+        hasOrigin: 0,
+        blend: -1,
+        segments: 32,
+    };
+    if (opts === undefined) {
+        return out;
+    }
+    if (!__efxIsObject(opts) || Array.isArray(opts)) {
+        throw new TypeError(where + ' options must be an object');
+    }
+    var known = allow_segments
+        ? { color: 1, rotation: 1, scale: 1, origin: 1, blend: 1, segments: 1 }
+        : { color: 1, rotation: 1, scale: 1, origin: 1, blend: 1 };
+    __efxCheckKnown(opts, known, where);
+    if (opts['color'] !== undefined) {
+        out.color = __efxColor(opts['color']);
+    }
+    if (opts['rotation'] !== undefined) {
+        out.rotation = __efxShapeNumber(opts['rotation'],
+            'rotation must be a finite number');
+    }
+    if (opts['scale'] !== undefined) {
+        out.scale = __efxShapeNumber(opts['scale'],
+            'scale must be a finite number');
+        if (out.scale <= 0) {
+            throw new RangeError('scale must be > 0');
+        }
+    }
+    if (opts['origin'] !== undefined) {
+        var ov = __efxFloatArray(opts['origin'], 2);
+        out.ox = ov[0];
+        out.oy = ov[1];
+        out.hasOrigin = 1;
+    }
+    if (opts['blend'] !== undefined) {
+        out.blend = __efxShapeBlend(opts['blend']);
+    }
+    if (allow_segments && opts['segments'] !== undefined) {
+        var sv = opts['segments'];
+        if (typeof sv !== 'number') {
+            throw new TypeError('segments must be a number');
+        }
+        if (!isFinite(sv) || sv !== Math.floor(sv) || sv < 3 || sv > 4096) {
+            throw new RangeError('segments must be an integer in 3..4096');
+        }
+        out.segments = sv;
+    }
+    return out;
+}
+
+function __efxDrawRect(natives, x, y, w, h, opts) {
+    var xv = __efxShapeNumber(x, 'x and y must be finite numbers');
+    var yv = __efxShapeNumber(y, 'x and y must be finite numbers');
+    var wv = __efxShapeNumber(w, 'width and height must be finite numbers');
+    var hv = __efxShapeNumber(h, 'width and height must be finite numbers');
+    var o = __efxShapeOpts(opts, 'drawRect', false);
+    if (wv <= 0 || hv <= 0) {
+        return;
+    }
+    natives.drawShapeRect(xv, yv, wv, hv,
+        o.color[0], o.color[1], o.color[2], o.color[3],
+        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend);
+}
+
+function __efxDrawCircle(natives, x, y, radius, opts) {
+    var xv = __efxShapeNumber(x, 'x and y must be finite numbers');
+    var yv = __efxShapeNumber(y, 'x and y must be finite numbers');
+    var rv = __efxShapeNumber(radius, 'radius must be a finite number');
+    var o = __efxShapeOpts(opts, 'drawCircle', true);
+    if (rv <= 0) {
+        return;
+    }
+    natives.drawShapeCircle(xv, yv, rv, o.segments,
+        o.color[0], o.color[1], o.color[2], o.color[3],
+        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend);
+}
+
+function __efxDrawPolygon(natives, points, opts) {
+    if (!Array.isArray(points)) {
+        throw new TypeError('points must be an array of [x, y] pairs');
+    }
+    var count = points.length;
+    if (count < 3 || count > 4096) {
+        throw new RangeError('points must hold 3..4096 [x, y] pairs');
+    }
+    var o = __efxShapeOpts(opts, 'drawPolygon', false);
+    var flat = new Float32Array(count * 2);
+    for (var i = 0; i < count; i++) {
+        var p = points[i];
+        if (!Array.isArray(p) || p.length !== 2) {
+            throw new TypeError('each polygon point must be [x, y]');
+        }
+        flat[i * 2] = __efxShapeNumber(p[0],
+            'polygon coordinates must be finite numbers');
+        flat[i * 2 + 1] = __efxShapeNumber(p[1],
+            'polygon coordinates must be finite numbers');
+    }
+    natives.drawShapePolygon(flat, count,
+        o.color[0], o.color[1], o.color[2], o.color[3],
+        o.rotation, o.scale, o.ox, o.oy, o.hasOrigin, o.blend);
+}
+
 function __efxPreludeInstall(efx, natives) {
     /* graphics sub-namespace (ADR 0050): created by the bindings; the
      * prelude installs its members onto the same object in place. */
@@ -2152,6 +2293,27 @@ function __efxPreludeInstall(efx, natives) {
     g.makePlane = __efxMakePlane;
     g.makeSphere = __efxMakeSphere;
     g.makeCapsule = __efxMakeCapsule;
+    if (natives && natives.drawShapeRect) {
+        g.drawRect = function (x, y, w, h, opts) {
+            if (arguments.length < 4) {
+                throw new TypeError(
+                    'drawRect requires (x, y, width, height, opts?)');
+            }
+            return __efxDrawRect(natives, x, y, w, h, opts);
+        };
+        g.drawCircle = function (x, y, radius, opts) {
+            if (arguments.length < 3) {
+                throw new TypeError('drawCircle requires (x, y, radius, opts?)');
+            }
+            return __efxDrawCircle(natives, x, y, radius, opts);
+        };
+        g.drawPolygon = function (points, opts) {
+            if (arguments.length < 1) {
+                throw new TypeError('drawPolygon requires (points, opts?)');
+            }
+            return __efxDrawPolygon(natives, points, opts);
+        };
+    }
     if (natives && natives.makeHeightfieldWire) {
         g.makeHeightfield = function (image, opts) {
             if (arguments.length < 1) {

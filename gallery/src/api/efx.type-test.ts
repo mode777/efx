@@ -139,6 +139,30 @@ efx.graphics.endRenderTarget();
 efx.graphics.setPostEffects([{ effect: 'bloom', threshold: 0.7, strength: 0.8, mix: 0.5 }]);
 efx.graphics.setRenderScale(0.5, { filter: 'nearest' });
 
+// shape fills — positional geometry, one trailing option bag, circle-only
+// segments; the documented shape anchors and transforms share DrawShapeOptions
+efx.graphics.drawRect(0, 0, 64, 16);
+efx.graphics.drawRect(0, 0, 64, 16, {
+  color: efx.color.red,
+  rotation: 45,
+  scale: 2,
+  origin: [0, 0],
+  blend: 'additive',
+});
+efx.graphics.drawCircle(320, 240, 32);
+efx.graphics.drawCircle(320, 240, 32, { segments: 64, color: [0.2, 0.8, 1, 1] });
+efx.graphics.drawPolygon([[0, 0], [64, 0], [32, 48]], { color: [1, 0.8, 0.2, 1] });
+// @ts-expect-error — rectangle dimensions are required positional arguments
+efx.graphics.drawRect(0, 0, 64);
+// @ts-expect-error — circle segments are not a rectangle option
+efx.graphics.drawRect(0, 0, 64, 16, { segments: 8 });
+// @ts-expect-error — segment count is a number
+efx.graphics.drawCircle(0, 0, 8, { segments: '64' });
+// @ts-expect-error — polygon points are [x, y] pairs
+efx.graphics.drawPolygon([[0, 0], [1, 1, 2], [2, 0]]);
+// @ts-expect-error — shape color is a Color
+efx.graphics.drawRect(0, 0, 8, 8, { color: 'red' });
+
 // mesh bounds + frustum culling — the bounds query, the cull option, the
 // createMeshData bounds override
 const cb: MeshBounds = cube.bounds;

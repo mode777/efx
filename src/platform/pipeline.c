@@ -501,6 +501,46 @@ static pipe_vertex *emit_quad(pipe_vertex *v, const efx_quad_record *r,
     return v;
 }
 
+/* one frame-space shape vertex -> 2D strip vertex (white texture, color) */
+static pipe_vertex emit_shape_vert(const efx_triangles_record *r,
+                                   const efx_shape_vertex *s, int flip_y) {
+    pipe_vertex v;
+    v.x = 2.0f * s->x / r->frame_w - 1.0f;
+    v.y = 1.0f - 2.0f * s->y / r->frame_h;
+    if (flip_y) {
+        v.y = -v.y;
+    }
+    v.z = 0.0f;
+    v.u = 0.0f;
+    v.v = 0.0f;
+    v.r = (uint8_t)(s->rgba & 0xff);
+    v.g = (uint8_t)((s->rgba >> 8) & 0xff);
+    v.b = (uint8_t)((s->rgba >> 16) & 0xff);
+    v.a = (uint8_t)((s->rgba >> 24) & 0xff);
+    return v;
+}
+
+/* append each triangle of a shape batch as an isolated strip primitive,
+ * bridging with the same last/first duplicate pattern as consecutive quads */
+static pipe_vertex *emit_triangles(pipe_vertex *v,
+                                   const efx_triangles_record *r,
+                                   const efx_shape_vertex *pool, int flip_y,
+                                   int bridge) {
+    int triangles = r->vertex_count / 3;
+    for (int t = 0; t < triangles; t++) {
+        const efx_shape_vertex *src = &pool[r->first_vertex + t * 3];
+        if (bridge || t > 0) {
+            v[0] = v[-1];
+            v[1] = emit_shape_vert(r, &src[0], flip_y);
+            v += 2;
+        }
+        for (int i = 0; i < 3; i++) {
+            *v++ = emit_shape_vert(r, &src[i], flip_y);
+        }
+    }
+    return v;
+}
+
 
 /* the render sink this module installs; shared by install and the in-place
  * swap rebind (ADR 0057) */
@@ -1867,12 +1907,12 @@ static int particle_cmp(const void *a, const void *b) {
     return 0;
 }
 
-/* grow the shared scratch to hold at least the quad-record vertices */
-static int ensure_scratch(int quad_count) {
-    if (quad_count <= 0) {
+/* grow the shared scratch to hold at least `needed` strip vertices */
+static int ensure_scratch(int needed) {
+    if (needed <= 0) {
         return 1;
     }
-    int cap = quad_count * 6 + 4;
+    int cap = needed + 4;
     if (cap > P.scratch_cap) {
         pipe_vertex *grown = realloc(P.scratch, (size_t)cap * sizeof(pipe_vertex));
         if (!grown) {
@@ -1905,20 +1945,25 @@ static int grow_int_pair(int **a, int **b, int *cap, int need) {
     return 1;
 }
 
-/* emit every quad run into the scratch, recording each run's first vertex
- * and vertex count; returns the total vertex count */
-static int emit_quad_runs(const efx_record *records, const efx_draw_run *runs,
-                          int run_count, int *run_first, int *run_verts,
-                          int use_post) {
+/* emit every 2D run (quads and shape triangle batches) into the scratch,
+ * recording each run's first vertex and vertex count; returns the total
+ * vertex count */
+static int emit_2d_runs(const efx_record *records, const efx_draw_run *runs,
+                        int run_count, const efx_shape_vertex *shape_verts,
+                        int *run_first, int *run_verts, int use_post) {
     pipe_vertex *v = P.scratch;
     for (int ri = 0; ri < run_count; ri++) {
         run_first[ri] = (int)(v - P.scratch);
         int start = (int)(v - P.scratch);
         for (int q = 0; q < runs[ri].count; q++) {
-            int flip = P.rt_flip &&
-                       (use_post ||
-                        records[runs[ri].start + q].target != 0);
-            v = emit_quad(v, &records[runs[ri].start + q].u.quad, flip, q > 0);
+            const efx_record *r = &records[runs[ri].start + q];
+            int flip = P.rt_flip && (use_post || r->target != 0);
+            if (r->type == EFX_RECORD_QUAD) {
+                v = emit_quad(v, &r->u.quad, flip, q > 0);
+            } else {
+                v = emit_triangles(v, &r->u.triangles, shape_verts, flip,
+                                   q > 0);
+            }
         }
         run_verts[ri] = (int)(v - P.scratch) - start;
     }
@@ -2263,7 +2308,7 @@ static void play_records(const efx_record *records, int count,
         }
         float aspect =
             (cur_w > 0 && cur_h > 0) ? (float)cur_w / (float)cur_h : 4.0f / 3.0f;
-        if (r->type == EFX_RECORD_QUAD) {
+        if (r->type == EFX_RECORD_QUAD || r->type == EFX_RECORD_TRIANGLES) {
             if (run_i < run_count && runs[run_i].start == i) {
                 draw_textured(P.quad_pip[runs[run_i].blend],
                               runs[run_i].texture, run_first[run_i],
@@ -2331,18 +2376,27 @@ void efx_pipeline_play(void) {
     int vw = 0, vh = 0;
     efx_render_viewport(&vw, &vh);
 
-    /* quad scratch sizing: only the quad records are emitted */
+    /* 2D scratch sizing: quads and shape triangle batches are both emitted
+       into the one strip buffer; 6 vertices per quad and 5 per triangle
+       cover the bridge vertices */
     int quad_count = 0;
+    int shape_tri_count = 0;
     for (int i = 0; i < count; i++) {
         if (records[i].type == EFX_RECORD_QUAD) {
             quad_count++;
+        } else if (records[i].type == EFX_RECORD_TRIANGLES) {
+            shape_tri_count += records[i].u.triangles.vertex_count / 3;
         }
     }
-    if (!ensure_scratch(quad_count)) {
+    if (!ensure_scratch(quad_count * 6 + shape_tri_count * 5 + 4)) {
         return;
     }
+    int shape_vert_count = 0;
+    const efx_shape_vertex *shape_verts =
+        efx_render_shape_vertices(&shape_vert_count);
+    (void)shape_vert_count;
 
-    /* F2 playback: emit ALL quad runs into one dynamic-buffer update
+    /* F2 playback: emit ALL 2D runs into one dynamic-buffer update
        (multiple updates per frame are unreliable on Metal/D3D11), then
        interleave run draws and mesh records in record order */
     if (!grow_int_pair(&P.run_first, &P.run_verts, &P.run_cap, run_count)) {
@@ -2365,8 +2419,8 @@ void efx_pipeline_play(void) {
     int use_post = post_active && scene != 0;
     uint64_t default_surface = use_post ? scene : 0;
 
-    int quad_verts = emit_quad_runs(records, runs, run_count, run_first,
-                                    run_verts, use_post);
+    int batch_verts = emit_2d_runs(records, runs, run_count, shape_verts,
+                                   run_first, run_verts, use_post);
 
     /* F11: emit billboard and particle vertices after the quad batch (same
        vertex format; drawn with the billboard pipeline, run-batched) */
@@ -2391,7 +2445,7 @@ void efx_pipeline_play(void) {
     int total = emit_billboards_and_particles(records, count, bruns, brun_count,
                                               P.brun_first, P.brun_verts, boff,
                                               bcnt, use_post, scene_w, scene_h,
-                                              vw, vh, quad_verts);
+                                              vw, vh, batch_verts);
     if (total < 0) {
         return;
     }

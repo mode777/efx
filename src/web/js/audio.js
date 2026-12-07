@@ -231,6 +231,35 @@
             bridge['_efx_bridge_set_camera'](frameW, frameH, x, y, zoom,
                                              rotation);
         },
+        drawShapeRect: function (x, y, w, h, cr, cg, cb, ca, rotation,
+                                 scale, ox, oy, hasOrigin, blend) {
+            var rc = bridge['_efx_bridge_shape_rect'](x, y, w, h, cr, cg, cb,
+                ca, rotation, scale, ox, oy, hasOrigin, blend);
+            __efxRc(rc, 'drawRect', {
+                1: true, 4: true, 9: true,
+                12: [RangeError, 'invalid shape geometry'],
+            });
+        },
+        drawShapeCircle: function (x, y, radius, segments, cr, cg, cb, ca,
+                                   rotation, scale, ox, oy, hasOrigin, blend) {
+            var rc = bridge['_efx_bridge_shape_circle'](x, y, radius, segments,
+                cr, cg, cb, ca, rotation, scale, ox, oy, hasOrigin, blend);
+            __efxRc(rc, 'drawCircle', {
+                1: true, 4: true, 9: true,
+                12: [RangeError, 'invalid shape geometry'],
+            });
+        },
+        drawShapePolygon: function (points, count, cr, cg, cb, ca, rotation,
+                                    scale, ox, oy, hasOrigin, blend) {
+            var ptr = mallocCopyF32(points);
+            var rc = bridge['_efx_bridge_shape_polygon'](ptr, count, cr, cg,
+                cb, ca, rotation, scale, ox, oy, hasOrigin, blend);
+            bridge['_free'](ptr);
+            __efxRc(rc, 'drawPolygon', {
+                1: true, 4: true, 9: true,
+                12: [RangeError, 'invalid shape geometry'],
+            });
+        },
         setCamera3D: function (px, py, pz, tx, ty, tz, fov, nearZ, farZ) {
             bridge['_efx_bridge_set_camera3d'](px, py, pz, tx, ty, tz, fov,
                                                nearZ, farZ);

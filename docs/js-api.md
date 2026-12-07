@@ -117,6 +117,17 @@ behavior.
   chain), not per-draw state: one shadow map is generated per frame over a
   fixed near range (30 world units) of the view, receivers beyond that range
   stay lit, and the toggle persists until changed or a game swap resets it off.
+- **2D shape fills.** `drawRect`, `drawCircle`, and `drawPolygon` are
+  mid-level fill draws over the same 2D frame, camera, blend state, and
+  display-list order as `drawQuad`; every coordinate is in frame pixels.
+  Their natural anchor is the rectangle's top-left, the circle's center, or
+  the polygon's bounding-box center; `rotation`, `scale`, and the shape-local
+  `origin` transform the whole shape. Polygons are simple (self-intersecting
+  input is unsupported) and may be concave. Circles use a pinned tessellation
+  (`segments`, default 32). The camera and blend state are snapshotted at
+  record time, and no shape resource, class, or `destroy()` path exists;
+  shape geometry counts toward the display-list budget. Shape edges are
+  aliased; render scale or post supersampling is the quality path.
 - **Ambient.** The scene ambient is a persistent plain `Color` set once with
   `setAmbientLight(color | null)` (default black) and value-snapshotted into
   each `drawMesh` record. A lit surface whose material omits `ambient.color`
