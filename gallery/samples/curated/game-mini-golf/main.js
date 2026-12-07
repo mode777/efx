@@ -427,11 +427,11 @@ function render() {
 
     if (!attract && state === 'charge') {
         const p = chargePower();
-        efx.graphics.drawQuad(efx.graphics.whiteTexture, 220, FRAME_H - 34, {
-            size: [200, 12], origin: [0, 0], color: [0.12, 0.16, 0.22, 0.9],
+        efx.graphics.drawRect(220, FRAME_H - 34, 200, 12, {
+            color: [0.12, 0.16, 0.22, 0.9],
         });
-        efx.graphics.drawQuad(efx.graphics.whiteTexture, 220, FRAME_H - 34, {
-            size: [200 * p, 12], origin: [0, 0], color: [0.4 + p * 0.6, 1 - p * 0.4, 0.4, 1],
+        efx.graphics.drawRect(220, FRAME_H - 34, 200 * p, 12, {
+            color: [0.4 + p * 0.6, 1 - p * 0.4, 0.4, 1],
         });
     } else if (!attract && state === 'aim') {
         efx.graphics.drawText('aim with the mouse — hold left button to charge, release to putt', hudFont, 320, FRAME_H - 30, {

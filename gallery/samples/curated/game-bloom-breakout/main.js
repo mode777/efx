@@ -358,14 +358,6 @@ function update(dt) {
 }
 
 // ---- render --------------------------------------------------------------
-function bar(x, y, w, h, c) {
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, x + shakeX, y + shakeY, {
-        size: [w, h],
-        origin: [0, 0],
-        color: c,
-    });
-}
-
 function render() {
     efx.graphics.setBlendMode('alpha');
 
@@ -373,14 +365,20 @@ function render() {
         if (b.hp <= 0) { continue; }
         const base = HP_COLOR[b.maxHp] || [1, 1, 1, 1];
         const dim = b.hp < b.maxHp ? 0.55 : 1;
-        bar(b.x, b.y, BRICK_W, BRICK_H, [base[0] * dim, base[1] * dim, base[2] * dim, 1]);
-        bar(b.x, b.y, BRICK_W, 2, [1, 1, 1, 0.6]);
+        efx.graphics.drawRect(b.x + shakeX, b.y + shakeY, BRICK_W, BRICK_H, {
+            color: [base[0] * dim, base[1] * dim, base[2] * dim, 1],
+        });
+        efx.graphics.drawRect(b.x + shakeX, b.y + shakeY, BRICK_W, 2, {
+            color: [1, 1, 1, 0.6],
+        });
     }
 
     efx.graphics.drawParticles(burst);
 
-    bar(paddleX, PADDLE_Y, PADDLE_W, PADDLE_H, COL_PADDLE);
-    bar(ballX - BALL_R, ballY - BALL_R, BALL_R * 2, BALL_R * 2, COL_BALL);
+    efx.graphics.drawRect(paddleX + shakeX, PADDLE_Y + shakeY, PADDLE_W,
+                          PADDLE_H, { color: COL_PADDLE });
+    efx.graphics.drawRect(ballX - BALL_R + shakeX, ballY - BALL_R + shakeY,
+                          BALL_R * 2, BALL_R * 2, { color: COL_BALL });
 
     efx.graphics.drawText('SCORE ' + score, hudFont, 16, 14, { color: COL_TEXT });
     efx.graphics.drawText('LIVES ' + Math.max(0, lives), hudFont, FRAME_W - 16, 14, {

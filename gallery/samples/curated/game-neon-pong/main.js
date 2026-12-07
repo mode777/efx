@@ -303,20 +303,12 @@ function glowQuad(x, y, w, h, color, alpha) {
     });
 }
 
-function bar(x, y, w, h, c) {
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, x, y, {
-        size: [w, h],
-        origin: [0, 0],
-        color: c,
-    });
-}
-
 function render() {
     efx.graphics.setBlendMode('alpha');
 
     // dashed center line
     for (let y = 8; y < FRAME_H; y += 34) {
-        bar(FRAME_W / 2 - 1, y, 2, 20, COL_LINE);
+        efx.graphics.drawRect(FRAME_W / 2 - 1, y, 2, 20, { color: COL_LINE });
     }
 
     // paddles + ball glow (additive), then solid cores
@@ -326,9 +318,9 @@ function render() {
     glowQuad(ballX, ballY, BALL, BALL, COL_BALL, 0.7);
 
     efx.graphics.setBlendMode('alpha');
-    bar(LEFT_X, leftY, PADDLE_W, PADDLE_H, COL_LEFT);
-    bar(RIGHT_X, rightY, PADDLE_W, PADDLE_H, COL_RIGHT);
-    bar(ballX, ballY, BALL, BALL, COL_BALL);
+    efx.graphics.drawRect(LEFT_X, leftY, PADDLE_W, PADDLE_H, { color: COL_LEFT });
+    efx.graphics.drawRect(RIGHT_X, rightY, PADDLE_W, PADDLE_H, { color: COL_RIGHT });
+    efx.graphics.drawRect(ballX, ballY, BALL, BALL, { color: COL_BALL });
 
     // score
     efx.graphics.drawText(String(leftScore), scoreFont, 240, 22, {
