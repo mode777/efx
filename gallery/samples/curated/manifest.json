@@ -72,6 +72,12 @@
     "description": "A lit 3D scene split across files with the F10 CommonJS module system: synchronous require loads a relative module (palette.js), an extension-less specifier with the deterministic .js fallback (orbit), and a JSON module (data/scene.json) from the sample's asset pack, then registers update/render hooks from the composed data."
   },
   {
+    "dir": "typescript-showcase",
+    "title": "TypeScript Showcase",
+    "category": "Scripting",
+    "description": "TypeScript authoring end to end: a lit core and three orbiting moons split across typed modules and a JSON module, compiled to CommonJS before packaging. The gallery runs the committed tsc output."
+  },
+  {
     "dir": "text-showcase",
     "title": "Text Showcase",
     "category": "Text",

@@ -48,6 +48,9 @@ jobs:
       - name: Check committed API reference is current
         run: npm --prefix gallery run docs:check
 
+      - name: Check TypeScript sample output is current
+        run: npm --prefix gallery run check:ts-samples
+
       - name: Bundle player into the gallery
         run: EFX_WEB_BUILD=build-web npm --prefix gallery run prepare:player
 

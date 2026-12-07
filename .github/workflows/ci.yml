@@ -152,6 +152,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: gallery/package-lock.json
+
+      - name: Install gallery deps
+        run: npm ci --prefix gallery
+
+      - name: Check TypeScript sample output is current
+        run: npm --prefix gallery run check:ts-samples
+
       - name: Build curated-samples archive
         run: node gallery/scripts/pack-samples.mjs --out "dist/efx-${EFX_VERSION}-samples.zip"
 

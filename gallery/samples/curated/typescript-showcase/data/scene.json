@@ -1,0 +1,46 @@
+{
+  "background": [0.014, 0.018, 0.042, 1],
+  "camera": {
+    "pos": [0, 2.2, 7.2],
+    "target": [0, 0.25, 0],
+    "fov": 50
+  },
+  "keyLight": {
+    "pos": [3.5, 5.0, 4.0],
+    "color": [1.0, 0.88, 0.72, 1],
+    "range": 24
+  },
+  "fillLight": {
+    "dir": [-0.4, -1.0, -0.3],
+    "color": [0.18, 0.22, 0.32, 1]
+  },
+  "coreSize": 1.4,
+  "moonRadius": 0.32,
+  "coreSpin": 32,
+  "orbits": [
+    {
+      "palette": "amber",
+      "radius": 2.2,
+      "height": 0.15,
+      "speed": 0.9,
+      "phase": 0.0,
+      "bob": 0.25
+    },
+    {
+      "palette": "cyan",
+      "radius": 2.8,
+      "height": -0.35,
+      "speed": -0.65,
+      "phase": 2.1,
+      "bob": 0.18
+    },
+    {
+      "palette": "magenta",
+      "radius": 3.4,
+      "height": 0.55,
+      "speed": 0.45,
+      "phase": 4.2,
+      "bob": 0.3
+    }
+  ]
+}
