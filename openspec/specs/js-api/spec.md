@@ -67,11 +67,12 @@ free globals. `efx.graphics` SHALL contain exactly these function members,
 each with its unchanged name, signature, semantics, defaults, layer tag, and
 error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `createMesh`, `createMeshData`, `createParticleSystem`, `createRenderTarget`,
-`createTexture`, `drawBillboard`, `drawMesh`, `drawParticles`, `drawQuad`,
-`drawSprites`, `drawText`, `endRenderTarget`, `loadFontData`, `loadImage`,
+`createTexture`, `drawBillboard`, `drawCircle`, `drawMesh`, `drawParticles`,
+`drawPolygon`, `drawQuad`, `drawRect`, `drawSprites`, `drawText`,
+`endRenderTarget`, `loadFontData`, `loadImage`,
 `loadMeshData`, `makeCapsule`, `makeCube`, `makeHeightfield`, `makePlane`,
 `makeSphere`, `screenRay`, `setAmbientLight`, `setBlendMode`, `setCamera2D`,
-`setCamera3D`, `setClearColor`, `setDirectionalLight`, `setLight`,
+`setCamera3D`, `setClearColor`, `setDirectionalLight`, `setFog`, `setLight`,
 `setPostEffects`, `setRenderScale`, and `setShadows` —
 plus the engine-owned read-only `whiteTexture` Texture property.
 `setAmbientLight` SHALL take a `Color` or `null` and configure the scene
@@ -140,6 +141,14 @@ capability's sibling requirements SHALL use the `efx.graphics.*` paths.
   and `efx.graphics.setAmbientLight(null)` and reads `efx.setAmbientLight`
 - **THEN** both calls succeed, the root member is absent, and no ambient
   resource, class, or slot bank is exposed
+
+#### Scenario: Shape fill verbs are graphics members
+- **WHEN** a script calls `efx.graphics.drawRect(0, 0, 8, 8)`,
+  `efx.graphics.drawCircle(0, 0, 4)`, and
+  `efx.graphics.drawPolygon([[0, 0], [8, 0], [4, 8]])` and reads the same
+  names on the `efx` root
+- **THEN** all three calls succeed, the root names are absent, and no shape
+  resource or class is exposed
 
 ### Requirement: Two-layer API with strict layering
 
