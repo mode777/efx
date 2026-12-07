@@ -233,14 +233,6 @@ function update(dt) {
     }
 }
 
-function bar(x, y, w, h, c, a) {
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, x, y, {
-        size: [w, h],
-        origin: [0, 0],
-        color: [c[0], c[1], c[2], a],
-    });
-}
-
 function render() {
     // blend is frame-local render state, so set it at the top of the frame
     efx.graphics.setBlendMode('additive');
@@ -269,24 +261,34 @@ function render() {
         const x = x0 + i * (sw + gap);
         const sel = i === colorIndex;
         if (sel) {
-            bar(x - 5, y0 - 5, sw + 10, sw + 10, [1, 1, 1], 0.9);
+            efx.graphics.drawRect(x - 5, y0 - 5, sw + 10, sw + 10, {
+                color: [1, 1, 1, 0.9],
+            });
         }
-        bar(x, y0, sw, sw, PALETTE[i], sel ? 0.95 : 0.5);
+        const c = PALETTE[i];
+        efx.graphics.drawRect(x, y0, sw, sw, {
+            color: [c[0], c[1], c[2], sel ? 0.95 : 0.5],
+        });
     }
 
     // pointer crosshair
     if (havePointer && !attract) {
         const c = PALETTE[colorIndex];
-        bar(pointerX - 12, pointerY - 0.75, 24, 1.5, c, 0.9);
-        bar(pointerX - 0.75, pointerY - 12, 1.5, 24, c, 0.9);
+        efx.graphics.drawRect(pointerX - 12, pointerY - 0.75, 24, 1.5, {
+            color: [c[0], c[1], c[2], 0.9],
+        });
+        efx.graphics.drawRect(pointerX - 0.75, pointerY - 12, 1.5, 24, {
+            color: [c[0], c[1], c[2], 0.9],
+        });
     }
 
     // attract hint: a pulsing frame border inviting a click
     if (attract) {
         const a = 0.25 + 0.25 * Math.sin(hint * 3.0);
-        bar(0, 0, FRAME_W, 2, [0.5, 0.8, 1.0], a);
-        bar(0, FRAME_H - 2, FRAME_W, 2, [0.5, 0.8, 1.0], a);
-        bar(0, 0, 2, FRAME_H, [0.5, 0.8, 1.0], a);
-        bar(FRAME_W - 2, 0, 2, FRAME_H, [0.5, 0.8, 1.0], a);
+        const border = [0.5, 0.8, 1.0, a];
+        efx.graphics.drawRect(0, 0, FRAME_W, 2, { color: border });
+        efx.graphics.drawRect(0, FRAME_H - 2, FRAME_W, 2, { color: border });
+        efx.graphics.drawRect(0, 0, 2, FRAME_H, { color: border });
+        efx.graphics.drawRect(FRAME_W - 2, 0, 2, FRAME_H, { color: border });
     }
 }

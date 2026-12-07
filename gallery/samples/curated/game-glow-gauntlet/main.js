@@ -259,19 +259,20 @@ function update(dt) {
 }
 
 // ---- render --------------------------------------------------------------
-function bar(x, y, w, h, c) {
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, x, y, { size: [w, h], origin: [0, 0], color: c });
-}
-
 function render() {
     efx.graphics.setBlendMode('alpha');
 
     for (const g of gates) {
-        bar(g.x, 0, GATE_W, g.gapY, COL_GATE);
-        bar(g.x, g.gapY + g.gapH, GATE_W, FRAME_H - (g.gapY + g.gapH), COL_GATE);
+        efx.graphics.drawRect(g.x, 0, GATE_W, g.gapY, { color: COL_GATE });
+        efx.graphics.drawRect(g.x, g.gapY + g.gapH, GATE_W,
+                              FRAME_H - (g.gapY + g.gapH), { color: COL_GATE });
         // edge highlights
-        bar(g.x, g.gapY - 3, GATE_W, 3, [1, 1, 1, 0.7]);
-        bar(g.x, g.gapY + g.gapH, GATE_W, 3, [1, 1, 1, 0.7]);
+        efx.graphics.drawRect(g.x, g.gapY - 3, GATE_W, 3, {
+            color: [1, 1, 1, 0.7],
+        });
+        efx.graphics.drawRect(g.x, g.gapY + g.gapH, GATE_W, 3, {
+            color: [1, 1, 1, 0.7],
+        });
     }
 
     efx.graphics.drawParticles(burst);
@@ -282,7 +283,8 @@ function render() {
         size: [84, 84], color: [COL_AVATAR[0], COL_AVATAR[1], COL_AVATAR[2], 0.7],
     });
     efx.graphics.setBlendMode('alpha');
-    bar(AVATAR_X, avatarY - AVATAR_H / 2, AVATAR_W, AVATAR_H, COL_AVATAR);
+    efx.graphics.drawRect(AVATAR_X, avatarY - AVATAR_H / 2, AVATAR_W, AVATAR_H,
+                          { color: COL_AVATAR });
 
     efx.graphics.drawText(String(score), bigFont, 320, 18, { align: 'center', color: COL_TEXT });
     efx.graphics.drawText('BEST ' + best, hudFont, FRAME_W - 16, 20, { align: 'right', color: [0.6, 0.7, 0.9, 0.9] });

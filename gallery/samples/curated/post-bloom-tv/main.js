@@ -16,7 +16,7 @@ let t = 0;
 function update(dt) { t = efx.time.now; }
 function render() {
     efx.graphics.drawQuad(tex, 0, 0, { size: [640, 480] });
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, 120, 110, { size: [200, 80], color: efx.color.white });
+    efx.graphics.drawRect(120, 110, 200, 80, { color: efx.color.white });
     efx.graphics.drawQuad(tex, 360, 180, {
         size: [160, 160],
         rotation: t * 57.3,

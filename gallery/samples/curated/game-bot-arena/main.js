@@ -598,9 +598,10 @@ function render() {
     efx.graphics.setBlendMode('alpha');
 
     // health bar
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, 16, 16, { size: [180, 16], origin: [0, 0], color: [0.1, 0.12, 0.18, 0.9] });
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, 16, 16, {
-        size: [180 * (hp / PLAYER_HP), 16], origin: [0, 0],
+    efx.graphics.drawRect(16, 16, 180, 16, {
+        color: [0.1, 0.12, 0.18, 0.9],
+    });
+    efx.graphics.drawRect(16, 16, 180 * (hp / PLAYER_HP), 16, {
         color: hp > 40 ? [0.3, 0.95, 0.5, 1] : [1, 0.4, 0.4, 1],
     });
     efx.graphics.drawText('SCORE ' + score, hudFont, FRAME_W - 16, 14, { align: 'right', color: COL_TEXT });

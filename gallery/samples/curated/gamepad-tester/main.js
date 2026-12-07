@@ -56,28 +56,6 @@ efx.keyboard.onDown(function (e) {
 
 // ---------------------------------------------------------------- drawing
 
-function rect(x, y, w, h, c, a) {
-    if (w <= 0 || h <= 0) {
-        return; // drawQuad rejects non-positive sizes (e.g. an at-rest trigger)
-    }
-    efx.graphics.drawQuad(efx.graphics.whiteTexture, x, y, {
-        size: [w, h],
-        origin: [0, 0],
-        color: [c[0], c[1], c[2], a === undefined ? 1 : a],
-    });
-}
-
-function disc(cx, cy, r, c, a) {
-    const steps = Math.max(4, Math.round(r * 1.4));
-    for (let i = 0; i < steps; i++) {
-        const y0 = -r + (2 * r) * (i / steps);
-        const y1 = -r + (2 * r) * ((i + 1) / steps);
-        const ym = (y0 + y1) / 2;
-        const half = Math.sqrt(Math.max(0, r * r - ym * ym));
-        rect(cx - half, cy + y0, half * 2, (y1 - y0) + 0.6, c, a);
-    }
-}
-
 function txt(s, x, y, f, opts) {
     const o = opts || {};
     // drawText colors are RGBA; tolerate a 3-component RGB palette entry
@@ -105,9 +83,11 @@ function drawTrigger(x, y, w, h, name, caption) {
     const p = pad();
     const v = p ? p.axis(name) : 0;
     const down = p && p.isDown(name);
-    rect(x, y, w, h, TRACK, 1);
+    efx.graphics.drawRect(x, y, w, h, { color: TRACK });
     const f = Math.max(0, Math.min(1, v));
-    rect(x, y + h * (1 - f), w, h * f, down ? WARM : LIT, 1);
+    efx.graphics.drawRect(x, y + h * (1 - f), w, h * f, {
+        color: down ? WARM : LIT,
+    });
     label(caption, x + w / 2, y + h + 4);
     txt(v.toFixed(2), x + w / 2, y - 15, small, {
         align: 'center',
@@ -118,26 +98,36 @@ function drawTrigger(x, y, w, h, name, caption) {
 function drawShoulder(x, y, w, h, name, caption) {
     const p = pad();
     const down = p && p.isDown(name);
-    rect(x, y, w, h, down ? WARM : DIM, 1);
+    efx.graphics.drawRect(x, y, w, h, { color: down ? WARM : DIM });
     label(caption, x + w / 2, y + 5, down ? [0.1, 0.08, 0.05, 1] : [0.8, 0.86, 0.95, 1]);
 }
 
 function drawStick(cx, cy, r, ax, ay, name, caption) {
     const p = pad();
-    rect(cx - r - 4, cy - r - 4, (r + 4) * 2, (r + 4) * 2, PANEL, 1);
-    disc(cx, cy, r, TRACK, 1);
-    disc(cx, cy, r - 4, PANEL, 1);
-    rect(cx - 0.75, cy - r + 4, 1.5, (r - 4) * 2, [0.24, 0.28, 0.38], 0.7);
-    rect(cx - r + 4, cy - 0.75, (r - 4) * 2, 1.5, [0.24, 0.28, 0.38], 0.7);
+    efx.graphics.drawRect(cx - r - 4, cy - r - 4, (r + 4) * 2, (r + 4) * 2, {
+        color: PANEL,
+    });
+    efx.graphics.drawCircle(cx, cy, r - 2, {
+        mode: 'line', lineWidth: 4, color: TRACK,
+    });
+    const arm = [0.24, 0.28, 0.38, 0.7];
+    efx.graphics.drawRect(cx - 0.75, cy - r + 4, 1.5, (r - 4) * 2, {
+        color: arm,
+    });
+    efx.graphics.drawRect(cx - r + 4, cy - 0.75, (r - 4) * 2, 1.5, {
+        color: arm,
+    });
     const down = p && p.isDown(name);
     if (down) {
-        disc(cx, cy, r - 2, LIT, 0.22);
+        efx.graphics.drawCircle(cx, cy, r - 2, {
+            color: [LIT[0], LIT[1], LIT[2], 0.22],
+        });
     }
     const x = p ? p.axis(ax) : 0;
     const y = p ? p.axis(ay) : 0;
     const px = cx + Math.max(-1, Math.min(1, x)) * (r - 7);
     const py = cy + Math.max(-1, Math.min(1, -y)) * (r - 7);
-    disc(px, py, 6.5, down ? WARM : LIT, 1);
+    efx.graphics.drawCircle(px, py, 6.5, { color: down ? WARM : LIT });
     label(caption, cx, cy + r + 6);
     txt(x.toFixed(2) + '  ' + y.toFixed(2), cx, cy + r + 20, small, {
         align: 'center',
@@ -148,8 +138,10 @@ function drawStick(cx, cy, r, ax, ay, name, caption) {
 function drawFace(cx, cy, r, name, caption, color) {
     const p = pad();
     const down = p && p.isDown(name);
-    disc(cx, cy, r, down ? color : DIM, 1);
-    disc(cx, cy, r - 2, down ? color : [0.09, 0.1, 0.14], 1);
+    efx.graphics.drawCircle(cx, cy, r, { color: down ? color : DIM });
+    efx.graphics.drawCircle(cx, cy, r - 2, {
+        color: down ? color : [0.09, 0.1, 0.14],
+    });
     label(caption, cx, cy - 6, down ? [0.05, 0.05, 0.08, 1] : color);
 }
 
@@ -158,10 +150,12 @@ function drawDpad(cx, cy, s) {
     const arm = s * 0.42;
     const hit = function (name, dx, dy) {
         const down = p && p.isDown(name);
-        rect(cx + dx * s - arm, cy + dy * s - arm, arm * 2, arm * 2,
-             down ? LIT : DIM, 1);
+        efx.graphics.drawRect(cx + dx * s - arm, cy + dy * s - arm, arm * 2,
+                              arm * 2, { color: down ? LIT : DIM });
     };
-    rect(cx - arm, cy - arm, arm * 2, arm * 2, [0.1, 0.11, 0.15], 1);
+    efx.graphics.drawRect(cx - arm, cy - arm, arm * 2, arm * 2, {
+        color: [0.1, 0.11, 0.15],
+    });
     hit('dpadUp', 0, -1);
     hit('dpadDown', 0, 1);
     hit('dpadLeft', -1, 0);
@@ -172,16 +166,20 @@ function drawDpad(cx, cy, s) {
 function drawPill(cx, cy, w, h, name, caption) {
     const p = pad();
     const down = p && p.isDown(name);
-    rect(cx - w / 2, cy - h / 2, w, h, down ? MINT : DIM, 1);
+    efx.graphics.drawRect(cx - w / 2, cy - h / 2, w, h, {
+        color: down ? MINT : DIM,
+    });
     label(caption, cx, cy - 5, down ? [0.04, 0.08, 0.05, 1] : [0.8, 0.86, 0.95, 1]);
 }
 
 function drawCard(x, y, w, h, i) {
     const p = efx.gamepad.get(i);
     const sel = i === selected;
-    rect(x, y, w, h, sel ? [0.1, 0.15, 0.24] : [0.07, 0.08, 0.11], 1);
+    efx.graphics.drawRect(x, y, w, h, {
+        color: sel ? [0.1, 0.15, 0.24] : [0.07, 0.08, 0.11],
+    });
     if (sel) {
-        rect(x, y, w, 2, LIT, 1);
+        efx.graphics.drawRect(x, y, w, 2, { color: LIT });
     }
     txt('#' + i, x + 8, y + 5, small, { color: [0.6, 0.7, 0.85, 1] });
     if (p) {
@@ -191,7 +189,9 @@ function drawCard(x, y, w, h, i) {
         txt(p.mapped ? 'MAPPED' : 'RAW', x + 8, y + 38, small, {
             color: p.mapped ? MINT : WARM,
         });
-        disc(x + w - 16, y + 14, 5, p.mapped ? MINT : WARM, 1);
+        efx.graphics.drawCircle(x + w - 16, y + 14, 5, {
+            color: p.mapped ? MINT : WARM,
+        });
     } else {
         txt('EMPTY', x + 8, y + 22, small, { color: [0.4, 0.45, 0.55, 1] });
     }
@@ -209,15 +209,15 @@ function drawRawPanel(x, y, w) {
         const on = p && p.rawButton(i);
         const rx = x0 + (i % cols) * (bw + gap);
         const ry = y + 16 + Math.floor(i / cols) * (bw + gap);
-        rect(rx, ry, bw, bw, on ? LIT : DIM, 1);
+        efx.graphics.drawRect(rx, ry, bw, bw, { color: on ? LIT : DIM });
     }
     for (let a = 0; a < 6; a++) {
         const v = p ? p.rawAxis(a) : 0;
         const bx = x0 + a * (bw + gap) * 2;
         const by = y + 50;
-        rect(bx, by, bw * 2 + gap, 10, TRACK, 1);
+        efx.graphics.drawRect(bx, by, bw * 2 + gap, 10, { color: TRACK });
         const f = Math.max(0, Math.min(1, (v + 1) * 0.5));
-        rect(bx, by, (bw * 2 + gap) * f, 10, LIT, 1);
+        efx.graphics.drawRect(bx, by, (bw * 2 + gap) * f, 10, { color: LIT });
     }
 }
 
@@ -247,7 +247,7 @@ efx.registerRenderHook(function () {
     const py = 138;
     const pw = W - 140;
     const ph = 260;
-    rect(px, py, pw, ph, PANEL, 1);
+    efx.graphics.drawRect(px, py, pw, ph, { color: PANEL });
 
     // triggers + shoulders
     drawTrigger(px + 18, py + 20, 40, 96, 'leftTrigger', 'LT');
@@ -274,7 +274,9 @@ efx.registerRenderHook(function () {
 
     if (!p) {
         const pulse = 0.35 + 0.25 * Math.sin(t * 3.0);
-        rect(px + 4, py + 4, pw - 8, ph - 8, LIT, pulse * 0.25);
+        efx.graphics.drawRect(px + 4, py + 4, pw - 8, ph - 8, {
+            color: [LIT[0], LIT[1], LIT[2], pulse * 0.25],
+        });
         txt('CONNECT A GAMEPAD', W / 2, py + ph / 2 - 16, font, {
             align: 'center', color: [0.85, 0.92, 1, 1],
         });
