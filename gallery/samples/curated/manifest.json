@@ -75,7 +75,7 @@
     "dir": "typescript-showcase",
     "title": "TypeScript Showcase",
     "category": "Scripting",
-    "description": "TypeScript authoring end to end: a lit core and three orbiting moons split across typed modules and a JSON module, compiled to CommonJS before packaging. The gallery runs the committed tsc output."
+    "description": "TypeScript authoring end to end: a lit core and three orbiting moons split across typed modules and a JSON module, compiled to CommonJS before packaging. The gallery shows the TypeScript and compiles edits on Run; the player runs the committed tsc output."
   },
   {
     "dir": "text-showcase",

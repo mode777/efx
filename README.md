@@ -112,8 +112,9 @@ Script files are CommonJS modules: `require('./thing')` returns a module's
 interop, and `.json` modules. There is no Node/npm compatibility — no
 `node_modules`, no Node built-ins. TypeScript authors write `import`/`export`
 and compile to CommonJS before packaging; see the runnable
-[`typescript-showcase`](gallery/samples/curated/typescript-showcase/) sample.
-See [`docs/js-api.md`](docs/js-api.md) for the module model.
+[`typescript-showcase`](gallery/samples/curated/typescript-showcase/) sample,
+which the gallery shows as TypeScript and compiles on Run. See
+[`docs/js-api.md`](docs/js-api.md) for the module model.
 
 ## The `efx` API
 

@@ -172,8 +172,11 @@ try {
     async function setEditor(src) {
         return page.evaluate((code) => {
             const w = window;
-            if (w.monaco && w.monaco.editor && w.monaco.editor.getModels().length) {
-                w.monaco.editor.getModels()[0].setValue(code);
+            const models = w.monaco?.editor?.getModels?.() ?? [];
+            if (models.length) {
+                const main =
+                    models.find((m) => /\/(main\.ts|main\.js)$/.test(m.uri.path)) ?? models[0];
+                main.setValue(code);
                 return 'monaco';
             }
             const t = document.querySelector('textarea.fallback');
@@ -197,6 +200,66 @@ try {
             if (run) run.click();
         });
     }
+    async function waitGlobal(name, expected, timeout = 10000) {
+        const deadline = Date.now() + timeout;
+        while (Date.now() < deadline) {
+            const frame = runner();
+            if (frame) {
+                const value = await frame
+                    .evaluate((key) => globalThis[key], name)
+                    .catch(() => undefined);
+                if (value === expected) return true;
+            }
+            await new Promise((r) => setTimeout(r, 150));
+        }
+        return false;
+    }
+    async function waitEditorEntry(entry, timeout = 5000) {
+        const deadline = Date.now() + timeout;
+        while (Date.now() < deadline) {
+            const ok = await page
+                .evaluate((expected) => {
+                    const title = document.querySelector('.code .bar .title');
+                    const models = window.monaco?.editor?.getModels?.() ?? [];
+                    return (
+                        title?.textContent?.trim() === expected &&
+                        models.some((m) => m.uri.path.endsWith('/' + expected))
+                    );
+                }, entry)
+                .catch(() => false);
+            if (ok) return true;
+            await new Promise((r) => setTimeout(r, 100));
+        }
+        return false;
+    }
+
+    // TypeScript authoring: the showcase must open as main.ts, and edits made
+    // in the TypeScript editor must be transpiled before the runner sees them.
+    const tsEditor = await waitEditorEntry('main.ts');
+    const tsLanguage = await page.evaluate(() => {
+        const model = window.monaco?.editor
+            ?.getModels?.()
+            .find((m) => m.uri.path.endsWith('/main.ts'));
+        return model?.getLanguageId() ?? '';
+    });
+    check(
+        tsEditor && tsLanguage === 'typescript',
+        `typescript editor shows main.ts (${tsLanguage || 'no model'})`
+    );
+
+    const tsEdited = await page.evaluate(() => {
+        const model = window.monaco?.editor
+            ?.getModels?.()
+            .find((m) => m.uri.path.endsWith('/main.ts'));
+        if (!model) return false;
+        model.setValue(
+            "globalThis.__ts_marker = 13;\nexport function update() {}\nexport function render() {}\n"
+        );
+        return true;
+    });
+    check(tsEdited, 'typescript main model is editable');
+    await clickRun();
+    check(await waitGlobal('__ts_marker', 13), 'edited TypeScript transpiles and runs');
 
     const editorKind = await setEditor(
         "globalThis.__edited_marker = 7;\nfunction update() {}\nfunction render() {}\n"

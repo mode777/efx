@@ -65,6 +65,8 @@ function goldenSamples() {
             category: categoryFor(name),
             description: leadingComment(source) || `Golden scene: ${name}`,
             source,
+            language: 'javascript',
+            entry: 'main.js',
         };
         // Scenes with extra resource files ship a committed asset pack; copy
         // it into the site and point the runner's host asset channel at it.
@@ -78,18 +80,47 @@ function goldenSamples() {
     });
 }
 
+/** Read the authored TypeScript sibling files for the editor's TS models. */
+function typescriptSiblings(dir) {
+    const out = [];
+    const walk = (abs, rel) => {
+        const entries = fs
+            .readdirSync(abs, { withFileTypes: true })
+            .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+        for (const entry of entries) {
+            if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+            const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+            const childAbs = path.join(abs, entry.name);
+            if (entry.isDirectory()) {
+                walk(childAbs, childRel);
+                continue;
+            }
+            if (!entry.isFile()) continue;
+            if (childRel === 'main.ts') continue;
+            if (entry.name.endsWith('.d.ts')) continue;
+            if (entry.name === 'tsconfig.json') continue;
+            if (!entry.name.endsWith('.ts') && !entry.name.endsWith('.json')) continue;
+            out.push({ path: childRel, source: fs.readFileSync(childAbs, 'utf8') });
+        }
+    };
+    walk(dir, '');
+    return out;
+}
+
 function curatedSamples() {
     const entries = readCurated();
     const samplesDir = path.join(galleryDir, 'public', 'samples');
     return entries.map((entry) => {
         // The sample directory is the resource root and the single source of
-        // truth: its `main.js` is the catalog source and, when it holds
-        // resources besides `main.js`, the build derives a mountable pack from
-        // the directory's contents at the archive root (design D1/D2/D3).
-        const source = fs.readFileSync(
-            path.join(curatedDir, entry.dir, 'main.js'),
-            'utf8'
-        );
+        // truth. A TypeScript sample keeps its authored `.ts` as the editor
+        // source and its committed `main.js` as the runtime source; the
+        // directory itself still derives the mountable pack from runtime
+        // files (design D1/D2/D3).
+        const sampleDir = path.join(curatedDir, entry.dir);
+        const tsEntry = path.join(sampleDir, 'main.ts');
+        const jsEntry = path.join(sampleDir, 'main.js');
+        const typescript = fs.existsSync(tsEntry);
+        const source = fs.readFileSync(typescript ? tsEntry : jsEntry, 'utf8');
         const sample = {
             id: entry.id,
             origin: 'curated',
@@ -97,7 +128,13 @@ function curatedSamples() {
             category: entry.category,
             description: entry.description,
             source,
+            language: typescript ? 'typescript' : 'javascript',
+            entry: typescript ? 'main.ts' : 'main.js',
         };
+        if (typescript) {
+            sample.runtime = fs.readFileSync(jsEntry, 'utf8');
+            sample.files = typescriptSiblings(sampleDir);
+        }
         if (hasResources(entry.dir)) {
             fs.mkdirSync(samplesDir, { recursive: true });
             fs.writeFileSync(

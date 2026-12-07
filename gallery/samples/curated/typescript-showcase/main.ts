@@ -2,8 +2,9 @@
  * TypeScript authoring sample.
  *
  * This file is the source. The committed `main.js` beside it is the
- * CommonJS output of `tsc` (`module: "CommonJS"`); the player and gallery run
- * that JavaScript. Regenerate it with
+ * CommonJS output of `tsc` (`module: "CommonJS"`); the player runs that
+ * JavaScript. The gallery shows this TypeScript and compiles edits in the
+ * browser. Regenerate the committed output with
  * `npm --prefix gallery run build:ts-samples` and verify drift with
  * `npm --prefix gallery run check:ts-samples`.
  */
