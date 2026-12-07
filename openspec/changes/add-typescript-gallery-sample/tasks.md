@@ -27,4 +27,4 @@
 
 - [x] 5.1 Run `openspec validate "add-typescript-gallery-sample" --type change --strict` and confirm the change validates.
 - [x] 5.2 Run `npm --prefix gallery run check` and `npm --prefix gallery run build`; verify the catalog contains the sample and the sample pack excludes TypeScript inputs.
-- [ ] 5.3 Commit and push the branch, run `python3 tools/verify_remote.py all add-typescript-gallery-sample`, fix failures, then dispatch `gh workflow run ci.yml --ref add-typescript-gallery-sample` and wait for all four targets to pass.
+- [x] 5.3 Commit and push the branch, run `python3 tools/verify_remote.py all add-typescript-gallery-sample`, fix failures, then dispatch `gh workflow run ci.yml --ref add-typescript-gallery-sample` and wait for all four targets to pass.
