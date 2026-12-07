@@ -202,6 +202,39 @@ int efx_render_shape_polygon(const float *points, int point_count,
         }
     }
 
+    /* Remove collinear vertices before building the ear list. Keeping them
+     * makes the "point on an ear edge" test compiler- and coordinate-
+     * dependent; a collinear vertex is redundant for a simple polygon and
+     * can be dropped without changing the filled region. */
+    int changed = 1;
+    while (n >= 3 && changed) {
+        changed = 0;
+        for (int i = 0; i < n; i++) {
+            int p = (i + n - 1) % n;
+            int q = (i + 1) % n;
+            float cross = tri_cross(pts, p, i, q);
+            float ax = pts[i * 2] - pts[p * 2];
+            float ay = pts[i * 2 + 1] - pts[p * 2 + 1];
+            float bx = pts[q * 2] - pts[p * 2];
+            float by = pts[q * 2 + 1] - pts[p * 2 + 1];
+            float scale = fabsf(ax * by) + fabsf(ay * bx) + 1.0f;
+            if (fabsf(cross) <= 1e-6f * scale) {
+                memmove(&pts[i * 2], &pts[(i + 1) * 2],
+                        (size_t)(n - i - 1) * 2 * sizeof(float));
+                n--;
+                changed = 1;
+                break;
+            }
+        }
+    }
+    if (n < 3) {
+        free(pts);
+        free(prev);
+        free(next);
+        free(out);
+        return EFX_RENDER_OK;
+    }
+
     float minx = pts[0], miny = pts[1], maxx = pts[0], maxy = pts[1];
     for (int i = 1; i < n; i++) {
         if (pts[i * 2] < minx) minx = pts[i * 2];

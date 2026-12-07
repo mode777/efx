@@ -200,7 +200,7 @@ static int shape_fill_js(void) {
         "efx.graphics.drawRect(10, 20, 100, 40,"
         "  { color: [1, 0, 0, 1] });"
         "efx.graphics.drawCircle(320, 240, 50);"
-        "efx.graphics.drawPolygon([[0, 0], [100, 0], [100, 100], [50, 50]]);";
+        "efx.graphics.drawPolygon([[0, 0], [100, 0], [30, 30], [0, 100]]);";
     REQUIRE(!ok_js(code), "shape snippet");
     REQUIRE(rec_count() == 3, "shape record count");
     const efx_record *r = efx_render_records(NULL);

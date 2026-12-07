@@ -3872,7 +3872,7 @@ static float tri_area_sum(const efx_shape_vertex *v, int count) {
 static int shape_polygon(void) {
     install_mock_sink();
     efx_render_set_viewport(640, 480);
-    float pts[8] = {0, 0, 100, 0, 100, 100, 50, 50};
+    float pts[8] = {0, 0, 100, 0, 30, 30, 0, 100};
     float cw[8];
     for (int i = 0; i < 4; i++) {
         cw[i * 2] = pts[(3 - i) * 2];
@@ -3886,10 +3886,20 @@ static int shape_polygon(void) {
                                   EFX_BLEND_INHERIT);
     if (rc != EFX_RENDER_OK) return fail("cw poly rc");
     /* consecutive duplicate + repeated closing point are dropped */
-    float dup[10] = {0, 0, 0, 0, 100, 0, 100, 100, 50, 50};
+    float dup[10] = {0, 0, 0, 0, 100, 0, 30, 30, 0, 100};
     rc = efx_render_shape_polygon(dup, 5, NULL, 0, 1, 0, 0, 0,
                                   EFX_BLEND_INHERIT);
     if (rc != EFX_RENDER_OK) return fail("dup poly rc");
+    /* collinear vertices are redundant and are removed before ear clipping */
+    float collinear[10] = {0, 0, 50, 0, 100, 0, 100, 100, 0, 100};
+    rc = efx_render_shape_polygon(collinear, 5, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("collinear poly rc");
+    /* a redundant point on the closing diagonal must not defeat ear clipping */
+    float tri_mid[8] = {0, 0, 100, 0, 100, 100, 50, 50};
+    rc = efx_render_shape_polygon(tri_mid, 4, NULL, 0, 1, 0, 0, 0,
+                                  EFX_BLEND_INHERIT);
+    if (rc != EFX_RENDER_OK) return fail("midpoint poly rc");
     /* zero-area collinear input is a no-op */
     float line[6] = {0, 0, 10, 0, 20, 0};
     rc = efx_render_shape_polygon(line, 3, NULL, 0, 1, 0, 0, 0,
@@ -3897,15 +3907,17 @@ static int shape_polygon(void) {
     if (rc != EFX_RENDER_OK) return fail("zero-area poly rc");
     int n = 0;
     efx_render_records(&n);
-    if (n != 3) return fail("poly record count");
+    if (n != 5) return fail("poly record count");
     int vn = 0;
     const efx_shape_vertex *v = efx_render_shape_vertices(&vn);
-    if (vn != 3 * 6) return fail("poly vertex count");
+    if (vn != 4 * 6 + 3) return fail("poly vertex count");
     float want = poly_area(pts, 4);
     for (int i = 0; i < 3; i++) {
         if (fabsf(tri_area_sum(&v[i * 6], 6) - want) > 0.01f)
             return fail("poly triangulation area");
     }
+    if (fabsf(tri_area_sum(&v[24], 3) - 5000.0f) > 0.01f)
+        return fail("midpoint triangle area");
     /* point cap is rejected before reading geometry */
     float *big = malloc(4097u * 2u * sizeof(float));
     if (!big) return fail("big alloc");
