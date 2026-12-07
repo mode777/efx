@@ -67,9 +67,9 @@ free globals. `efx.graphics` SHALL contain exactly these function members,
 each with its unchanged name, signature, semantics, defaults, layer tag, and
 error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `createMesh`, `createMeshData`, `createParticleSystem`, `createRenderTarget`,
-`createTexture`, `drawBillboard`, `drawCircle`, `drawMesh`, `drawParticles`,
-`drawPolygon`, `drawQuad`, `drawRect`, `drawSprites`, `drawText`,
-`endRenderTarget`, `loadFontData`, `loadImage`,
+`createTexture`, `drawBillboard`, `drawCircle`, `drawLine`, `drawMesh`,
+`drawParticles`, `drawPolygon`, `drawQuad`, `drawRect`, `drawSprites`,
+`drawText`, `endRenderTarget`, `loadFontData`, `loadImage`,
 `loadMeshData`, `makeCapsule`, `makeCube`, `makeHeightfield`, `makePlane`,
 `makeSphere`, `screenRay`, `setAmbientLight`, `setBlendMode`, `setCamera2D`,
 `setCamera3D`, `setClearColor`, `setDirectionalLight`, `setFog`, `setLight`,
@@ -148,6 +148,12 @@ capability's sibling requirements SHALL use the `efx.graphics.*` paths.
   `efx.graphics.drawPolygon([[0, 0], [8, 0], [4, 8]])` and reads the same
   names on the `efx` root
 - **THEN** all three calls succeed, the root names are absent, and no shape
+  resource or class is exposed
+
+#### Scenario: Polyline verb is a graphics member
+- **WHEN** a script calls `efx.graphics.drawLine([[0, 0], [8, 8]])` and reads
+  `efx.drawLine`
+- **THEN** the call succeeds, the root name is absent, and no line or shape
   resource or class is exposed
 
 ### Requirement: Two-layer API with strict layering
