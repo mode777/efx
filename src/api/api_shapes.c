@@ -127,7 +127,7 @@ JSValue efx_js_draw_shape_polygon_wire(JSContext *ctx, JSValueConst this_val,
     }
     double d[8];
     int has_origin = 0, blend = -1;
-    if (shape_read_doubles(ctx, &argv[2], 6, d) != 0 ||
+    if (shape_read_doubles(ctx, &argv[2], 8, d) != 0 ||
         JS_ToInt32(ctx, &has_origin, argv[10]) < 0 ||
         JS_ToInt32(ctx, &blend, argv[11]) < 0) {
         return JS_EXCEPTION;
