@@ -7,6 +7,7 @@
 #include "render/render.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -217,8 +218,8 @@ int efx_render_shape_polygon(const float *points, int point_count,
             float ay = pts[i * 2 + 1] - pts[p * 2 + 1];
             float bx = pts[q * 2] - pts[p * 2];
             float by = pts[q * 2 + 1] - pts[p * 2 + 1];
-            float scale = fabsf(ax * by) + fabsf(ay * bx) + 1.0f;
-            if (fabsf(cross) <= 1e-6f * scale) {
+            float span = fabsf(ax * by) + fabsf(ay * bx) + 1.0f;
+            if (fabsf(cross) <= 1e-6f * span) {
                 memmove(&pts[i * 2], &pts[(i + 1) * 2],
                         (size_t)(n - i - 1) * 2 * sizeof(float));
                 n--;
@@ -327,6 +328,12 @@ int efx_render_shape_polygon(const float *points, int point_count,
         rc = efx_render_shape_triangles(out, out_count / 2, color, 0,
                                         blend_override);
     } else if (remaining > 3) {
+        fprintf(stderr, "shape polygon no ear: n=%d remaining=%d guard=%d\n",
+                n, remaining, guard);
+        for (int i = 0; i < n; i++) {
+            fprintf(stderr, "  p[%d]=(%f,%f)\n", i, pts[i * 2],
+                    pts[i * 2 + 1]);
+        }
         rc = EFX_RENDER_ERR_ARG; /* no ear: self-intersecting/degenerate input */
     }
     free(pts);
