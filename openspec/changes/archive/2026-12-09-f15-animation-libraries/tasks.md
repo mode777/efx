@@ -39,4 +39,4 @@
 - [x] 5.4 Run `npx openspec validate "f15-animation-libraries" --type change --strict`, the gallery type check, docs check, and `python3 tools/gen_prelude.py --check` (after regenerating `src/prelude/prelude.h` if the prelude changed); verify all pass.
 - [x] 5.5 Commit and push the branch, then run `python3 tools/verify_remote.py all <branch>` on the SSH verification server; fix and re-run until both golden-bearing jobs are green.
 - [x] 5.6 Dispatch the GitHub Actions gate with `gh workflow run ci.yml --ref <branch>` and iterate Linux → Windows → macOS until the full four-target matrix is green.
-- [ ] 5.7 Merge the branch into `main` with `git merge --no-ff` and a `Merge f15-animation-libraries: ...` message, push, verify the Pages sample deployment, then archive the change with the OpenSpec archive workflow.
+- [x] 5.7 Merge the branch into `main` with `git merge --no-ff` and a `Merge f15-animation-libraries: ...` message, push, verify the Pages sample deployment, then archive the change with the OpenSpec archive workflow.

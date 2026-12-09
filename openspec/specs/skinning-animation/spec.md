@@ -35,14 +35,19 @@ than fail.
 `Mesh.pose(pose)` SHALL CPU-pose a live skinned `Mesh` in place, with the
 receiver `Mesh` as the subject. `pose` SHALL be either a single sample
 `{ clip, time, weight? }` or an array of such samples (a weighted blend).
-`clip` SHALL be a clip name (the glTF `name`, or the stable internal `clipN`
-when unnamed) or a clip index. `time` SHALL be in seconds and wrapped modulo
-the clip's length. When samples carry `weight`, the weights SHALL be
-normalized engine-side before blending; a negative weight SHALL throw. A mesh
-with no rig, a non-Mesh or destroyed Mesh, an unknown clip, or an
-unknown/mistyped sample field SHALL throw (`TypeError` for types and unknown
-fields, `RangeError` for indices/slot ranges). Posing SHALL keep no engine
-playback state — the script owns the clock. The former free function
+`clip` SHALL be a clip identifier: a string without `/` addresses the mesh's
+default animation library by name; a string containing `/` addresses
+`<library>/<clip>` in a named library slot set by `Mesh.setAnimationLibrary`,
+with the default library checked for an exact whole-string match first; a
+number addresses the default library by index. A named library's clips SHALL
+be resolved to the receiver's joints by bone name before sampling. `time`
+SHALL be in seconds and wrapped modulo the clip's length. When samples carry
+`weight`, the weights SHALL be normalized engine-side before blending; a
+negative weight SHALL throw. A mesh with no rig, a non-Mesh or destroyed Mesh,
+an unknown library or clip, or an unknown/mistyped sample field SHALL throw
+(`TypeError` for types and unknown fields, `RangeError` for indices/slot
+ranges, and a standard `Error` for an unknown name). Posing SHALL keep no
+engine playback state — the script owns the clock. The former free function
 `efx.graphics.poseMesh` SHALL NOT exist (hard cut, no alias).
 
 #### Scenario: Single-clip sample
@@ -52,7 +57,8 @@ playback state — the script owns the clock. The former free function
 
 #### Scenario: Clip lookup by name or index
 
-- **WHEN** a script references a clip by its name and by its index
+- **WHEN** a script references a default-library clip by its name and by its
+  index
 - **THEN** both resolve to the same clip and pose identically
 
 #### Scenario: Weighted blend
@@ -77,6 +83,20 @@ playback state — the script owns the clock. The former free function
   value, or with a clip name/index that does not exist
 - **THEN** the call throws (`TypeError` for mesh/type problems, the appropriate
   error for the unknown clip) and records no pose
+
+#### Scenario: Library-qualified sample
+
+- **WHEN** a script calls `mesh.pose({ clip: 'loco/Run', time: t })` after
+  setting a `loco` library slot
+- **THEN** the `Run` clip in that slot is rebound to the mesh by bone name and
+  sampled
+
+#### Scenario: Cross-library weighted blend
+
+- **WHEN** a script passes samples from two different library slots in one
+  pose array
+- **THEN** both clips are resolved against the same mesh skeleton and blended
+  by their normalized weights
 
 ### Requirement: Posed and bind-pose vertex buffers
 
@@ -106,18 +126,82 @@ pressure.
 - **THEN** both the bind-pose and posed buffers are released and later use
   throws
 
-### Requirement: Rig remains implicit and script-facing state is stateless
+### Requirement: Joint and skin matrix queries
 
-Posing SHALL NOT add a new native-backed resource class, a separate
-skeleton/clip resource, or a read-only rig query property. Skins, skeletons, and
-clips SHALL remain implicit `Mesh` payload reachable only through `Mesh.pose`
-and the `skinned` draw option. No `play`/`pause`/`blend` engine state or
-function SHALL be added; any such convenience would be a pure-JS layer above
-`Mesh.pose`.
+A live skinned `Mesh` SHALL expose read-only rig queries:
 
-#### Scenario: No rig resources or queries
+- `jointCount` — the number of joints (zero for a mesh without a rig).
+- `jointNames` — a fresh `string[]` in joint order, with `''` for unnamed
+  joints.
+- `jointMatrix(nameOrIndex)` — the joint's world transform after the last
+  `pose`, or its bind-pose world transform if the mesh has never been posed.
+  The matrix maps joint-local space to mesh space (the space of the mesh's
+  geometry before the draw transform).
+- `skinMatrix(nameOrIndex)` — `jointMatrix × inverseBind` for that joint,
+  mapping the mesh's bind space into the posed mesh space; it is identity for
+  an unposed bind pose.
+
+Each matrix SHALL be returned as a fresh column-major plain `Mat4` array, so
+mutating it cannot affect engine state. String lookup SHALL resolve the first
+joint with that exact name; a number SHALL be a zero-based joint index. An
+unknown name SHALL throw a standard `Error`; an out-of-range or negative index
+SHALL throw `RangeError`; a wrong-typed argument, a non-Mesh/destroyed
+receiver, or a mesh without a usable rig SHALL throw `TypeError`. Queries SHALL
+NOT add playback state or mutate the pose.
+
+#### Scenario: Query a joint after posing
+
+- **WHEN** a script poses a skinned mesh and calls
+  `mesh.jointMatrix('Hand.R')`
+- **THEN** it receives that joint's current mesh-space world transform,
+  suitable for composing a rigid attachment with the mesh's draw transform
+
+#### Scenario: Skin matrix drives a rigid attachment
+
+- **WHEN** a script calls `mesh.skinMatrix('Head')` on a posed mesh
+- **THEN** the returned matrix maps a bind-space vertex fully weighted to
+  `Head` to its posed mesh-space position
+
+#### Scenario: Bind pose before the first pose
+
+- **WHEN** a script queries a skinned mesh that has never been posed
+- **THEN** `jointMatrix` returns the joint's bind world transform and
+  `skinMatrix` returns identity
+
+#### Scenario: Joint list is plain data
+- **WHEN** a script reads `jointNames` or a matrix and mutates the returned
+  value
+- **THEN** the engine's stored joint names and transforms are unchanged
+
+#### Scenario: Invalid rig query rejected
+- **WHEN** a query is called with an unknown joint name, an out-of-range index,
+  a wrong type, a destroyed mesh, or a mesh without a rig
+- **THEN** it throws the documented `Error`/`RangeError`/`TypeError` and does
+  not change the pose
+
+### Requirement: Skeleton stays implicit and posing stays stateless
+
+Posing SHALL keep no engine playback state: no `play`/`pause`/`stop`/clock,
+layering, or state-machine state SHALL be added. The skeleton SHALL remain an
+implicit `Mesh` payload — no separate `Skeleton` resource SHALL exist. Joint
+names and matrices SHALL be read-only queries, and external clips SHALL be
+copied into the mesh's library slots by `setAnimationLibrary`; a mesh SHALL NOT
+retain a live library handle. Any play/pause/blend convenience remains a
+pure-JS layer above `Mesh.pose`.
+
+#### Scenario: No separate skeleton resource
 
 - **WHEN** the API reference and gallery type document are read after this
   change
-- **THEN** they catalog `Mesh.pose` and the `skinned` draw option and no
-  skeleton/clip resource, clip/joint query property, or playback function
+- **THEN** they catalog joint queries and `AnimationLibrary`, and no separate
+  skeleton resource, scene graph, or playback object
+
+#### Scenario: Posing stays stateless after a library is set
+
+- **WHEN** a script sets a library and poses at two different times
+- **THEN** only the two explicit poses affect the posed buffer; no hidden
+  playback time advances between calls
+
+#### Scenario: No retained library handle
+- **WHEN** a script destroys an `AnimationLibrary` after setting it on a mesh
+- **THEN** the mesh keeps its copied clips and later poses still succeed

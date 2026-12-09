@@ -61,6 +61,7 @@ globals; `require` returns a module's exports and is not an engine API entry.
   only inside a module's own scope
 
 ### Requirement: Graphics namespace API
+
 The script API SHALL expose the graphics drawing, state, and resource surface
 as the sub-namespace `efx.graphics` of the single `efx` object, with no new
 free globals. `efx.graphics` SHALL contain exactly these function members,
@@ -69,25 +70,26 @@ error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `createMesh`, `createMeshData`, `createParticleSystem`, `createRenderTarget`,
 `createTexture`, `drawBillboard`, `drawCircle`, `drawLine`, `drawMesh`,
 `drawParticles`, `drawPolygon`, `drawQuad`, `drawRect`, `drawSprites`,
-`drawText`, `endRenderTarget`, `loadFontData`, `loadImage`,
-`loadMeshData`, `makeCapsule`, `makeCube`, `makeHeightfield`, `makePlane`,
-`makeSphere`, `screenRay`, `setAmbientLight`, `setBlendMode`, `setCamera2D`,
-`setCamera3D`, `setClearColor`, `setDirectionalLight`, `setFog`, `setLight`,
-`setPostEffects`, `setRenderScale`, and `setShadows` —
+`drawText`, `endRenderTarget`, `loadAnimationLibrary`, `loadFontData`,
+`loadGltf`, `loadImage`, `loadMeshData`, `makeCapsule`, `makeCube`,
+`makeHeightfield`, `makePlane`, `makeSphere`, `screenRay`, `setAmbientLight`,
+`setBlendMode`, `setCamera2D`, `setCamera3D`, `setClearColor`,
+`setDirectionalLight`, `setFog`, `setLight`, `setPostEffects`, `setRenderScale`,
+and `setShadows` —
 plus the engine-owned read-only `whiteTexture` Texture property.
 `setAmbientLight` SHALL take a `Color` or `null` and configure the scene
 ambient defined by the `lighting` capability; it adds no resource, class, or
 slot bank. The operations on a native-backed class instance SHALL be methods on
-that class, not free functions: `poseMesh`, `setMeshSurfaceMaterial`, and
-`measureText` SHALL NOT be members of `efx.graphics` (see the Resource
-operation methods requirement). None of these names SHALL also exist as
-members of the `efx` root: the move is a hard cut with no deprecated root
-aliases and no compatibility shims. The `efx` root SHALL keep only the
-runtime/lifecycle members (`log`, `quit`, the `args` property,
-`registerUpdateHook`, `registerRenderHook`) and the domain sub-namespaces
-(`math`, `io`, `color`, `keyboard`, `mouse`, `window`, `physics`, `gamepad`,
-`audio`, `time`); `whiteTexture`, `loadText`, and the math helpers are no
-longer root members.
+that class, not free functions: `poseMesh`, `setMeshSurfaceMaterial`,
+`setAnimationLibrary`, and `measureText` SHALL NOT be members of
+`efx.graphics` (see the Resource operation methods requirement). None of these
+names SHALL also exist as members of the `efx` root: the move is a hard cut
+with no deprecated root aliases and no compatibility shims. The `efx` root
+SHALL keep only the runtime/lifecycle members (`log`, `quit`, the `args`
+property, `registerUpdateHook`, `registerRenderHook`) and the domain
+sub-namespaces (`math`, `io`, `color`, `keyboard`, `mouse`, `window`, `physics`,
+`gamepad`, `audio`, `time`); `whiteTexture`, `loadText`, and the math helpers
+are no longer root members.
 The sub-namespace
 SHALL exist on every runtime binding (quickjs desktop and the Emscripten web
 bridge) with identical membership, and every entry SHALL behave identically
@@ -141,6 +143,13 @@ capability's sibling requirements SHALL use the `efx.graphics.*` paths.
   and `efx.graphics.setAmbientLight(null)` and reads `efx.setAmbientLight`
 - **THEN** both calls succeed, the root member is absent, and no ambient
   resource, class, or slot bank is exposed
+
+#### Scenario: Document and animation loaders are graphics members
+- **WHEN** a script calls `efx.graphics.loadGltf(path)` and
+  `efx.graphics.loadAnimationLibrary(path)`
+- **THEN** both are members of `efx.graphics` (not the root), and
+  `loadAnimationLibrary` is a one-shot library loader while `loadGltf`
+  returns a document
 
 #### Scenario: Shape fill verbs are graphics members
 - **WHEN** a script calls `efx.graphics.drawRect(0, 0, 8, 8)`,
@@ -208,21 +217,23 @@ wrapping a native handle with an explicit `destroy()` release method; such
 a class MAY additionally expose documented read-only query properties, which
 MUST be listed in the reference — the instances are Texture's `width` and
 `height`, MeshData's and Mesh's read-only `surfaceCount` delivered by F3,
-RenderTarget's `width` and `height` delivered by F5a, Font's `size`,
+Mesh's `jointCount`, `jointNames`, and `animationLibraryNames` delivered by
+F15, RenderTarget's `width` and `height` delivered by F5a, Font's `size`,
 `lineHeight`, `ascent`, and `descent` delivered by F8, ParticleSystem's
-`count` delivered by F11, and the physics
+`count` delivered by F11, GltfDocument's `meshNames` and `animationNames` and
+AnimationLibrary's `clipNames` delivered by F15, and the physics
 `Body`'s `position`, `velocity`, `contacts`, and `transform` and `Character`'s
 `position`, `velocity`, and `onFloor` delivered by F12), or slot-based
 (a fixed pre-allocated bank of indexed resources).
 The native-backed classes SHALL be exactly: MeshData, ImageData, Mesh,
 Texture, RenderTarget, FontData, Font, ParticleSystem, Body, Character,
-AudioData, AudioStream, and Audio;
-skins, skeletons,
-and animation
-clips are
-implicit Mesh payload — loaded with the mesh and posed by the script
-(`efx.graphics.poseMesh`) — and are not script resources; extending the class list
-requires a `js-api` delta. A live RenderTarget SHALL be accepted wherever a
+AudioData, AudioStream, Audio, GltfDocument, and AnimationLibrary.
+Skeletons SHALL remain implicit Mesh payload and SHALL NOT be a separate
+resource; a mesh's imported animation clips SHALL form its initial default
+library, while an external `AnimationLibrary` is a native-backed resource
+whose clips are copied into mesh slots by `Mesh.setAnimationLibrary`.
+Extending the class list requires a `js-api` delta. A live RenderTarget SHALL
+be accepted wherever a
 live Texture is accepted (quad drawing, material channel `map`s, and
 `alphaMask`), referenced directly by handle with identical validation and
 error behavior — the engine SHALL NOT create or expose any alias Texture
@@ -282,7 +293,7 @@ lights are the only slot bank.
 #### Scenario: Query properties are documented per class
 
 - **WHEN** the reference document's native-backed class entries are read
-- **THEN** the Texture and RenderTarget entries list the read-only `width` and `height`, the MeshData and Mesh entries list the read-only `surfaceCount`, the Font entry lists the read-only `size`, `lineHeight`, `ascent`, and `descent`, the ParticleSystem entry lists the read-only `count`, the Body entry lists `position`, `velocity`, `contacts`, and `transform`, the Character entry lists `position`, `velocity`, and `onFloor`, the Audio entry lists the read-only `playing` and `paused` and the read-write `volume`, `pan`, `pitch`, and `loop`, the AudioData, AudioStream, and FontData entries list none, and every other entry states that it has none
+- **THEN** the Texture and RenderTarget entries list the read-only `width` and `height`, the MeshData and Mesh entries list the read-only `surfaceCount`, the Mesh entry additionally lists `jointCount`, `jointNames`, and `animationLibraryNames`, the GltfDocument entry lists `meshNames` and `animationNames`, the AnimationLibrary entry lists `clipNames`, the Font entry lists the read-only `size`, `lineHeight`, `ascent`, and `descent`, the ParticleSystem entry lists the read-only `count`, the Body entry lists `position`, `velocity`, `contacts`, and `transform`, the Character entry lists `position`, `velocity`, and `onFloor`, the Audio entry lists the read-only `playing` and `paused` and the read-write `volume`, `pan`, `pitch`, and `loop`, the AudioData, AudioStream, and FontData entries list none, and every other entry states that it has none
 
 #### Scenario: Render targets are accepted wherever textures are
 
@@ -323,6 +334,15 @@ lights are the only slot bank.
 
 - **WHEN** the reference document's physics entries are read
 - **THEN** `Body` and `Character` are stated to be native-backed classes with an idempotent `destroy()` that the world holds while live (an unreferenced one keeps simulating until `destroy()` or `efx.physics.clear()`), and the fixed-limits table is unchanged (physics uses dynamic allocation with a documented soft guidance, not a fixed cap)
+
+#### Scenario: Animation and container classes are classified native-backed
+
+- **WHEN** the reference document's glTF-document and animation-library
+  entries are read
+- **THEN** `GltfDocument` and `AnimationLibrary` are stated to be
+  native-backed classes with idempotent `destroy()` and GC-finalizer
+  backstops, their query properties are listed, and no separate skeleton,
+  scene-graph, or playback resource is cataloged
 
 ### Requirement: Explicit lifecycle hook registration
 The engine SHALL expose `efx.registerUpdateHook(fn)` and
@@ -556,35 +576,6 @@ in the same change, and the provisional `loadMesh` entry SHALL be removed.
 - **WHEN** the API reference is read after this change
 - **THEN** it catalogs the import function and does not catalog a separate
   `loadMesh`
-
-### Requirement: Skinned mesh data and implicit rig payload
-
-`createMeshData` surfaces SHALL accept optional `joints` and `weights`
-attributes for skinned meshes (four influences per vertex, glTF-style), with
-the same count as the surface's positions. The skeleton and animation clips
-associated with an imported skinned asset SHALL remain implicit `MeshData`/`Mesh`
-payload — no separate script resource and no read-only clip or joint query
-property — while posing is exposed through the `Mesh.pose` method and the `skinned`
-`drawMesh` option (F7). The native-backed class list and the `destroy()`
-lifecycle are unchanged.
-
-#### Scenario: Skinned surface accepted
-- **WHEN** `createMeshData` receives a surface with `joints` and `weights`
-  arrays matching its vertex count
-- **THEN** the MeshData is built and `createMesh` carries the attributes and
-  any imported rig payload onto the `Mesh`
-
-#### Scenario: Attribute count mismatch rejected
-- **WHEN** a surface's `joints` or `weights` count does not match its vertex
-  count
-- **THEN** `createMeshData` throws `RangeError` and records nothing
-
-#### Scenario: No new rig API
-- **WHEN** the API reference and gallery type document are read after this
-  change
-- **THEN** they catalog the joints/weights surface attributes, `Mesh.pose`, and
-  the `skinned` draw option, and no skeleton/clip resource, clip/joint query
-  property, or playback function
 
 ### Requirement: Resource loading and texture composition
 
@@ -1304,27 +1295,33 @@ API SHALL provide:
 - `Font.measure(text, opts?)` → the laid-out bounds `{ width, height, lines }`
   for `text` under the receiver `Font`, without recording a draw.
 - `Mesh.pose(pose)` → CPU-poses the receiver skinned `Mesh` from a single
-  sample `{ clip, time, weight? }` or an array of samples.
+  sample `{ clip, time, weight? }` or an array of samples, with default and
+  `'library/clip'` addressing.
 - `Mesh.setSurfaceMaterial(surfaceIndex, mat)` → binds a snapshot of `mat`
   (or `null` for the engine default) to surface `surfaceIndex` of the
   receiver `Mesh`.
+- `Mesh.setAnimationLibrary(lib, name?)` → copies and rebinds a live
+  `AnimationLibrary` into the receiver mesh's default or named slot.
+- `Mesh.removeAnimationLibrary(name?)` → removes the default or named slot.
+- `Mesh.jointMatrix(nameOrIndex)` / `Mesh.skinMatrix(nameOrIndex)` → return a
+  fresh `Mat4` for the receiver's last pose (or bind pose).
 
 The corresponding free functions `efx.graphics.measureText`,
-`efx.graphics.poseMesh`, and `efx.graphics.setMeshSurfaceMaterial` SHALL NOT
-exist (hard cut, no aliases, no deprecation shim). A method invoked with the
-wrong receiver type, or on a destroyed receiver, SHALL throw `TypeError`; the
-method's argument validation, defaults, and error classes SHALL be unchanged
-from the free-function forms. Error messages SHALL remain byte-identical
-across the desktop and web bindings: receiver errors use the class liveness
-guard (`expected a Mesh`/`expected a Font`/`using a destroyed resource`), and
-a message that named the removed free-function argument form SHALL be updated
-to the method form, with the cross-runtime error catalog updated in the same
-change. The methods SHALL exist with
-identical names, signatures, semantics, and error behavior on every runtime
-binding (quickjs desktop and the Emscripten web bridge). `efx.graphics` SHALL
-hold constructors, factories, and stateless operations; it SHALL NOT re-take
-a native-backed class instance as a free-function argument for an operation
-on that instance.
+`efx.graphics.poseMesh`, `efx.graphics.setMeshSurfaceMaterial`, and
+`efx.graphics.setAnimationLibrary` SHALL NOT exist (hard cut, no aliases, no
+deprecation shim). A method invoked with the wrong receiver type, or on a
+destroyed receiver, SHALL throw `TypeError`; the method's argument validation,
+defaults, and error classes SHALL be unchanged from the free-function forms.
+Error messages SHALL remain byte-identical across the desktop and web
+bindings: receiver errors use the class liveness guard (`expected a
+Mesh`/`expected a Font`/`using a destroyed resource`), and a message that named
+the removed free-function argument form SHALL be updated to the method form,
+with the cross-runtime error catalog updated in the same change. The methods
+SHALL exist with identical names, signatures, semantics, and error behavior on
+every runtime binding (quickjs desktop and the Emscripten web bridge).
+`efx.graphics` SHALL hold constructors, factories, and stateless operations; it
+SHALL NOT re-take a native-backed class instance as a free-function argument
+for an operation on that instance.
 
 #### Scenario: Measure is a Font method
 - **WHEN** a script calls `font.measure('hello', { width: 200 })` on a live
@@ -1334,10 +1331,12 @@ on that instance.
   drawn
 
 #### Scenario: Pose is a Mesh method
-- **WHEN** a script calls `mesh.pose({ clip: 'Walk', time: t })` and
-  `mesh.pose([{ clip: 0, time: t, weight: 1 }])` on a live skinned `Mesh`
-- **THEN** the receiver's posed buffer reflects the sampled clip, with clip
-  name/index lookup, weight normalization, and time wrapping unchanged
+- **WHEN** a script calls `mesh.pose({ clip: 'Walk', time: t })`,
+  `mesh.pose([{ clip: 0, time: t, weight: 1 }])`, and
+  `mesh.pose({ clip: 'loco/Run', time: t })` after setting the `loco` slot on
+  a live skinned `Mesh`
+- **THEN** the receiver's posed buffer reflects the sampled clip, with
+  default/named lookup, weight normalization, and time wrapping unchanged
 
 #### Scenario: Bind is a Mesh method
 - **WHEN** a script calls `mesh.setSurfaceMaterial(1, material)` and then
@@ -1345,16 +1344,30 @@ on that instance.
 - **THEN** surface 1 is bound to a snapshot of `material` and then reset to
   the engine default, with the receiver's other surfaces unchanged
 
+#### Scenario: Library slots are Mesh methods
+- **WHEN** a script calls `mesh.setAnimationLibrary(lib, 'loco')` and then
+  `mesh.removeAnimationLibrary('loco')`
+- **THEN** the receiver's `loco` slot is populated and then removed, while the
+  default library and other slots are unchanged
+
+#### Scenario: Rig queries are Mesh methods
+- **WHEN** a script calls `mesh.jointMatrix('Hand.R')` and
+  `mesh.skinMatrix(0)` on a live posed `Mesh`
+- **THEN** both return fresh `Mat4` values and `efx.graphics.jointMatrix` /
+  `efx.graphics.skinMatrix` do not exist
+
 #### Scenario: No free-function forms remain
 - **WHEN** a script reads `efx.graphics.measureText`, `efx.graphics.poseMesh`,
-  and `efx.graphics.setMeshSurfaceMaterial`
-- **THEN** all three are `undefined`, and the operations are reachable only
-  as `Font.measure`, `Mesh.pose`, and `Mesh.setSurfaceMaterial`
+  `efx.graphics.setMeshSurfaceMaterial`, and
+  `efx.graphics.setAnimationLibrary`
+- **THEN** all four are `undefined`, and the operations are reachable only as
+  methods on their native-backed classes
 
 #### Scenario: Wrong receiver or destroyed resource is rejected
-- **WHEN** `Font.measure`, `Mesh.pose`, or `Mesh.setSurfaceMaterial` is called
-  with a receiver that is not a live instance of that class (including a
-  destroyed one)
+- **WHEN** `Font.measure`, `Mesh.pose`, `Mesh.setSurfaceMaterial`,
+  `Mesh.setAnimationLibrary`, `Mesh.jointMatrix`, or `Mesh.skinMatrix` is
+  called with a receiver that is not a live instance of that class (including
+  a destroyed one)
 - **THEN** the call throws `TypeError` and performs no operation
 
 #### Scenario: Identical behavior on both runtimes
@@ -1430,3 +1443,90 @@ the same change; the declaration and the published reference MUST agree.
   the ambient map options
 - **THEN** `docs/api/` is regenerated from the declaration in the same change
   and the documentation check reports no drift
+
+### Requirement: Skinned mesh data, implicit skeleton, and library clips
+
+`createMeshData` surfaces SHALL accept optional `joints` and `weights`
+attributes for skinned meshes (four influences per vertex, glTF-style), with
+the same count as the surface's positions. The skeleton and a mesh's imported
+animation clips SHALL remain implicit `MeshData`/`Mesh` payload — no separate
+`Skeleton` resource — while joint names, joint matrices, and skin matrices are
+exposed as read-only `Mesh` queries and posing is exposed through `Mesh.pose`
+and the `skinned` draw option. External animation clips SHALL be provided as
+native-backed `AnimationLibrary` resources and copied into mesh-scoped
+default/named slots by `Mesh.setAnimationLibrary`; a mesh's imported clips
+SHALL form its initial default library. No engine playback state SHALL be
+added.
+
+#### Scenario: Skinned surface accepted
+- **WHEN** `createMeshData` receives a surface with `joints` and `weights`
+  arrays matching its vertex count
+- **THEN** the MeshData is built and `createMesh` carries the attributes and
+  any imported rig payload onto the `Mesh`
+
+#### Scenario: Attribute count mismatch rejected
+- **WHEN** a surface's `joints` or `weights` count does not match its vertex
+  count
+- **THEN** `createMeshData` throws `RangeError` and records nothing
+
+#### Scenario: No separate skeleton resource
+- **WHEN** the API reference and gallery type document are read after this
+  change
+- **THEN** they catalog the joint/query surface and `AnimationLibrary`, and no
+  separate skeleton resource, scene graph, or playback object
+
+#### Scenario: Imported clips form the default library
+- **WHEN** a script imports a skinned asset with animations and does not call
+  `setAnimationLibrary`
+- **THEN** bare clip names and default-library indices resolve exactly as in
+  F7
+
+### Requirement: glTF document and animation library API
+
+The script API SHALL additionally expose:
+
+- `efx.graphics.loadGltf(path)` → a live native-backed `GltfDocument` with
+  read-only `meshNames` and `animationNames`, `createMeshData(opts?)`,
+  `createAnimationLibrary()`, and idempotent `destroy()`.
+- `efx.graphics.loadAnimationLibrary(path)` → a live native-backed
+  `AnimationLibrary` with read-only `clipNames` and idempotent `destroy()`.
+- `Mesh.setAnimationLibrary(lib, name?)`, `Mesh.removeAnimationLibrary(name?)`,
+  and read-only `Mesh.animationLibraryNames`.
+- Read-only `Mesh.jointCount`, `Mesh.jointNames`, `Mesh.jointMatrix`, and
+  `Mesh.skinMatrix`.
+- Godot-style `PoseSample.clip` strings: bare names for the default library
+  and `'library/clip'` for named slots; numbers index the default library.
+
+These entries SHALL have identical names, signatures, semantics, and error
+behavior on every runtime binding. Their behavior SHALL be the one pinned by
+the `gltf-document`, `animation-library`, `rig-import`, and
+`skinning-animation` capabilities. The declaration
+`gallery/src/api/efx.d.ts` SHALL type the new classes, properties, methods,
+and clip forms, and the committed `docs/api/` reference SHALL be regenerated
+from it in the same change.
+
+#### Scenario: Document extraction is exposed
+- **WHEN** a script calls `loadGltf`, reads `meshNames`/`animationNames`, and
+  calls `createMeshData` / `createAnimationLibrary`
+- **THEN** the calls type-check and return independent native-backed resources
+
+#### Scenario: Library slots and addressing are exposed
+- **WHEN** a script calls `mesh.setAnimationLibrary(lib, 'loco')` and then
+  `mesh.pose({ clip: 'loco/Run', time: t })`
+- **THEN** both type-check and the pose samples the `loco` slot
+
+#### Scenario: Runtime replacement is exposed
+- **WHEN** a script calls `mesh.setAnimationLibrary(newLib, 'loco')` on a mesh
+  already using a `loco` slot
+- **THEN** the slot's copied clips are replaced and later poses use only the
+  new library
+
+#### Scenario: Type document covers the new surface
+- **WHEN** the gallery type document and generated reference are read
+- **THEN** they catalog `GltfDocument`, `AnimationLibrary`, the new `Mesh`
+  properties and methods, and `'library/clip'` pose strings, and they
+  reject unknown sample fields
+
+#### Scenario: Destroyed resources rejected
+- **WHEN** a destroyed `GltfDocument` or `AnimationLibrary` is used
+- **THEN** the call throws `TypeError` and performs no operation
