@@ -345,9 +345,38 @@ typedef struct efx_anim_channel {
  * its channels (ADR 0033). Playback resolution is F7's concern. */
 typedef struct efx_animation_clip {
     char *name;
+    char *library;      /* NULL = default slot; named slot otherwise (F15) */
     int channel_count;
     efx_anim_channel *channels;
 } efx_animation_clip;
+
+/* one external-library channel: the target is a bone NAME, resolved to a
+ * joint when the library is copied into a mesh (F15) */
+typedef struct efx_anim_lib_channel {
+    char *target_name;
+    int path;
+    int interpolation;
+    int components;
+    int times_len;
+    int values_len;
+    float *times;
+    float *values;
+} efx_anim_lib_channel;
+
+/* one external-library clip (skeleton-free) */
+typedef struct efx_anim_lib_clip {
+    char *name;
+    int channel_count;
+    efx_anim_lib_channel *channels;
+} efx_anim_lib_clip;
+
+/* external animation library: copies into mesh slots by bone name (F15) */
+typedef struct efx_animation_library {
+    int clip_count;
+    efx_anim_lib_clip *clips;
+} efx_animation_library;
+
+void efx_animation_library_free(efx_animation_library *lib);
 
 /* opaque rig payload: the skin's joint hierarchy + inverse bind matrices and
  * the asset's animation clips, carried MeshData -> Mesh (ADR 0033). */
@@ -355,6 +384,7 @@ typedef struct efx_rig {
     int joint_count;
     int *joint_nodes;    /* glTF node index per joint */
     int *joint_parents;  /* parent joint index, -1 for a root joint */
+    char **joint_names;  /* joint_count names; "" when unnamed (F15) */
     float *inverse_bind; /* joint_count * 16, column-major (identity-filled) */
     int clip_count;
     efx_animation_clip *clips;
@@ -570,6 +600,21 @@ const efx_rig *efx_render_mesh_rig(uint64_t h);
 int efx_render_mesh_skinned(uint64_t h);
 /* resolve a clip name to its index; -1 when absent (bad mesh or name). */
 int efx_render_mesh_find_clip(uint64_t h, const char *name);
+/* F15: default/named slot addressing and joint queries. */
+int efx_render_mesh_resolve_clip(uint64_t h, const char *identifier);
+int efx_render_mesh_default_clip_count(uint64_t h);
+int efx_render_mesh_default_clip_at(uint64_t h, int index);
+int efx_render_mesh_library_count(uint64_t h);
+const char *efx_render_mesh_library_name(uint64_t h, int index);
+int efx_render_mesh_set_animation_library(uint64_t h,
+                                          const efx_animation_library *lib,
+                                          const char *name);
+int efx_render_mesh_remove_animation_library(uint64_t h, const char *name);
+int efx_render_mesh_joint_count(uint64_t h);
+const char *efx_render_mesh_joint_name(uint64_t h, int joint);
+int efx_render_mesh_find_joint(uint64_t h, const char *name);
+int efx_render_mesh_joint_matrix(uint64_t h, int joint, float out[16]);
+int efx_render_mesh_skin_matrix(uint64_t h, int joint, float out[16]);
 /* apply a weighted pose to a live skinned Mesh in place (bind data is never
  * touched). Returns EFX_RENDER_OK / ERR_HANDLE (bad or rig-less mesh) /
  * ERR_INDEX (clip index out of range). */

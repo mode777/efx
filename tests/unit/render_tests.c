@@ -2852,7 +2852,7 @@ static int skin_sampling(void) {
     tch.values_len = 9;
     tch.times = ttimes;
     tch.values = tvals;
-    efx_animation_clip clip = {"move", 1, &tch};
+    efx_animation_clip clip = {"move", NULL, 1, &tch};
     efx_rig rig;
     memset(&rig, 0, sizeof(rig));
     rig.joint_count = 1;
@@ -2892,7 +2892,7 @@ static int skin_sampling(void) {
     rch.times = rtimes;
     rch.values = rvals;
     efx_anim_channel both[2] = {tch, rch};
-    efx_animation_clip turn = {"turn", 2, both};
+    efx_animation_clip turn = {"turn", NULL, 2, both};
     rig.clips = &turn;
     s.time = 0.25f;
     efx_skin_evaluate(&rig, &s, 1, palette);
@@ -2958,7 +2958,8 @@ static int skin_pose_blend(void) {
     c0.times = c1.times = times;
     c0.values = t0;
     c1.values = t1;
-    efx_animation_clip clips[2] = {{"a", 1, &c0}, {"b", 1, &c1}};
+    efx_animation_clip clips[2] = {{"a", NULL, 1, &c0},
+                                   {"b", NULL, 1, &c1}};
     efx_rig rig;
     memset(&rig, 0, sizeof(rig));
     rig.joint_count = 1;
@@ -2994,11 +2995,19 @@ static efx_rig *make_test_rig(void) {
     rig->joint_count = 1;
     rig->joint_nodes = malloc(sizeof(int));
     rig->joint_parents = malloc(sizeof(int));
+    rig->joint_names = calloc(1, sizeof(char *));
     rig->inverse_bind = calloc(16, sizeof(float));
-    if (!rig->joint_nodes || !rig->joint_parents || !rig->inverse_bind) {
+    if (!rig->joint_nodes || !rig->joint_parents || !rig->joint_names ||
+        !rig->inverse_bind) {
         efx_rig_free(rig);
         return NULL;
     }
+    rig->joint_names[0] = malloc(5);
+    if (!rig->joint_names[0]) {
+        efx_rig_free(rig);
+        return NULL;
+    }
+    memcpy(rig->joint_names[0], "Root", 5);
     rig->joint_nodes[0] = 0;
     rig->joint_parents[0] = -1;
     rig->inverse_bind[0] = rig->inverse_bind[5] = 1.0f;
@@ -3151,9 +3160,116 @@ static int mesh_skinned_flag(void) {
     return 0;
 }
 
-/* design D4: destruction releases the posed buffer and later use throws */
-static int mesh_skin_lifecycle(void) {
+/* F15: joint/skin matrix queries and library slots */
+static int mesh_rig_queries(void) {
     install_mock_sink();
+    efx_meshdata *md = make_skinned_mesh();
+    if (!md) return fail("skinned fixture");
+    uint64_t m = efx_render_mesh_create(md);
+    efx_meshdata_destroy(md);
+    if (!m) return fail("create");
+    if (efx_render_mesh_joint_count(m) != 1) return fail("joint count");
+    const char *jn = efx_render_mesh_joint_name(m, 0);
+    if (!jn || strcmp(jn, "Root") != 0) return fail("joint name");
+    if (efx_render_mesh_find_joint(m, "Root") != 0) return fail("find joint");
+    if (efx_render_mesh_find_joint(m, "nope") != -1) return fail("unknown joint");
+
+    float mat[16];
+    if (efx_render_mesh_joint_matrix(m, 0, mat) != EFX_RENDER_OK)
+        return fail("bind joint matrix");
+    if (!feq(mat[12], 0) || !feq(mat[13], 0) || !feq(mat[15], 1))
+        return fail("bind joint value");
+    if (efx_render_mesh_skin_matrix(m, 0, mat) != EFX_RENDER_OK)
+        return fail("bind skin matrix");
+    if (!feq(mat[0], 1) || !feq(mat[5], 1) || !feq(mat[13], 0))
+        return fail("bind skin identity");
+
+    efx_pose_sample s = {0, 0.0f, 1.0f};
+    if (efx_render_mesh_pose(m, &s, 1) != EFX_RENDER_OK) return fail("pose");
+    if (efx_render_mesh_joint_matrix(m, 0, mat) != EFX_RENDER_OK)
+        return fail("posed joint matrix");
+    if (!feq(mat[13], 1.0f)) return fail("posed joint translation");
+    if (efx_render_mesh_skin_matrix(m, 0, mat) != EFX_RENDER_OK)
+        return fail("posed skin matrix");
+    if (!feq(mat[13], 1.0f)) return fail("posed skin translation");
+
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+static int mesh_library_slots(void) {
+    install_mock_sink();
+    efx_meshdata *md = make_skinned_mesh();
+    if (!md) return fail("skinned fixture");
+    uint64_t m = efx_render_mesh_create(md);
+    efx_meshdata_destroy(md);
+    if (!m) return fail("create");
+
+    static float times[1] = {0.0f};
+    static float values[3] = {0.0f, 2.0f, 0.0f};
+    efx_anim_lib_channel ch;
+    memset(&ch, 0, sizeof(ch));
+    ch.target_name = (char *)"Root";
+    ch.path = EFX_ANIM_PATH_TRANSLATION;
+    ch.interpolation = EFX_ANIM_INTERP_LINEAR;
+    ch.components = 3;
+    ch.times_len = 1;
+    ch.values_len = 3;
+    ch.times = times;
+    ch.values = values;
+    efx_anim_lib_clip clip;
+    memset(&clip, 0, sizeof(clip));
+    clip.name = (char *)"hop";
+    clip.channel_count = 1;
+    clip.channels = &ch;
+    efx_animation_library lib;
+    memset(&lib, 0, sizeof(lib));
+    lib.clip_count = 1;
+    lib.clips = &clip;
+
+    if (efx_render_mesh_set_animation_library(m, &lib, "loco") !=
+        EFX_RENDER_OK)
+        return fail("set named library");
+    if (efx_render_mesh_library_count(m) != 2) return fail("slot count");
+    if (!efx_render_mesh_library_name(m, 1) ||
+        strcmp(efx_render_mesh_library_name(m, 1), "loco") != 0)
+        return fail("named slot name");
+    if (efx_render_mesh_resolve_clip(m, "loco/hop") < 0)
+        return fail("resolve named clip");
+    if (efx_render_mesh_resolve_clip(m, "hop") >= 0)
+        return fail("named clip leaked into default");
+
+    efx_pose_sample s = {0, 0.0f, 1.0f};
+    s.clip = efx_render_mesh_resolve_clip(m, "loco/hop");
+    if (efx_render_mesh_pose(m, &s, 1) != EFX_RENDER_OK)
+        return fail("pose named clip");
+    float mat[16];
+    if (efx_render_mesh_skin_matrix(m, 0, mat) != EFX_RENDER_OK)
+        return fail("skin matrix after library pose");
+    if (!feq(mat[13], 2.0f)) return fail("library pose value");
+
+    /* default replacement removes the imported clip, named slot survives */
+    if (efx_render_mesh_set_animation_library(m, &lib, "") != EFX_RENDER_OK)
+        return fail("set default library");
+    if (efx_render_mesh_default_clip_count(m) != 1)
+        return fail("default library count");
+    if (efx_render_mesh_resolve_clip(m, "hop") < 0)
+        return fail("default clip missing");
+    if (efx_render_mesh_library_count(m) != 2)
+        return fail("named slot lost");
+    if (efx_render_mesh_remove_animation_library(m, "loco") != EFX_RENDER_OK)
+        return fail("remove named slot");
+    if (efx_render_mesh_library_count(m) != 1)
+        return fail("slot not removed");
+
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+/* design D4: destruction releases the posed buffer and later use throws */
+static int mesh_skin_lifecycle(void) {    install_mock_sink();
     efx_meshdata *md = make_skinned_mesh();
     if (!md) return fail("skinned fixture");
     uint64_t m = efx_render_mesh_create(md);
@@ -4694,6 +4810,8 @@ static const efx_test_case cases[] = {
     EFX_CASE(mesh_skin_buffers),
     EFX_CASE(mesh_pose_repose),
     EFX_CASE(mesh_skinned_flag),
+    EFX_CASE(mesh_rig_queries),
+    EFX_CASE(mesh_library_slots),
     EFX_CASE(mesh_skin_lifecycle),
     EFX_CASE(billboard_basis),
     EFX_CASE(particle_config_validation),

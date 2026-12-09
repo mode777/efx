@@ -24,6 +24,7 @@ from the directory.
 | `gltf-showcase/` | `Avocado.gltf`, `Avocado.bin`, `Avocado_baseColor.png` | Microsoft | Khronos glTF-Sample-Assets, `Models/Avocado`, https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Avocado | CC0 1.0 |
 | `ao-showcase/` | `olympian-throne.glb` | Polyfork (polyfork.dev) | Supplied by the project author; source model page/terms recorded with the project | Binary distribution permitted by Polyfork; not CC0 |
 | `fox-walk/` | `Fox.glb` | Quaternius (Tomás Laulhé) | Quaternius, "Ultimate Animated Animals" (https://quaternius.com/packs/ultimateanimatedanimals.html); glb mirror: https://github.com/trebeljahr/quaternius-showcase | CC0 1.0 |
+| `animation-library-showcase/` | `skin.gltf`, `skin.bin` | Authored in-repo | The F6c/F7 test rig (a two-joint skinned quad) repackaged as the F15 library/demo asset | CC0 1.0 |
 | `text-showcase/` | `font.ttf` | Kenney (www.kenney.nl) | Kenney Fonts, "Kenney Future"; mirror: https://github.com/ereborstudios/kenney-fonts | CC0 1.0 |
 | `gamepad-tester/` | `font.ttf` | Kenney (www.kenney.nl) | Same font as `text-showcase/` | CC0 1.0 |
 | `audio-showcase/` | `font.ttf` | Kenney (www.kenney.nl) | Same font as `text-showcase/` | CC0 1.0 |

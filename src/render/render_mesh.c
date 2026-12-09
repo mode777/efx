@@ -195,13 +195,42 @@ void efx_rig_free(efx_rig *rig) {
                 free(c->channels);
             }
             free(c->name);
+            free(c->library);
         }
         free(rig->clips);
+    }
+    if (rig->joint_names) {
+        for (int j = 0; j < rig->joint_count; j++) {
+            free(rig->joint_names[j]);
+        }
+        free(rig->joint_names);
     }
     free(rig->joint_nodes);
     free(rig->joint_parents);
     free(rig->inverse_bind);
     free(rig);
+}
+
+void efx_animation_library_free(efx_animation_library *lib) {
+    if (!lib) {
+        return;
+    }
+    if (lib->clips) {
+        for (int i = 0; i < lib->clip_count; i++) {
+            efx_anim_lib_clip *c = &lib->clips[i];
+            if (c->channels) {
+                for (int j = 0; j < c->channel_count; j++) {
+                    free(c->channels[j].target_name);
+                    free(c->channels[j].times);
+                    free(c->channels[j].values);
+                }
+                free(c->channels);
+            }
+            free(c->name);
+        }
+        free(lib->clips);
+    }
+    free(lib);
 }
 
 static float *clone_floats(const float *src, int n) {
@@ -226,6 +255,18 @@ static int *clone_ints(const int *src, int n) {
     return buf;
 }
 
+static char *clone_cstr(const char *s) {
+    if (!s) {
+        return NULL;
+    }
+    size_t n = strlen(s) + 1;
+    char *p = malloc(n);
+    if (p) {
+        memcpy(p, s, n);
+    }
+    return p;
+}
+
 /* deep copy; a Mesh owns its own rig, independent of the MeshData */
 static efx_rig *efx_rig_clone(const efx_rig *src) {
     if (!src) {
@@ -239,10 +280,25 @@ static efx_rig *efx_rig_clone(const efx_rig *src) {
     r->joint_nodes = clone_ints(src->joint_nodes, src->joint_count);
     r->joint_parents = clone_ints(src->joint_parents, src->joint_count);
     r->inverse_bind = clone_floats(src->inverse_bind, src->joint_count * 16);
-    if (src->joint_count &&
-        (!r->joint_nodes || !r->joint_parents || !r->inverse_bind)) {
+    if (src->joint_count && (!r->joint_nodes || !r->joint_parents ||
+                             !r->inverse_bind)) {
         efx_rig_free(r);
         return NULL;
+    }
+    if (src->joint_count && src->joint_names) {
+        r->joint_names = calloc((size_t)src->joint_count, sizeof(char *));
+        if (!r->joint_names) {
+            efx_rig_free(r);
+            return NULL;
+        }
+        for (int j = 0; j < src->joint_count; j++) {
+            r->joint_names[j] = clone_cstr(src->joint_names[j] ?
+                                           src->joint_names[j] : "");
+            if (!r->joint_names[j]) {
+                efx_rig_free(r);
+                return NULL;
+            }
+        }
     }
     r->clip_count = src->clip_count;
     if (src->clip_count > 0) {
@@ -262,6 +318,13 @@ static efx_rig *efx_rig_clone(const efx_rig *src) {
                     return NULL;
                 }
                 memcpy(dc->name, sc->name, n);
+            }
+            if (sc->library) {
+                dc->library = clone_cstr(sc->library);
+                if (!dc->library) {
+                    efx_rig_free(r);
+                    return NULL;
+                }
             }
             dc->channel_count = sc->channel_count;
             if (sc->channel_count > 0) {
@@ -496,9 +559,52 @@ static int mesh_build_skin_state(const efx_meshdata *md,
     return 0;
 }
 
+/* F15 mesh library slots: the empty name is the default slot; slot order is
+ * insertion order, with the default slot created for a rigged mesh. */
+static int mesh_library_find(const mesh_slot *m, const char *name) {
+    if (!m || !name) {
+        return -1;
+    }
+    for (int i = 0; i < m->library_count; i++) {
+        if (m->library_names[i] && strcmp(m->library_names[i], name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int mesh_library_add(mesh_slot *m, const char *name) {
+    if (mesh_library_find(m, name) >= 0) {
+        return 0;
+    }
+    char **grown = realloc(m->library_names,
+                           (size_t)(m->library_count + 1) * sizeof(char *));
+    if (!grown) {
+        return -1;
+    }
+    m->library_names = grown;
+    char *copy = clone_cstr(name);
+    if (!copy) {
+        return -1;
+    }
+    m->library_names[m->library_count++] = copy;
+    return 0;
+}
+
+static void mesh_library_remove_name(mesh_slot *m, const char *name) {
+    int at = mesh_library_find(m, name);
+    if (at < 0) {
+        return;
+    }
+    free(m->library_names[at]);
+    for (int i = at + 1; i < m->library_count; i++) {
+        m->library_names[i - 1] = m->library_names[i];
+    }
+    m->library_count--;
+}
+
 /* per-surface material bindings (F4a): copy the MeshData snapshot */
-static int mesh_bind_materials(mesh_slot *m, const efx_meshdata *md) {
-    m->materials = calloc((size_t)md->surface_count, sizeof(efx_material));
+static int mesh_bind_materials(mesh_slot *m, const efx_meshdata *md) {    m->materials = calloc((size_t)md->surface_count, sizeof(efx_material));
     m->has_material = calloc((size_t)md->surface_count, sizeof(uint8_t));
     if (!m->materials || !m->has_material) {
         return -1;
@@ -588,6 +694,21 @@ uint64_t efx_render_mesh_create(const efx_meshdata *md) {
         mesh_create_abort(m, native);
         return 0;
     }
+    if (m->rig) {
+        if (m->rig->joint_count > 0) {
+            m->joint_world = malloc((size_t)m->rig->joint_count * 16 *
+                                    sizeof(float));
+            if (!m->joint_world ||
+                efx_skin_bind_world(m->rig, m->joint_world) != 0) {
+                mesh_create_abort(m, native);
+                return 0;
+            }
+        }
+        if (mesh_library_add(m, "") != 0) {
+            mesh_create_abort(m, native);
+            return 0;
+        }
+    }
     uint32_t idx = (uint32_t)(m - R.meshes) + 1;
     if ((int)idx > R.mesh_count) {
         R.mesh_count = (int)idx;
@@ -628,6 +749,16 @@ void mesh_materials_free(mesh_slot *m) {
     }
     free(m->vert_count);
     m->vert_count = NULL;
+    free(m->joint_world);
+    m->joint_world = NULL;
+    if (m->library_names) {
+        for (int i = 0; i < m->library_count; i++) {
+            free(m->library_names[i]);
+        }
+        free(m->library_names);
+        m->library_names = NULL;
+        m->library_count = 0;
+    }
     efx_rig_free(m->rig);
     m->rig = NULL;
     pending_free(&m->pending);
@@ -753,13 +884,398 @@ int efx_render_mesh_skinned(uint64_t h) {
     return m && m->alive && m->skinned;
 }
 
+/* F15: one clip deep copy for a slot rebuild. `library` is NULL for the
+ * default slot. */
+static void mesh_clip_free(efx_animation_clip *c) {
+    if (!c) {
+        return;
+    }
+    if (c->channels) {
+        for (int j = 0; j < c->channel_count; j++) {
+            free(c->channels[j].times);
+            free(c->channels[j].values);
+        }
+        free(c->channels);
+    }
+    free(c->name);
+    free(c->library);
+    memset(c, 0, sizeof(*c));
+}
+
+static efx_animation_clip *mesh_clip_clone(const efx_animation_clip *src) {
+    efx_animation_clip *dst = calloc(1, sizeof(*dst));
+    if (!dst) {
+        return NULL;
+    }
+    dst->name = clone_cstr(src->name);
+    dst->library = clone_cstr(src->library);
+    dst->channel_count = src->channel_count;
+    if ((src->name && !dst->name) || (src->library && !dst->library)) {
+        mesh_clip_free(dst);
+        return NULL;
+    }
+    if (src->channel_count > 0) {
+        dst->channels = calloc((size_t)src->channel_count,
+                               sizeof(efx_anim_channel));
+        if (!dst->channels) {
+            mesh_clip_free(dst);
+            return NULL;
+        }
+        for (int j = 0; j < src->channel_count; j++) {
+            const efx_anim_channel *sc = &src->channels[j];
+            efx_anim_channel *dc = &dst->channels[j];
+            *dc = *sc;
+            dc->times = clone_floats(sc->times, sc->times_len);
+            dc->values = clone_floats(sc->values, sc->values_len);
+            if ((sc->times_len && !dc->times) ||
+                (sc->values_len && !dc->values)) {
+                mesh_clip_free(dst);
+                return NULL;
+            }
+        }
+    }
+    return dst;
+}
+
+static int rig_find_joint_name(const efx_rig *rig, const char *name) {
+    if (!rig || !name || !name[0] || !rig->joint_names) {
+        return -1;
+    }
+    for (int j = 0; j < rig->joint_count; j++) {
+        if (rig->joint_names[j] && strcmp(rig->joint_names[j], name) == 0) {
+            return j;
+        }
+    }
+    return -1;
+}
+
+/* copy one skeleton-free library clip into mesh clip space, resolving each
+ * target name to the mesh joint (unmatched channels are dropped) */
+static efx_animation_clip *mesh_clip_from_library(const efx_rig *rig,
+                                                  const efx_anim_lib_clip *src,
+                                                  const char *library) {
+    efx_animation_clip *dst = calloc(1, sizeof(*dst));
+    if (!dst) {
+        return NULL;
+    }
+    dst->name = clone_cstr(src->name);
+    dst->library = library && library[0] ? clone_cstr(library) : NULL;
+    if (!dst->name || (library && library[0] && !dst->library)) {
+        mesh_clip_free(dst);
+        return NULL;
+    }
+    if (src->channel_count > 0) {
+        dst->channels = calloc((size_t)src->channel_count,
+                               sizeof(efx_anim_channel));
+        if (!dst->channels) {
+            mesh_clip_free(dst);
+            return NULL;
+        }
+    }
+    int n = 0;
+    for (int j = 0; j < src->channel_count; j++) {
+        const efx_anim_lib_channel *sc = &src->channels[j];
+        int joint = rig_find_joint_name(rig, sc->target_name);
+        if (joint < 0) {
+            continue;
+        }
+        efx_anim_channel *dc = &dst->channels[n++];
+        dc->target_node = rig->joint_nodes[joint];
+        dc->path = sc->path;
+        dc->interpolation = sc->interpolation;
+        dc->components = sc->components;
+        dc->times_len = sc->times_len;
+        dc->values_len = sc->values_len;
+        dc->times = clone_floats(sc->times, sc->times_len);
+        dc->values = clone_floats(sc->values, sc->values_len);
+        if ((sc->times_len && !dc->times) ||
+            (sc->values_len && !dc->values)) {
+            mesh_clip_free(dst);
+            return NULL;
+        }
+    }
+    dst->channel_count = n;
+    return dst;
+}
+
+int efx_render_mesh_set_animation_library(uint64_t h,
+                                          const efx_animation_library *lib,
+                                          const char *name) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig) {
+        return EFX_RENDER_ERR_HANDLE;
+    }
+    if (!lib || !name || strchr(name, '/')) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    int keep = 0;
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        int same = name[0] ? (c->library && strcmp(c->library, name) == 0)
+                           : (c->library == NULL || c->library[0] == '\0');
+        if (!same) {
+            keep++;
+        }
+    }
+    int total = keep + lib->clip_count;
+    efx_animation_clip *next = total > 0 ?
+        calloc((size_t)total, sizeof(efx_animation_clip)) : NULL;
+    if (total > 0 && !next) {
+        return EFX_RENDER_ERR_NOMEM;
+    }
+    int n = 0;
+    /* default clips first, then the surviving named clips, then the new
+     * named slot; numeric default indices therefore stay 0..default-1 */
+    if (!name[0]) {
+        for (int i = 0; i < lib->clip_count; i++) {
+            efx_animation_clip *c = mesh_clip_from_library(
+                m->rig, &lib->clips[i], name);
+            if (!c) {
+                for (int k = 0; k < n; k++) mesh_clip_free(&next[k]);
+                free(next);
+                return EFX_RENDER_ERR_NOMEM;
+            }
+            next[n++] = *c;
+            free(c);
+        }
+    }
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        int same = name[0] ? (c->library && strcmp(c->library, name) == 0)
+                           : (c->library == NULL || c->library[0] == '\0');
+        if (same) {
+            continue;
+        }
+        efx_animation_clip *copy = mesh_clip_clone(c);
+        if (!copy) {
+            for (int k = 0; k < n; k++) mesh_clip_free(&next[k]);
+            free(next);
+            return EFX_RENDER_ERR_NOMEM;
+        }
+        next[n++] = *copy;
+        free(copy);
+    }
+    if (name[0]) {
+        for (int i = 0; i < lib->clip_count; i++) {
+            efx_animation_clip *c = mesh_clip_from_library(
+                m->rig, &lib->clips[i], name);
+            if (!c) {
+                for (int k = 0; k < n; k++) mesh_clip_free(&next[k]);
+                free(next);
+                return EFX_RENDER_ERR_NOMEM;
+            }
+            next[n++] = *c;
+            free(c);
+        }
+    }
+    /* slot existence (including an empty library) is tracked separately */
+    if (mesh_library_add(m, name) != 0) {
+        for (int k = 0; k < n; k++) mesh_clip_free(&next[k]);
+        free(next);
+        return EFX_RENDER_ERR_NOMEM;
+    }
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        mesh_clip_free(&m->rig->clips[i]);
+    }
+    free(m->rig->clips);
+    m->rig->clips = next;
+    m->rig->clip_count = n;
+    return EFX_RENDER_OK;
+}
+
+int efx_render_mesh_remove_animation_library(uint64_t h, const char *name) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig || !name) {
+        return EFX_RENDER_ERR_HANDLE;
+    }
+    int keep = 0;
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        int same = name[0] ? (c->library && strcmp(c->library, name) == 0)
+                           : (c->library == NULL || c->library[0] == '\0');
+        if (!same) {
+            keep++;
+        }
+    }
+    efx_animation_clip *next = keep > 0 ?
+        calloc((size_t)keep, sizeof(efx_animation_clip)) : NULL;
+    if (keep > 0 && !next) {
+        return EFX_RENDER_ERR_NOMEM;
+    }
+    int n = 0;
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        int same = name[0] ? (c->library && strcmp(c->library, name) == 0)
+                           : (c->library == NULL || c->library[0] == '\0');
+        if (same) {
+            continue;
+        }
+        efx_animation_clip *copy = mesh_clip_clone(c);
+        if (!copy) {
+            for (int k = 0; k < n; k++) mesh_clip_free(&next[k]);
+            free(next);
+            return EFX_RENDER_ERR_NOMEM;
+        }
+        next[n++] = *copy;
+        free(copy);
+    }
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        mesh_clip_free(&m->rig->clips[i]);
+    }
+    free(m->rig->clips);
+    m->rig->clips = next;
+    m->rig->clip_count = n;
+    mesh_library_remove_name(m, name);
+    return EFX_RENDER_OK;
+}
+
+int efx_render_mesh_default_clip_count(uint64_t h) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig) {
+        return -1;
+    }
+    int n = 0;
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        if (!m->rig->clips[i].library || !m->rig->clips[i].library[0]) {
+            n++;
+        }
+    }
+    return n;
+}
+
+int efx_render_mesh_default_clip_at(uint64_t h, int index) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig || index < 0) {
+        return -1;
+    }
+    int n = 0;
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        if (!m->rig->clips[i].library || !m->rig->clips[i].library[0]) {
+            if (n == index) {
+                return i;
+            }
+            n++;
+        }
+    }
+    return -1;
+}
+
+int efx_render_mesh_resolve_clip(uint64_t h, const char *identifier) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig || !identifier) {
+        return -1;
+    }
+    /* exact default name first (keeps default clip names containing '/' usable) */
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        if ((!c->library || !c->library[0]) && c->name &&
+            strcmp(c->name, identifier) == 0) {
+            return i;
+        }
+    }
+    const char *slash = strchr(identifier, '/');
+    if (!slash || slash == identifier) {
+        return -1;
+    }
+    size_t slot_len = (size_t)(slash - identifier);
+    const char *clip_name = slash + 1;
+    for (int i = 0; i < m->rig->clip_count; i++) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        if (c->library && strlen(c->library) == slot_len &&
+            strncmp(c->library, identifier, slot_len) == 0 && c->name &&
+            strcmp(c->name, clip_name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int efx_render_mesh_library_count(uint64_t h) {
+    mesh_slot *m = mesh_get(h);
+    return (m && m->alive) ? m->library_count : -1;
+}
+
+const char *efx_render_mesh_library_name(uint64_t h, int index) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || index < 0 || index >= m->library_count) {
+        return NULL;
+    }
+    return m->library_names[index];
+}
+
+int efx_render_mesh_joint_count(uint64_t h) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive) {
+        return -1;
+    }
+    return m->rig ? m->rig->joint_count : 0;
+}
+
+const char *efx_render_mesh_joint_name(uint64_t h, int joint) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig || !m->rig->joint_names ||
+        joint < 0 || joint >= m->rig->joint_count) {
+        return NULL;
+    }
+    return m->rig->joint_names[joint];
+}
+
+int efx_render_mesh_find_joint(uint64_t h, const char *name) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig) {
+        return -1;
+    }
+    return rig_find_joint_name(m->rig, name);
+}
+
+static void mesh_mat_mul(float out[16], const float a[16], const float b[16]) {
+    float r[16];
+    for (int c = 0; c < 4; c++) {
+        for (int row = 0; row < 4; row++) {
+            float v = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                v += a[k * 4 + row] * b[c * 4 + k];
+            }
+            r[c * 4 + row] = v;
+        }
+    }
+    memcpy(out, r, sizeof(r));
+}
+
+int efx_render_mesh_joint_matrix(uint64_t h, int joint, float out[16]) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig || !m->joint_world || !out) {
+        return EFX_RENDER_ERR_HANDLE;
+    }
+    if (joint < 0 || joint >= m->rig->joint_count) {
+        return EFX_RENDER_ERR_INDEX;
+    }
+    memcpy(out, m->joint_world + (size_t)joint * 16, 16 * sizeof(float));
+    return EFX_RENDER_OK;
+}
+
+int efx_render_mesh_skin_matrix(uint64_t h, int joint, float out[16]) {
+    mesh_slot *m = mesh_get(h);
+    if (!m || !m->alive || !m->rig || !m->joint_world || !out) {
+        return EFX_RENDER_ERR_HANDLE;
+    }
+    if (joint < 0 || joint >= m->rig->joint_count) {
+        return EFX_RENDER_ERR_INDEX;
+    }
+    mesh_mat_mul(out, m->joint_world + (size_t)joint * 16,
+                 m->rig->inverse_bind + (size_t)joint * 16);
+    return EFX_RENDER_OK;
+}
+
 int efx_render_mesh_find_clip(uint64_t h, const char *name) {
     mesh_slot *m = mesh_get(h);
     if (!m || !m->alive || !m->rig || !name) {
         return -1;
     }
     for (int i = 0; i < m->rig->clip_count; i++) {
-        if (m->rig->clips[i].name && strcmp(m->rig->clips[i].name, name) == 0) {
+        const efx_animation_clip *c = &m->rig->clips[i];
+        if ((!c->library || !c->library[0]) && c->name &&
+            strcmp(c->name, name) == 0) {
             return i;
         }
     }
@@ -788,7 +1304,8 @@ int efx_render_mesh_pose(uint64_t h, const efx_pose_sample *samples,
     if (!palette) {
         return EFX_RENDER_ERR_NOMEM;
     }
-    if (efx_skin_evaluate(m->rig, samples, count, palette) != 0) {
+    if (efx_skin_evaluate_world(m->rig, samples, count, palette,
+                                m->joint_world) != 0) {
         free(palette);
         return EFX_RENDER_ERR_INDEX;
     }

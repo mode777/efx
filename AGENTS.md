@@ -17,7 +17,10 @@ it modifies or creates, or sets `skip_specs: true` for docs/tooling changes.
 > `openspec/changes/archive/`, durable decisions in `docs/decisions/README.md`
 > (ADR index; its Status column marks supersessions), and the completed
 > milestone ladder in `openspec/specs/feature-roadmap` — all of F1–F14 are
-> implemented and gated on all four targets.
+> implemented and gated on all four targets. F15 (`animation-library`,
+> `gltf-document`) is the current post-ladder change for external clip
+> libraries, explicit glTF documents, and joint/skin matrix queries; see
+> ADR 0076 and `docs/js-api.md`.
 
 ## Local scratch
 

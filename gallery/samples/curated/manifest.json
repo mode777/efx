@@ -66,6 +66,12 @@
     "description": "A real CC0 rigged model (Fox, Quaternius' Ultimate Animated Animals) imported with loadMeshData and CPU-posed with mesh.pose from a script-owned clock, drawn with skinned: true."
   },
   {
+    "dir": "animation-library-showcase",
+    "title": "Animation Library",
+    "category": "Assets",
+    "description": "One glTF document supplies both a mesh and an external AnimationLibrary; two independent mesh copies share the library through a named Godot-style slot, and a cube rides the Tip bone via skinMatrix."
+  },
+  {
     "dir": "modules-showcase",
     "title": "Script Modules",
     "category": "Scripting",

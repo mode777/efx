@@ -84,6 +84,26 @@ static void wmd_release(wmd_slot *s) {
     s->md = NULL;
 }
 
+/* append a committed MeshData to the web slot table (1-based id) */
+static int wmd_add_md(efx_meshdata *md) {
+    if (WMD.count >= WMD.cap) {
+        int cap = WMD.cap ? WMD.cap * 2 : 16;
+        wmd_slot *grown = realloc(WMD.slots, (size_t)cap * sizeof(wmd_slot));
+        if (!grown) {
+            return 0;
+        }
+        WMD.slots = grown;
+        WMD.cap = cap;
+    }
+    wmd_slot *s = &WMD.slots[WMD.count];
+    memset(s, 0, sizeof(*s));
+    s->md = md;
+    s->alive = 1;
+    s->surface_count = md->surface_count;
+    WMD.count++;
+    return WMD.count;
+}
+
 EMSCRIPTEN_KEEPALIVE int efx_bridge_meshdata_create(int surface_count) {
     if (surface_count < 1 || surface_count > EFX_MESH_MAX_SURFACES) {
         return 0;
@@ -316,7 +336,208 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_load_meshdata(const char *path, int has_mesh
     return WMD.count;
 }
 
+/* F15 glTF documents and external animation libraries (same slot-table
+   discipline as MeshData; ids are 1-based and never reused concurrently). */
+typedef struct {
+    efx_gltf_document *doc;
+    int alive;
+} wdoc_slot;
+
+typedef struct {
+    efx_animation_library *lib;
+    int alive;
+} wlib_slot;
+
+static struct {
+    wdoc_slot *slots;
+    int count, cap;
+} WDOC;
+
+static struct {
+    wlib_slot *slots;
+    int count, cap;
+} WLIB;
+
+static wdoc_slot *wdoc_get(int id) {
+    if (id <= 0 || id > WDOC.count) {
+        return NULL;
+    }
+    return &WDOC.slots[id - 1];
+}
+
+static wlib_slot *wlib_get(int id) {
+    if (id <= 0 || id > WLIB.count) {
+        return NULL;
+    }
+    return &WLIB.slots[id - 1];
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_gltf_open(const char *path) {
+    if (!W.resource || !path) {
+        return -EFX_GLTF_ERR_IO;
+    }
+    int err = EFX_GLTF_OK;
+    efx_gltf_document *doc =
+        efx_gltf_document_open(W.resource, path, &err);
+    if (!doc) {
+        return -err;
+    }
+    if (WDOC.count >= WDOC.cap) {
+        int cap = WDOC.cap ? WDOC.cap * 2 : 8;
+        wdoc_slot *grown = realloc(WDOC.slots, (size_t)cap * sizeof(*grown));
+        if (!grown) {
+            efx_gltf_document_destroy(doc);
+            return -EFX_GLTF_ERR_NOMEM;
+        }
+        WDOC.slots = grown;
+        WDOC.cap = cap;
+    }
+    wdoc_slot *s = &WDOC.slots[WDOC.count];
+    memset(s, 0, sizeof(*s));
+    s->doc = doc;
+    s->alive = 1;
+    WDOC.count++;
+    return WDOC.count;
+}
+
+EMSCRIPTEN_KEEPALIVE void efx_bridge_gltf_destroy(int id) {
+    wdoc_slot *s = wdoc_get(id);
+    if (!s || !s->alive) {
+        return;
+    }
+    s->alive = 0;
+    efx_gltf_document_destroy(s->doc);
+    s->doc = NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_gltf_mesh_count(int id) {
+    wdoc_slot *s = wdoc_get(id);
+    return (s && s->alive) ? efx_gltf_document_mesh_count(s->doc) : -1;
+}
+
+EMSCRIPTEN_KEEPALIVE const char *efx_bridge_gltf_mesh_name(int id, int i) {
+    wdoc_slot *s = wdoc_get(id);
+    return (s && s->alive) ? efx_gltf_document_mesh_name(s->doc, i) : NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_gltf_animation_count(int id) {
+    wdoc_slot *s = wdoc_get(id);
+    return (s && s->alive) ? efx_gltf_document_animation_count(s->doc) : -1;
+}
+
+EMSCRIPTEN_KEEPALIVE const char *efx_bridge_gltf_animation_name(int id,
+                                                                int i) {
+    wdoc_slot *s = wdoc_get(id);
+    return (s && s->alive) ? efx_gltf_document_animation_name(s->doc, i)
+                           : NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_gltf_create_meshdata(
+    int id, int has_mesh, int is_name, int index, const char *name) {
+    wdoc_slot *s = wdoc_get(id);
+    if (!s || !s->alive) {
+        return -EFX_GLTF_ERR_IO;
+    }
+    efx_gltf_mesh_opts opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.has_mesh = has_mesh;
+    opts.is_name = is_name;
+    opts.mesh_index = index;
+    opts.mesh_name = name;
+    int err = EFX_GLTF_OK;
+    efx_meshdata *md = efx_gltf_document_meshdata(s->doc, &opts, &err);
+    if (!md) {
+        return -err;
+    }
+    int wid = wmd_add_md(md);
+    if (!wid) {
+        efx_meshdata_destroy(md);
+        return -EFX_GLTF_ERR_NOMEM;
+    }
+    return wid;
+}
+
+static int wlib_add(efx_animation_library *lib) {
+    if (WLIB.count >= WLIB.cap) {
+        int cap = WLIB.cap ? WLIB.cap * 2 : 8;
+        wlib_slot *grown = realloc(WLIB.slots, (size_t)cap * sizeof(*grown));
+        if (!grown) {
+            return 0;
+        }
+        WLIB.slots = grown;
+        WLIB.cap = cap;
+    }
+    wlib_slot *s = &WLIB.slots[WLIB.count];
+    memset(s, 0, sizeof(*s));
+    s->lib = lib;
+    s->alive = 1;
+    WLIB.count++;
+    return WLIB.count;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_gltf_create_library(int id) {
+    wdoc_slot *s = wdoc_get(id);
+    if (!s || !s->alive) {
+        return -EFX_GLTF_ERR_IO;
+    }
+    int err = EFX_GLTF_OK;
+    efx_animation_library *lib =
+        efx_gltf_document_animation_library(s->doc, &err);
+    if (!lib) {
+        return -err;
+    }
+    int wid = wlib_add(lib);
+    if (!wid) {
+        efx_animation_library_free(lib);
+        return -EFX_GLTF_ERR_NOMEM;
+    }
+    return wid;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_load_animation_library(const char *path) {
+    if (!W.resource || !path) {
+        return -EFX_GLTF_ERR_IO;
+    }
+    int err = EFX_GLTF_OK;
+    efx_animation_library *lib =
+        efx_gltf_load_animation_library(W.resource, path, &err);
+    if (!lib) {
+        return -err;
+    }
+    int wid = wlib_add(lib);
+    if (!wid) {
+        efx_animation_library_free(lib);
+        return -EFX_GLTF_ERR_NOMEM;
+    }
+    return wid;
+}
+
+EMSCRIPTEN_KEEPALIVE void efx_bridge_library_destroy(int id) {
+    wlib_slot *s = wlib_get(id);
+    if (!s || !s->alive) {
+        return;
+    }
+    s->alive = 0;
+    efx_animation_library_free(s->lib);
+    s->lib = NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_library_clip_count(int id) {
+    wlib_slot *s = wlib_get(id);
+    return (s && s->alive) ? s->lib->clip_count : -1;
+}
+
+EMSCRIPTEN_KEEPALIVE const char *efx_bridge_library_clip_name(int id, int i) {
+    wlib_slot *s = wlib_get(id);
+    if (!s || !s->alive || i < 0 || i >= s->lib->clip_count) {
+        return NULL;
+    }
+    return s->lib->clips[i].name;
+}
+
 EMSCRIPTEN_KEEPALIVE double efx_bridge_mesh_create(int id) {
+
+
     wmd_slot *s = wmd_get(id);
     if (!s || !s->alive || !s->md) {
         return 0;
@@ -379,6 +600,71 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_pose_mesh(double handle,
 /* resolve a clip name to its index for the web binding's name lookup */
 EMSCRIPTEN_KEEPALIVE int efx_bridge_find_clip(double handle, const char *name) {
     return efx_render_mesh_find_clip((uint64_t)handle, name);
+}
+
+/* F15: default/named addressing, library slots, and rig queries. */
+EMSCRIPTEN_KEEPALIVE int efx_bridge_resolve_clip(double handle,
+                                                 const char *identifier) {
+    return efx_render_mesh_resolve_clip((uint64_t)handle, identifier);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_default_clip_count(double handle) {
+    return efx_render_mesh_default_clip_count((uint64_t)handle);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_default_clip_at(double handle, int index) {
+    return efx_render_mesh_default_clip_at((uint64_t)handle, index);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_library_count(double handle) {
+    return efx_render_mesh_library_count((uint64_t)handle);
+}
+
+EMSCRIPTEN_KEEPALIVE const char *efx_bridge_mesh_library_name(double handle,
+                                                              int index) {
+    return efx_render_mesh_library_name((uint64_t)handle, index);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_set_library(double handle, int lib_id,
+                                                     const char *name) {
+    wlib_slot *l = wlib_get(lib_id);
+    if (!l || !l->alive) {
+        return EFX_RENDER_ERR_HANDLE;
+    }
+    return efx_render_mesh_set_animation_library((uint64_t)handle, l->lib,
+                                                 name ? name : "");
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_remove_library(double handle,
+                                                        const char *name) {
+    return efx_render_mesh_remove_animation_library((uint64_t)handle,
+                                                    name ? name : "");
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_joint_count(double handle) {
+    return efx_render_mesh_joint_count((uint64_t)handle);
+}
+
+EMSCRIPTEN_KEEPALIVE const char *efx_bridge_mesh_joint_name(double handle,
+                                                            int joint) {
+    return efx_render_mesh_joint_name((uint64_t)handle, joint);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_find_joint(double handle,
+                                                    const char *name) {
+    return efx_render_mesh_find_joint((uint64_t)handle, name);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_joint_matrix(double handle,
+                                                      int joint, float *out) {
+    return efx_render_mesh_joint_matrix((uint64_t)handle, joint, out) ==
+           EFX_RENDER_OK;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_skin_matrix(double handle,
+                                                     int joint, float *out) {
+    return efx_render_mesh_skin_matrix((uint64_t)handle, joint, out) ==
+           EFX_RENDER_OK;
 }
 
 /* ------------------------------------------------- F4a (lighting) */

@@ -56,4 +56,10 @@ int efx_resource_is_zip(const efx_resource *r);
  * validate a dropped root before committing to it. */
 int efx_resource_probe_root(const char *root);
 
+/* F15 document invalidation: a monotonic generation bumped whenever the
+ * active resource root is swapped. Documents record it at open and reject use
+ * after a mismatch. */
+uint32_t efx_resource_generation(void);
+void efx_resource_bump_generation(void);
+
 #endif

@@ -352,6 +352,10 @@ JSClassID meshdata_class_id;
 
 JSClassID mesh_class_id;
 
+JSClassID gltfdocument_class_id;
+
+JSClassID animationlibrary_class_id;
+
 JSClassID rendertarget_class_id;
 
 JSClassID fontdata_class_id;
@@ -793,8 +797,17 @@ static const JSCFunctionListEntry meshdata_proto_funcs[] = {
 static const JSCFunctionListEntry mesh_proto_funcs[] = {
     JS_CGETSET_DEF("surfaceCount", efx_js_mesh_getSurfaceCount, NULL),
     JS_CGETSET_DEF("bounds", efx_js_mesh_getBounds, NULL),
+    JS_CGETSET_DEF("jointCount", efx_js_mesh_getJointCount, NULL),
+    JS_CGETSET_DEF("jointNames", efx_js_mesh_getJointNames, NULL),
+    JS_CGETSET_DEF("animationLibraryNames",
+                   efx_js_mesh_getAnimationLibraryNames, NULL),
     JS_CFUNC_DEF("pose", 1, efx_js_poseMesh),
     JS_CFUNC_DEF("setSurfaceMaterial", 2, efx_js_setMeshSurfaceMaterial),
+    JS_CFUNC_DEF("setAnimationLibrary", 1, efx_js_mesh_setAnimationLibrary),
+    JS_CFUNC_DEF("removeAnimationLibrary", 0,
+                 efx_js_mesh_removeAnimationLibrary),
+    JS_CFUNC_DEF("jointMatrix", 1, efx_js_mesh_jointMatrix),
+    JS_CFUNC_DEF("skinMatrix", 1, efx_js_mesh_skinMatrix),
 };
 
 
@@ -914,6 +927,13 @@ static const efx_class_spec CLASS_SPECS[] = {
       meshdata_release },
     { &mesh_class_id, "Mesh", mesh_proto_funcs,
       EFX_ARRAY_COUNT(mesh_proto_funcs), mesh_destroy, mesh_release },
+    { &gltfdocument_class_id, "GltfDocument", gltfdocument_proto_funcs,
+      EFX_ARRAY_COUNT(gltfdocument_proto_funcs),
+      efx_api_gltfdocument_destroy, efx_api_gltfdocument_release },
+    { &animationlibrary_class_id, "AnimationLibrary",
+      animationlibrary_proto_funcs,
+      EFX_ARRAY_COUNT(animationlibrary_proto_funcs),
+      efx_api_animationlibrary_destroy, efx_api_animationlibrary_release },
     { &rendertarget_class_id, "RenderTarget", rendertarget_proto_funcs,
       EFX_ARRAY_COUNT(rendertarget_proto_funcs), rendertarget_destroy,
       rendertarget_release },

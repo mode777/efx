@@ -480,11 +480,11 @@ static int read_pose_sample(JSContext *ctx, JSValueConst v, efxjs_mesh *mesh,
     }
     if (JS_IsString(cv)) {
         const char *name = JS_ToCString(ctx, cv);
-        int idx = efx_render_mesh_find_clip(mesh->handle, name);
+        int idx = efx_render_mesh_resolve_clip(mesh->handle, name);
         JS_FreeCString(ctx, name);
         JS_FreeValue(ctx, cv);
         if (idx < 0) {
-            efx_api_generic_error(ctx, "unknown clip name");
+            efx_api_plain_error(ctx, "unknown clip name");
             return -1;
         }
         out->clip = idx;
@@ -496,7 +496,12 @@ static int read_pose_sample(JSContext *ctx, JSValueConst v, efxjs_mesh *mesh,
             efx_api_range_error(ctx, "clip index out of range");
             return -1;
         }
-        out->clip = (int)d;
+        int idx = efx_render_mesh_default_clip_at(mesh->handle, (int)d);
+        if (idx < 0) {
+            efx_api_range_error(ctx, "clip index out of range");
+            return -1;
+        }
+        out->clip = idx;
     } else {
         JS_FreeValue(ctx, cv);
         efx_api_type_error(ctx, "clip must be a name or index");

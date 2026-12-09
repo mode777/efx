@@ -304,9 +304,11 @@ fixed light bank is slot-based.
 
 | Resource | Contents | Class | Side | Notes |
 |---|---|---|---|---|
-| MeshData | 1..16 surfaces, each with its own attribute arrays + optional indices (Godot surface / glTF primitive); skinned meshes add `joints`/`weights` per surface | Native class | CPU | `createMeshData` / `loadMeshData`; read-only `surfaceCount` |
+| MeshData | 1..16 surfaces, each with its own attribute arrays + optional indices (Godot surface / glTF primitive); skinned meshes add `joints`/`weights` per surface | Native class | CPU | `createMeshData` / `loadMeshData` / `GltfDocument.createMeshData`; read-only `surfaceCount` |
+| GltfDocument | A parsed glTF/GLB container that extracts independent resources | Native class | CPU | `loadGltf(path)`; read-only `meshNames` / `animationNames`; `createMeshData(opts?)` / `createAnimationLibrary()` |
+| AnimationLibrary | Skeleton-free clips keyed by target bone name | Native class | CPU | `loadAnimationLibrary(path)` / `GltfDocument.createAnimationLibrary`; read-only `clipNames`; copied into a mesh by `Mesh.setAnimationLibrary` |
 | ImageData | Raw pixels + size + format | Native class | CPU | `createImageData` / `loadImage`; read-only `width` / `height` (throw `TypeError` when destroyed) |
-| Mesh | GPU mesh (all surfaces uploaded); skinned meshes carry the skeleton and clips internally; per-surface material binding slot | Native class | GPU | `createMesh(meshData)`; read-only `surfaceCount`; `pose(pose)` and `setSurfaceMaterial(surfaceIndex, mat)` methods |
+| Mesh | GPU mesh (all surfaces uploaded); skinned meshes carry the skeleton and clips internally; per-surface material binding slot | Native class | GPU | `createMesh(meshData)`; read-only `surfaceCount`, `jointCount`, `jointNames`, `animationLibraryNames`, `bounds`; `pose(pose)`, `setSurfaceMaterial`, `setAnimationLibrary`, `removeAnimationLibrary`, `jointMatrix`, `skinMatrix` methods |
 | Texture | GPU texture | Native class | GPU | `createTexture(imageData, opts?)` (`wrap`/`filter`/`mipmaps`); read-only `width` / `height`; `efx.graphics.whiteTexture` is an engine-owned instance (destroy throws) |
 | RenderTarget | GPU render target (color + depth attachments, env-default formats) | Native class | GPU | `createRenderTarget(width, height)` (1..4096 per side); read-only `width` / `height`; a live RenderTarget is accepted **wherever a live Texture is** — `drawQuad`, material `map`s, `alphaMask` — with no alias Texture object |
 | Materials (Phong parameter objects) | — | JS-managed | — | Bound per surface via the `Mesh.setSurfaceMaterial` method / the `materials` array; per-channel `map`s and `alphaMask` reference native-backed `Texture`s the engine retains while bound; `unlit: true` bypasses lighting |
@@ -338,6 +340,55 @@ fixed light bank is slot-based.
   bind `null`, or destroy the owning mesh.
 - Everything still alive at shutdown is finalized by runtime teardown —
   scripts cannot leak past process exit.
+
+### glTF documents, animation libraries, and bone attachments
+
+`efx.graphics.loadGltf(path)` returns a native-backed `GltfDocument` that
+retains the parsed container. `createMeshData(opts?)` and
+`createAnimationLibrary()` return independent deep copies; the document can be
+destroyed immediately after extraction. `efx.graphics.loadMeshData(path, opts?)`
+and `efx.graphics.loadAnimationLibrary(path)` are one-shot wrappers with no
+document lifetime obligation. Open documents are invalidated by a resource-root
+swap.
+
+An `AnimationLibrary` is skeleton-free: its channels target **bone names**.
+`mesh.setAnimationLibrary(lib, name?)` copies and rebinds the library into the
+receiver by exact name (`name` defaults to `''`, the default library); the
+library may then be destroyed. Setting the default library replaces the mesh's
+imported clips; named slots preserve it. `mesh.removeAnimationLibrary(name?)`
+drops a slot, and `mesh.animationLibraryNames` lists the populated slots.
+
+`PoseSample.clip` uses Godot-style addressing:
+
+- `'Run'` or a number → the default library (the mesh's imported clips until
+  replaced).
+- `'loco/Run'` → the `loco` named slot, split at the first `/`.
+- The default library is checked for an exact whole-string match first, so
+  default clip names containing `/` remain addressable.
+- Slot names may not contain `/`; mixed-library samples blend in one call.
+
+The skeleton stays implicit in the `Mesh`; it is not a separate resource. The
+same bone-name skeleton with a different rest pose is best-effort, not
+proportional retargeting.
+
+**Bone attachments** are script-composed, with no attach state or scene graph.
+After `pose`:
+
+- `mesh.jointMatrix(nameOrIndex)` returns `W[j]` (joint-local → mesh space) for
+  socket-style props: `drawTransform = meshTransform · jointMatrix(joint) ·
+  offset`.
+- `mesh.skinMatrix(nameOrIndex)` returns `W[j] · inverseBind[j]` (bind space →
+  posed mesh space), for rigid parts authored in the host's bind coordinates
+  and for "a vertex fully weighted to this joint". At bind pose it is identity.
+- Both return fresh column-major `Mat4` arrays. Before the first pose they use
+  the bind pose; a failed pose leaves the previous values untouched.
+- `mesh.jointCount` is `0` for a static mesh; `mesh.jointNames` is fresh data
+  with `''` for unnamed joints.
+
+Root motion is script-side in F15: a root track on a joint (`Hips`) is visible
+through `jointMatrix`; a track on a non-joint ancestor is still ignored by the
+joint-only rig. A Godot-style designated root track + unroot/delta API is a
+future change.
 
 **Fixed limits** (not configurable):
 
@@ -516,9 +567,9 @@ in the generated reference (or to an open question below):
 | Alpha masks | `Material.alphaMask` |
 | Rendering to textures | `efx.graphics.createRenderTarget` / `efx.graphics.beginRenderTarget` |
 | Simple post processing | `efx.graphics.setPostEffects`, `efx.graphics.setRenderScale` |
-| Resource folder / zip root (`res://`-like) | `efx.io.loadText` / `efx.io.loadData` / `efx.graphics.loadImage` / `efx.graphics.loadMeshData` |
+| Resource folder / zip root (`res://`-like) | `efx.io.loadText` / `efx.io.loadData` / `efx.graphics.loadImage` / `efx.graphics.loadMeshData` / `efx.graphics.loadGltf` |
 | REPL console mode | the `--repl` run mode (no new API) |
-| Skinning and animations | `Mesh.pose`, `DrawMeshOptions.skinned` |
+| Skinning and animations | `Mesh.pose`, `DrawMeshOptions.skinned`, `AnimationLibrary`, `Mesh.jointMatrix` / `skinMatrix` |
 | PS2-era particle effects | `efx.graphics.createParticleSystem` / `efx.graphics.drawParticles` |
 | World-space sprites / billboards | `efx.graphics.drawBillboard` |
 | Batched 2D sprite drawing | `efx.graphics.drawSprites` |
@@ -542,8 +593,9 @@ in the generated reference (or to an open question below):
 Flagged gaps and deferred decisions — recorded here rather than inventing API
 for them:
 
-- **Procedural rigs** — skins/skeletons/clips are imported only; constructing
-  a rig procedurally has no path yet. Deferred until a concrete need appears.
+- **Procedural rigs** — skeletons are imported with the mesh only; constructing
+  a skeleton procedurally has no path. External/procedural clip authoring is
+  left open by the `AnimationLibrary` seam but is not an API yet.
 - **Stateful playback helper** — a play/pause/blend convenience as pure JS
   over `Mesh.pose`, not engine state.
 - **REPL introspection helpers** — whether the console mode needs extra `efx`

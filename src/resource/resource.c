@@ -34,6 +34,19 @@ struct efx_resource {
     mz_zip_archive zip;
 };
 
+static uint32_t resource_generation = 1;
+
+uint32_t efx_resource_generation(void) {
+    return resource_generation;
+}
+
+void efx_resource_bump_generation(void) {
+    resource_generation++;
+    if (resource_generation == 0) {
+        resource_generation = 1;
+    }
+}
+
 /* Reject absolute paths and any parent-directory component. Only forward
  * slashes are meaningful in resource paths (documented API contract). */
 static int path_is_safe(const char *path) {

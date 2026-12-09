@@ -606,6 +606,12 @@ interface EfxMeshData {
 interface EfxMesh {
   /** Number of surfaces (1..16). */
   readonly surfaceCount: number;
+  /** Number of joints carried by the imported skeleton (0 for a static mesh). */
+  readonly jointCount: number;
+  /** Joint names in joint order (`''` for an unnamed joint). Fresh plain data. */
+  readonly jointNames: string[];
+  /** Populated animation-library slot names, including `''` for the default slot. */
+  readonly animationLibraryNames: string[];
   /**
    * Axis-aligned bounds of the mesh geometry (bind pose for skinned meshes),
    * carried from the MeshData at upload: the box `min`/`max` and its derived
@@ -622,12 +628,63 @@ interface EfxMesh {
    */
   pose(pose: PoseSample | PoseSample[]): void;
   /**
+   * Copy and bone-name-rebind an animation library into this mesh.
+   *
+   * @param lib - Live source library; it may be destroyed immediately after.
+   * @param name - Slot name (`''` = default library, bare clip names).
+   */
+  setAnimationLibrary(lib: EfxAnimationLibrary, name?: string): void;
+  /** Remove a library slot (`''` = the default/imported clips). */
+  removeAnimationLibrary(name?: string): void;
+  /**
+   * Joint world transform after the last pose (or bind pose): joint-local to
+   * mesh space, as a fresh column-major `Mat4`.
+   */
+  jointMatrix(joint: string | number): Mat4;
+  /**
+   * Skin matrix after the last pose (or bind pose): bind space to posed mesh
+   * space (`jointMatrix · inverseBind`), as a fresh column-major `Mat4`.
+   */
+  skinMatrix(joint: string | number): Mat4;
+  /**
    * Bind a Phong material to one surface of this mesh.
    *
    * @param surfaceIndex - Surface to bind (`0`-based).
    * @param mat - Material object, or `null` to restore the engine default.
    */
   setSurfaceMaterial(surfaceIndex: number, mat: Material | null): void;
+  /** Release the native storage deterministically and idempotently. */
+  destroy(): void;
+}
+
+/**
+ * A parsed glTF container for extracting multiple independent resources
+ * (opaque native-backed class). See {@link EfxGraphics.loadGltf}.
+ *
+ * @group Graphics
+ */
+interface EfxGltfDocument {
+  /** Mesh names in source order (`meshN` for unnamed meshes). */
+  readonly meshNames: string[];
+  /** Animation names in source order (`clipN` for unnamed animations). */
+  readonly animationNames: string[];
+  /** Extract one mesh into an independent MeshData. */
+  createMeshData(opts?: LoadMeshDataOptions): EfxMeshData;
+  /** Extract every animation into an independent library. */
+  createAnimationLibrary(): EfxAnimationLibrary;
+  /** Release the parsed container deterministically and idempotently. */
+  destroy(): void;
+}
+
+/**
+ * Skeleton-free animation clips keyed by target bone name (opaque
+ * native-backed class). Copy it into a mesh with `Mesh.setAnimationLibrary`.
+ *
+ * @group Graphics
+ */
+interface EfxAnimationLibrary {
+  /** Clip names in source order (`clipN` for unnamed animations). */
+  readonly clipNames: string[];
   /** Release the native storage deterministically and idempotently. */
   destroy(): void;
 }
@@ -1576,7 +1633,9 @@ interface CreateMeshDataOptions {
 /**
  * One pose sample: a clip sampled at `time` (seconds) with an optional blend
  * `weight` (normalized engine-side across an array; a single sample ignores
- * it). `clip` is a clip name or an index.
+ * it). `clip` is a Godot-style clip identifier: a bare name (or index) uses
+ * the default library; `'library/Clip'` addresses a named slot set with
+ * `Mesh.setAnimationLibrary`.
  *
  * @example
  * ```js
@@ -1585,11 +1644,17 @@ interface CreateMeshDataOptions {
  *   { clip: 'Walk', time: t, weight: 1 - k },
  *   { clip: 'Run',  time: t, weight: k },
  * ]);
+ * // a named library slot
+ * hero.pose({ clip: 'loco/Run', time: t });
  * ```
  * @group Values
  */
 interface PoseSample {
-  /** Clip name (glTF `name`, or stable `clipN`) or a non-negative clip index. */
+  /**
+   * Clip identifier: `'Run'` or a default-library index for the default
+   * library; `'loco/Run'` for a named library slot. The default library is
+   * checked for an exact whole-string match before the first `/` split.
+   */
   clip: string | number;
   /** Sample time in seconds; wraps modulo the clip length. */
   time: number;
@@ -2879,6 +2944,25 @@ interface EfxGraphics {
    * @returns The imported CPU MeshData.
    */
   loadMeshData(path: string, opts?: LoadMeshDataOptions): EfxMeshData;
+
+  /**
+   * Load a glTF/GLB container for extracting multiple resources. Extracted
+   * resources own deep copies and remain valid after `doc.destroy()`.
+   *
+   * @param path - Resource-root-relative path.
+   * @returns A live GltfDocument.
+   */
+  loadGltf(path: string): EfxGltfDocument;
+
+  /**
+   * Load every animation in a glTF/GLB asset into an independent library.
+   * Equivalent to `loadGltf(path).createAnimationLibrary()` plus document
+   * cleanup.
+   *
+   * @param path - Resource-root-relative path.
+   * @returns A live AnimationLibrary.
+   */
+  loadAnimationLibrary(path: string): EfxAnimationLibrary;
 
   // Font + text (C-implemented mid-level facilities)
 

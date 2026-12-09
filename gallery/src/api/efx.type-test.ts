@@ -261,6 +261,34 @@ cube.pose({ clip: 'Walk', time: 1, bogus: true });
 // @ts-expect-error — skinned is a boolean
 efx.graphics.drawMesh(cube, { skinned: 1 });
 
+// F15 — glTF document, animation-library slots, and rig queries
+const doc: EfxGltfDocument = efx.graphics.loadGltf('models/quad.glb');
+const docNames: string[] = doc.meshNames;
+const docAnims: string[] = doc.animationNames;
+const docMesh: EfxMeshData = doc.createMeshData({ mesh: 0 });
+const animLib: EfxAnimationLibrary = doc.createAnimationLibrary();
+const libNames: string[] = animLib.clipNames;
+doc.destroy();
+docMesh.destroy();
+const oneShotLib: EfxAnimationLibrary = efx.graphics.loadAnimationLibrary('models/quad.glb');
+cube.setAnimationLibrary(animLib, 'loco');
+cube.setAnimationLibrary(oneShotLib);
+oneShotLib.destroy();
+const jointCount: number = cube.jointCount;
+const jointNames: string[] = cube.jointNames;
+const libraryNames: string[] = cube.animationLibraryNames;
+const jointMat: Mat4 = cube.jointMatrix('Hand.R');
+const skinMat: Mat4 = cube.skinMatrix(0);
+cube.pose({ clip: 'loco/Run', time: 1 });
+cube.pose([{ clip: 'loco/Run', time: 1, weight: 0.5 }, { clip: 0, time: 1 }]);
+cube.removeAnimationLibrary('loco');
+// @ts-expect-error — library slots are named, not numeric
+cube.setAnimationLibrary(animLib, 0);
+// @ts-expect-error — joint matrix takes a name or index
+cube.jointMatrix({});
+// @ts-expect-error — unknown document option
+doc.createMeshData({ nope: 1 });
+
 // F8a — font + text: data -> baked font -> draw/measure
 const fontData: EfxFontData = efx.graphics.loadFontData('fonts/kenney.ttf');
 const font: EfxFont = efx.graphics.createFont(fontData, 32, {

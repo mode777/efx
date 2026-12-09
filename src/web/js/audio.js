@@ -359,6 +359,24 @@
             }
             return new EfxMeshData(id);
         },
+        loadGltf: function (path) {
+            var p = __efxAllocCStr(path);
+            var id = bridge['_efx_bridge_gltf_open'](p);
+            bridge['_free'](p);
+            if (id < 0) {
+                return id;
+            }
+            return new EfxGltfDocument(id);
+        },
+        loadAnimationLibrary: function (path) {
+            var p = __efxAllocCStr(path);
+            var id = bridge['_efx_bridge_load_animation_library'](p);
+            bridge['_free'](p);
+            if (id < 0) {
+                return id;
+            }
+            return new EfxAnimationLibrary(id);
+        },
         createMeshData: function (count, lens, pos, nrm, uv, col, joints,
                                   weights, idx, uv1, blocks, maps, matHas,
                                   bmin, bmax) {

@@ -71,6 +71,9 @@ typedef struct {
     efx_material *materials;  /* surface_count entries (F4a) */
     uint8_t *has_material;    /* surface_count flags */
     efx_rig *rig;             /* owned deep copy of MeshData rig (F6c) */
+    float *joint_world;       /* joint_count*16 last-pose world matrices */
+    char **library_names;     /* F15 mesh slots; "" is the default slot */
+    int library_count;
     int skinned;              /* F7: rig present => posed buffers exist */
     float **posed;            /* surface_count interleaved posed arrays (F7) */
     int *vert_count;          /* surface_count CPU vertex counts (F7) */

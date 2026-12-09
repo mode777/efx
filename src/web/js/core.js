@@ -625,6 +625,125 @@ function __efxEnsureApi() {
         },
     });
 
+    function __efxGltfError(code) {
+        var msgs = {
+            1: 'invalid or malformed glTF asset',
+            2: 'glTF asset requires an unsupported extension',
+            3: 'glTF mesh selection matched no mesh',
+            4: 'glTF mesh exceeds the surface count limit',
+            5: 'glTF image decode failed',
+            6: 'out of memory',
+            7: 'glTF resource could not be read',
+        };
+        throw new Error(msgs[-code] || 'glTF import failed');
+    }
+
+    function __efxNameList(countFn, nameFn, id) {
+        var n = countFn(id);
+        if (n < 0) {
+            throw new TypeError('using a destroyed resource');
+        }
+        var out = new Array(n);
+        for (var i = 0; i < n; i++) {
+            var p = nameFn(id, i);
+            out[i] = p ? UTF8ToString(p) : '';
+        }
+        return out;
+    }
+
+    var EfxAnimationLibrary = __efxResourceClass('EfxAnimationLibrary', {
+        typeMsg: 'expected an AnimationLibrary',
+        init: function (id) {
+            this.__id = id;
+        },
+        destroy: function () {
+            bridge['_efx_bridge_library_destroy'](this.__id);
+        },
+        getters: {
+            clipNames: {
+                get: function () {
+                    return __efxNameList(
+                        bridge['_efx_bridge_library_clip_count'],
+                        bridge['_efx_bridge_library_clip_name'], this.__id);
+                },
+            },
+        },
+    });
+
+    var EfxGltfDocument = __efxResourceClass('EfxGltfDocument', {
+        typeMsg: 'expected a GltfDocument',
+        init: function (id) {
+            this.__id = id;
+        },
+        destroy: function () {
+            bridge['_efx_bridge_gltf_destroy'](this.__id);
+        },
+        getters: {
+            meshNames: {
+                get: function () {
+                    return __efxNameList(
+                        bridge['_efx_bridge_gltf_mesh_count'],
+                        bridge['_efx_bridge_gltf_mesh_name'], this.__id);
+                },
+            },
+            animationNames: {
+                get: function () {
+                    return __efxNameList(
+                        bridge['_efx_bridge_gltf_animation_count'],
+                        bridge['_efx_bridge_gltf_animation_name'], this.__id);
+                },
+            },
+        },
+        methods: {
+            createMeshData: function (opts) {
+                var hasMesh = 0, isName = 0, index = 0, name = 0;
+                if (opts !== undefined && opts !== null) {
+                    if (!__efxIsObject(opts)) {
+                        throw new TypeError(
+                            'createMeshData options must be an object');
+                    }
+                    __efxCheckKnown(opts, { mesh: 1 }, 'createMeshData');
+                    var mv = opts['mesh'];
+                    if (mv !== undefined) {
+                        hasMesh = 1;
+                        if (typeof mv === 'string') {
+                            isName = 1;
+                            name = __efxAllocCStr(mv);
+                        } else if (typeof mv === 'number' && isFinite(mv) &&
+                                   mv === Math.floor(mv) && mv >= 0) {
+                            index = mv | 0;
+                        } else {
+                            throw new TypeError(
+                                'mesh must be a non-negative integer or a name');
+                        }
+                    }
+                }
+                var id = bridge['_efx_bridge_gltf_create_meshdata'](
+                    this.__id, hasMesh, isName, index, name);
+                if (name) {
+                    bridge['_free'](name);
+                }
+                if (id < 0) {
+                    __efxGltfError(id);
+                }
+                if (!id) {
+                    throw new Error('out of memory');
+                }
+                return new EfxMeshData(id);
+            },
+            createAnimationLibrary: function () {
+                var id = bridge['_efx_bridge_gltf_create_library'](this.__id);
+                if (id < 0) {
+                    __efxGltfError(id);
+                }
+                if (!id) {
+                    throw new Error('out of memory');
+                }
+                return new EfxAnimationLibrary(id);
+            },
+        },
+    });
+
     var EfxMesh = __efxResourceClass('EfxMesh', {
         typeMsg: 'expected a Mesh',
         init: function (handle) {
@@ -637,6 +756,29 @@ function __efxEnsureApi() {
             surfaceCount: {
                 get: function () {
                     return bridge['_efx_bridge_mesh_surface_count'](this.__handle);
+                },
+            },
+            jointCount: {
+                get: function () {
+                    var n = bridge['_efx_bridge_mesh_joint_count'](this.__handle);
+                    if (n < 0) {
+                        throw new TypeError('expected a live Mesh');
+                    }
+                    return n;
+                },
+            },
+            jointNames: {
+                get: function () {
+                    return __efxNameList(
+                        bridge['_efx_bridge_mesh_joint_count'],
+                        bridge['_efx_bridge_mesh_joint_name'], this.__handle);
+                },
+            },
+            animationLibraryNames: {
+                get: function () {
+                    return __efxNameList(
+                        bridge['_efx_bridge_mesh_library_count'],
+                        bridge['_efx_bridge_mesh_library_name'], this.__handle);
                 },
             },
             bounds: {
@@ -696,14 +838,19 @@ function __efxEnsureApi() {
                     var clipIndex;
                     if (typeof cv === 'string') {
                         var namePtr = __efxAllocCStr(cv);
-                        clipIndex = bridge['_efx_bridge_find_clip'](m.__handle, namePtr);
+                        clipIndex = bridge['_efx_bridge_resolve_clip'](
+                            m.__handle, namePtr);
                         bridge['_free'](namePtr);
                         if (clipIndex < 0) {
                             throw new Error('unknown clip name');
                         }
                     } else if (typeof cv === 'number' && isFinite(cv) &&
                                cv === Math.floor(cv) && cv >= 0) {
-                        clipIndex = cv | 0;
+                        clipIndex = bridge['_efx_bridge_default_clip_at'](
+                            m.__handle, cv | 0);
+                        if (clipIndex < 0) {
+                            throw new RangeError('clip index out of range');
+                        }
                     } else {
                         throw new TypeError('clip must be a name or index');
                     }
@@ -737,6 +884,58 @@ function __efxEnsureApi() {
                     2: [TypeError, 'pose requires a Mesh with a rig'],
                     6: [RangeError, 'clip index out of range'],
                 });
+            },
+            setAnimationLibrary: function (lib, name) {
+                if (arguments.length < 1) {
+                    throw new TypeError(
+                        'setAnimationLibrary requires a library');
+                }
+                var l = liveAnimationLibrary(lib);
+                if (name === undefined || name === null) {
+                    name = '';
+                }
+                if (typeof name !== 'string') {
+                    throw new TypeError('library name must be a string');
+                }
+                if (name.indexOf('/') >= 0) {
+                    throw new TypeError("library name must not contain '/'");
+                }
+                var ptr = __efxAllocCStr(name);
+                var rc = bridge['_efx_bridge_mesh_set_library'](
+                    this.__handle, l.__id, ptr);
+                bridge['_free'](ptr);
+                __efxRc(rc, 'setAnimationLibrary', {
+                    2: [TypeError,
+                        'setAnimationLibrary requires a Mesh with a rig'],
+                    5: [Error, 'out of memory'],
+                    12: [TypeError, 'invalid animation library slot'],
+                });
+            },
+            removeAnimationLibrary: function (name) {
+                if (name === undefined || name === null) {
+                    name = '';
+                }
+                if (typeof name !== 'string') {
+                    throw new TypeError('library name must be a string');
+                }
+                if (name.indexOf('/') >= 0) {
+                    throw new TypeError("library name must not contain '/'");
+                }
+                var ptr = __efxAllocCStr(name);
+                var rc = bridge['_efx_bridge_mesh_remove_library'](
+                    this.__handle, ptr);
+                bridge['_free'](ptr);
+                __efxRc(rc, 'removeAnimationLibrary', {
+                    2: [TypeError,
+                        'removeAnimationLibrary requires a Mesh with a rig'],
+                    5: [Error, 'out of memory'],
+                });
+            },
+            jointMatrix: function (joint) {
+                return __efxJointQuery(this, joint, false);
+            },
+            skinMatrix: function (joint) {
+                return __efxJointQuery(this, joint, true);
             },
             setSurfaceMaterial: function (index, mat) {
                 if (arguments.length < 2) {
@@ -888,6 +1087,49 @@ function __efxEnsureApi() {
 
     function liveMesh(v) {
         return EfxMesh.__live(v);
+    }
+
+    function liveAnimationLibrary(v) {
+        return EfxAnimationLibrary.__live(v);
+    }
+
+    function __efxJointQuery(mesh, joint, skin) {
+        var count = bridge['_efx_bridge_mesh_joint_count'](mesh.__handle);
+        if (count <= 0) {
+            throw new TypeError('expected a Mesh with a rig');
+        }
+        var index = -1;
+        if (typeof joint === 'string') {
+            var p = __efxAllocCStr(joint);
+            index = bridge['_efx_bridge_mesh_find_joint'](mesh.__handle, p);
+            bridge['_free'](p);
+            if (index < 0) {
+                throw new Error('unknown joint name');
+            }
+        } else if (typeof joint === 'number' && isFinite(joint) &&
+                   joint === Math.floor(joint) && joint >= 0) {
+            index = joint | 0;
+        } else {
+            throw new TypeError('joint must be a name or index');
+        }
+        if (index >= count) {
+            throw new RangeError('joint index out of range');
+        }
+        var buf = bridge['_malloc'](16 * 4);
+        var rc = (skin ? bridge['_efx_bridge_mesh_skin_matrix']
+                       : bridge['_efx_bridge_mesh_joint_matrix'])(
+            mesh.__handle, index, buf);
+        if (!rc) {
+            bridge['_free'](buf);
+            throw new TypeError('expected a Mesh with a rig');
+        }
+        var out = new Array(16);
+        var base = buf >> 2;
+        for (var i = 0; i < 16; i++) {
+            out[i] = HEAPF32[base + i];
+        }
+        bridge['_free'](buf);
+        return out;
     }
 
     /* flat number array (JS array or typed array) -> Float32Array copy;

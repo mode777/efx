@@ -79,6 +79,20 @@ typedef struct efxjs_mesh {
     int alive;
 } efxjs_mesh;
 
+/* F15: explicit glTF container + external animation library */
+typedef struct efx_gltf_document efx_gltf_document;
+typedef struct efx_animation_library efx_animation_library;
+
+typedef struct {
+    efx_gltf_document *doc;
+    int alive;
+} efxjs_gltfdocument;
+
+typedef struct {
+    efx_animation_library *lib;
+    int alive;
+} efxjs_animationlibrary;
+
 typedef struct {
     uint64_t handle;
     int alive;
@@ -185,6 +199,8 @@ extern JSClassID texture_class_id;
 extern JSClassID imagedata_class_id;
 extern JSClassID meshdata_class_id;
 extern JSClassID mesh_class_id;
+extern JSClassID gltfdocument_class_id;
+extern JSClassID animationlibrary_class_id;
 extern JSClassID rendertarget_class_id;
 extern JSClassID fontdata_class_id;
 extern JSClassID font_class_id;
@@ -203,7 +219,32 @@ extern const JSCFunctionListEntry character_proto_funcs[6];
 extern const JSCFunctionListEntry particlesystem_proto_funcs[7];
 extern const JSCFunctionListEntry audio_proto_funcs[9];
 extern const JSCFunctionListEntry video_proto_funcs[10];
+#define GLTF_DOCUMENT_PROTO_COUNT 4
+#define ANIMATION_LIBRARY_PROTO_COUNT 1
+extern const JSCFunctionListEntry
+    gltfdocument_proto_funcs[GLTF_DOCUMENT_PROTO_COUNT];
+extern const JSCFunctionListEntry
+    animationlibrary_proto_funcs[ANIMATION_LIBRARY_PROTO_COUNT];
 extern void efx_api_collider_release(void *p);
+/* F15 class hooks */
+JSValue efx_api_gltfdocument_destroy(JSContext *ctx, void *p);
+void efx_api_gltfdocument_release(void *p);
+JSValue efx_api_animationlibrary_destroy(JSContext *ctx, void *p);
+void efx_api_animationlibrary_release(void *p);
+/* F15 Mesh method/property bindings (defined in api_animation.c) */
+JSValue efx_js_mesh_setAnimationLibrary(JSContext *ctx, JSValueConst this_val,
+                                        int argc, JSValueConst *argv);
+JSValue efx_js_mesh_removeAnimationLibrary(JSContext *ctx,
+                                           JSValueConst this_val, int argc,
+                                           JSValueConst *argv);
+JSValue efx_js_mesh_getAnimationLibraryNames(JSContext *ctx,
+                                             JSValueConst this_val);
+JSValue efx_js_mesh_getJointCount(JSContext *ctx, JSValueConst this_val);
+JSValue efx_js_mesh_getJointNames(JSContext *ctx, JSValueConst this_val);
+JSValue efx_js_mesh_jointMatrix(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv);
+JSValue efx_js_mesh_skinMatrix(JSContext *ctx, JSValueConst this_val,
+                               int argc, JSValueConst *argv);
 /* video-playback class hooks (defined in api_video.c, CLASS_SPECS row) */
 JSValue video_destroy(JSContext *ctx, void *p);
 void video_release(void *p);
@@ -215,6 +256,8 @@ extern int efx_api_get_float_array(JSContext *ctx, JSValueConst v, float *out, i
 extern efxjs_imagedata *efx_api_get_live_imagedata(JSContext *ctx, JSValueConst v);
 extern efxjs_mesh *efx_api_get_live_mesh(JSContext *ctx, JSValueConst v);
 extern efxjs_meshdata *efx_api_get_live_meshdata(JSContext *ctx, JSValueConst v);
+extern efxjs_gltfdocument *efx_api_get_live_gltfdocument(JSContext *ctx, JSValueConst v);
+extern efxjs_animationlibrary *efx_api_get_live_animationlibrary(JSContext *ctx, JSValueConst v);
 extern efxjs_particlesystem *efx_api_get_live_ps(JSContext *ctx, JSValueConst v);
 extern efxjs_rendertarget *efx_api_get_live_render_target(JSContext *ctx, JSValueConst v);
 extern int efx_api_get_live_sample(JSContext *ctx, JSValueConst v, uint64_t *out_handle);

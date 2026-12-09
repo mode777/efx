@@ -69,6 +69,10 @@ JSValue efx_js_load_image_wire(JSContext *ctx, JSValueConst this_val, int argc, 
 /* F6b — glTF mesh import */
 JSValue efx_js_load_meshdata_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 
+/* F15 — glTF document, animation libraries, rig queries */
+JSValue efx_js_load_gltf_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue efx_js_load_animation_library_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+
 /* F8a — font + text */
 JSValue efx_js_loadFontData(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_check_font_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);

@@ -40,4 +40,30 @@ typedef struct efx_gltf_mesh_opts {
 efx_meshdata *efx_gltf_load_meshdata(efx_resource *res, const char *path,
                                      const efx_gltf_mesh_opts *opts, int *err);
 
+/* F15 explicit container: a parsed glTF document that can extract independent
+ * MeshData and AnimationLibrary resources. The document owns the parse and is
+ * invalidated by a resource-root swap; extracted resources own deep copies and
+ * may outlive it. */
+typedef struct efx_gltf_document efx_gltf_document;
+
+efx_gltf_document *efx_gltf_document_open(efx_resource *res, const char *path,
+                                          int *err);
+void efx_gltf_document_destroy(efx_gltf_document *doc);
+int efx_gltf_document_alive(const efx_gltf_document *doc);
+int efx_gltf_document_mesh_count(const efx_gltf_document *doc);
+const char *efx_gltf_document_mesh_name(const efx_gltf_document *doc, int i);
+int efx_gltf_document_animation_count(const efx_gltf_document *doc);
+const char *efx_gltf_document_animation_name(const efx_gltf_document *doc,
+                                             int i);
+efx_meshdata *efx_gltf_document_meshdata(efx_gltf_document *doc,
+                                         const efx_gltf_mesh_opts *opts,
+                                         int *err);
+efx_animation_library *efx_gltf_document_animation_library(
+    efx_gltf_document *doc, int *err);
+
+/* one-shot convenience: open, extract all animations, destroy (F15) */
+efx_animation_library *efx_gltf_load_animation_library(efx_resource *res,
+                                                       const char *path,
+                                                       int *err);
+
 #endif
