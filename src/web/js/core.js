@@ -815,6 +815,9 @@ function __efxEnsureApi() {
                     throw new TypeError('pose requires a pose');
                 }
                 var m = this;
+                if (!bridge['_efx_bridge_mesh_skinned'](m.__handle)) {
+                    throw new TypeError('pose requires a Mesh with a rig');
+                }
                 var list;
                 if (Array.isArray(pose)) {
                     list = pose;

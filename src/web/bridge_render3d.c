@@ -553,6 +553,10 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_surface_count(double handle) {
     return efx_render_mesh_surface_count((uint64_t)handle);
 }
 
+EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_skinned(double handle) {
+    return efx_render_mesh_skinned((uint64_t)handle);
+}
+
 /* Mesh.bounds: writes min.xyz, max.xyz (6 floats) into `out`; 1 ok */
 EMSCRIPTEN_KEEPALIVE int efx_bridge_mesh_bounds(double handle, float *out) {
     float bmin[3], bmax[3];
