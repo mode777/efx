@@ -391,6 +391,11 @@ static JSValue build_prelude_natives(efx_runtime *rt) {
     JS_SetPropertyStr(rt->ctx, natives, "loadImage", n);
     n = JS_NewCFunction(rt->ctx, efx_js_load_meshdata_wire, "loadMeshData", 5);
     JS_SetPropertyStr(rt->ctx, natives, "loadMeshData", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_load_gltf_wire, "loadGltf", 1);
+    JS_SetPropertyStr(rt->ctx, natives, "loadGltf", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_load_animation_library_wire,
+                        "loadAnimationLibrary", 1);
+    JS_SetPropertyStr(rt->ctx, natives, "loadAnimationLibrary", n);
     n = JS_NewCFunction(rt->ctx, efx_js_create_meshdata_wire, "createMeshData", 15);
     JS_SetPropertyStr(rt->ctx, natives, "createMeshData", n);
     n = JS_NewCFunction(rt->ctx, efx_js_make_heightfield_wire,
@@ -539,6 +544,9 @@ void efx_runtime_destroy(efx_runtime *rt) {
 }
 
 void efx_runtime_set_resource(efx_runtime *rt, struct efx_resource *resource) {
+    if (rt->host.resource != resource) {
+        efx_resource_bump_generation();
+    }
     rt->host.resource = resource;
 }
 

@@ -8,6 +8,7 @@ void web_open_root(void) {
         efx_resource_close(W.resource);
         W.resource = NULL;
     }
+    efx_resource_bump_generation();
     if (W.root[0]) {
         int e = EFX_RESOURCE_OK;
         W.resource = efx_resource_open(W.root, &e);

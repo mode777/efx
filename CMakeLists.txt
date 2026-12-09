@@ -159,6 +159,7 @@ set(EFX_API_SOURCES
     src/api/api_lighting.c
     src/api/api_target_post.c
     src/api/api_resource.c
+    src/api/api_animation.c
     src/api/api_text.c
     src/api/api_particles.c
     src/api/api_input.c

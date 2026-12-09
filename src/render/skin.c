@@ -183,6 +183,20 @@ static void trs_decompose(efx_skin_trs *trs, const float m[16]) {
 
 /* --------------------------------------------------- bind-local derivation */
 
+int efx_skin_bind_world(const efx_rig *rig, float *out) {
+    if (!rig || !out || rig->joint_count <= 0 || !rig->inverse_bind) {
+        return -1;
+    }
+    int n = rig->joint_count;
+    for (int j = 0; j < n; j++) {
+        float *w = out + (size_t)j * 16;
+        if (!efx_skin_mat_inverse(w, rig->inverse_bind + (size_t)j * 16)) {
+            mat_identity(w);
+        }
+    }
+    return 0;
+}
+
 int efx_skin_bind_local(const efx_rig *rig, float *out) {
     if (!rig || !out || rig->joint_count <= 0 || !rig->inverse_bind ||
         !rig->joint_parents) {
@@ -494,8 +508,9 @@ static void skin_eval_free(int *joint_of_node, efx_skin_trs *bind,
     free(world);
 }
 
-int efx_skin_evaluate(const efx_rig *rig, const efx_pose_sample *samples,
-                      int count, float *palette) {
+static int skin_evaluate_impl(const efx_rig *rig,
+                              const efx_pose_sample *samples, int count,
+                              float *palette, float *world_out) {
     if (!rig || !palette || rig->joint_count <= 0 || count < 0) {
         return -1;
     }
@@ -533,9 +548,22 @@ int efx_skin_evaluate(const efx_rig *rig, const efx_pose_sample *samples,
 
     blend_pose(rig, samples, count, n, joint_of_node, bind, acc, scratch);
     compose_palette(rig, n, acc, local_mat, world, palette);
+    if (world_out) {
+        memcpy(world_out, world, (size_t)n * 16 * sizeof(float));
+    }
 
     skin_eval_free(joint_of_node, bind, acc, scratch, local_mat, world);
     return 0;
+}
+
+int efx_skin_evaluate(const efx_rig *rig, const efx_pose_sample *samples,
+                      int count, float *palette) {
+    return skin_evaluate_impl(rig, samples, count, palette, NULL);
+}
+
+int efx_skin_evaluate_world(const efx_rig *rig, const efx_pose_sample *samples,
+                            int count, float *palette, float *world) {
+    return skin_evaluate_impl(rig, samples, count, palette, world);
 }
 
 /* ------------------------------------------------------ linear-blend skin */

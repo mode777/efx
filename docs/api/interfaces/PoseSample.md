@@ -8,7 +8,9 @@
 
 One pose sample: a clip sampled at `time` (seconds) with an optional blend
 `weight` (normalized engine-side across an array; a single sample ignores
-it). `clip` is a clip name or an index.
+it). `clip` is a Godot-style clip identifier: a bare name (or index) uses
+the default library; `'library/Clip'` addresses a named slot set with
+`Mesh.setAnimationLibrary`.
 
 ## Example
 
@@ -18,6 +20,8 @@ hero.pose([
   { clip: 'Walk', time: t, weight: 1 - k },
   { clip: 'Run',  time: t, weight: k },
 ]);
+// a named library slot
+hero.pose({ clip: 'loco/Run', time: t });
 ```
 
 ## Properties
@@ -26,7 +30,9 @@ hero.pose([
 
 > **clip**: `string` \| `number`
 
-Clip name (glTF `name`, or stable `clipN`) or a non-negative clip index.
+Clip identifier: `'Run'` or a default-library index for the default
+library; `'loco/Run'` for a named library slot. The default library is
+checked for an exact whole-string match before the first `/` split.
 
 ***
 

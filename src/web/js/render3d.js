@@ -1,5 +1,36 @@
                 /* setCamera3D is installed by the shared prelude (ADR 0049) */
                 /* createMeshData is installed by the shared prelude (ADR 0049) */
+        loadGltf: function (path) {
+            if (arguments.length < 1 || typeof path !== 'string') {
+                throw new TypeError('loadGltf requires a path string');
+            }
+            var p = __efxAllocCStr(path);
+            var id = bridge['_efx_bridge_gltf_open'](p);
+            bridge['_free'](p);
+            if (id < 0) {
+                __efxGltfError(id);
+            }
+            if (!id) {
+                throw new Error('out of memory');
+            }
+            return new EfxGltfDocument(id);
+        },
+        loadAnimationLibrary: function (path) {
+            if (arguments.length < 1 || typeof path !== 'string') {
+                throw new TypeError(
+                    'loadAnimationLibrary requires a path string');
+            }
+            var p = __efxAllocCStr(path);
+            var id = bridge['_efx_bridge_load_animation_library'](p);
+            bridge['_free'](p);
+            if (id < 0) {
+                __efxGltfError(id);
+            }
+            if (!id) {
+                throw new Error('out of memory');
+            }
+            return new EfxAnimationLibrary(id);
+        },
         screenRay: function (x, y) {
             if (arguments.length < 2) {
                 throw new TypeError('screenRay requires (x, y)');

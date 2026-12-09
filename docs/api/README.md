@@ -77,8 +77,10 @@ The `efx` global and the sub-namespaces it offers.
 
 | Name | Description |
 | ------ | ------ |
+| [EfxAnimationLibrary](interfaces/EfxAnimationLibrary.md) | Skeleton-free animation clips keyed by target bone name (opaque native-backed class). Copy it into a mesh with `Mesh.setAnimationLibrary`. |
 | [EfxFont](interfaces/EfxFont.md) | A baked glyph atlas plus layout metrics (opaque native-backed class). |
 | [EfxFontData](interfaces/EfxFontData.md) | A parsed TrueType/OpenType font, CPU only (opaque native-backed class). |
+| [EfxGltfDocument](interfaces/EfxGltfDocument.md) | A parsed glTF container for extracting multiple independent resources (opaque native-backed class). See [EfxGraphics.loadGltf](interfaces/EfxGraphics.md#loadgltf). |
 | [EfxImageData](interfaces/EfxImageData.md) | Raw CPU pixels plus size and format (opaque native-backed class). |
 | [EfxMesh](interfaces/EfxMesh.md) | A GPU mesh uploaded from MeshData (opaque native-backed class). |
 | [EfxMeshData](interfaces/EfxMeshData.md) | CPU mesh data holding 1..16 surfaces (opaque native-backed class). |
@@ -155,7 +157,7 @@ Shared value records, primitive aliases, and descriptors.
 | [MeshShape](interfaces/MeshShape.md) | A static triangle-mesh collider built from a live Mesh. |
 | [MeshSurfaceData](interfaces/MeshSurfaceData.md) | One mesh surface's attribute arrays (a Godot surface / glTF primitive). |
 | [PhongChannel](interfaces/PhongChannel.md) | A diffuse/emissive Phong channel. |
-| [PoseSample](interfaces/PoseSample.md) | One pose sample: a clip sampled at `time` (seconds) with an optional blend `weight` (normalized engine-side across an array; a single sample ignores it). `clip` is a clip name or an index. |
+| [PoseSample](interfaces/PoseSample.md) | One pose sample: a clip sampled at `time` (seconds) with an optional blend `weight` (normalized engine-side across an array; a single sample ignores it). `clip` is a Godot-style clip identifier: a bare name (or index) uses the default library; `'library/Clip'` addresses a named slot set with `Mesh.setAnimationLibrary`. |
 | [SourceRect](interfaces/SourceRect.md) | A `{ x, y, w, h }` rectangle in texture pixels. |
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |

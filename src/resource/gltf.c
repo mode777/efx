@@ -802,12 +802,21 @@ static int build_skeleton(gltf_ctx *c, const cgltf_skin *skin, efx_rig *rig) {
     rig->joint_count = n;
     rig->joint_nodes = malloc((size_t)n * sizeof(int));
     rig->joint_parents = malloc((size_t)n * sizeof(int));
+    rig->joint_names = calloc((size_t)n, sizeof(char *));
     rig->inverse_bind = malloc((size_t)n * 16 * sizeof(float));
     int *joint_of_node = malloc((size_t)c->data->nodes_count * sizeof(int));
-    if (!rig->joint_nodes || !rig->joint_parents || !rig->inverse_bind ||
-        !joint_of_node) {
+    if (!rig->joint_nodes || !rig->joint_parents || !rig->joint_names ||
+        !rig->inverse_bind || !joint_of_node) {
         free(joint_of_node);
         return EFX_GLTF_ERR_NOMEM;
+    }
+    for (int j = 0; j < n; j++) {
+        const char *name = skin->joints[j]->name;
+        rig->joint_names[j] = dup_cstr(name ? name : "");
+        if (!rig->joint_names[j]) {
+            free(joint_of_node);
+            return EFX_GLTF_ERR_NOMEM;
+        }
     }
     for (size_t i = 0; i < c->data->nodes_count; i++) {
         joint_of_node[i] = -1;
@@ -1009,6 +1018,89 @@ static efx_rig *build_rig(gltf_ctx *c, const cgltf_mesh *mesh, int *err) {
     return rig;
 }
 
+/* ------------------------------------------------------------ F15 library */
+
+/* one glTF channel -> external-library channel keyed by target node name;
+ * unnamed targets are skipped (they cannot be rebound across files) */
+static int build_library_channel(gltf_ctx *c,
+                                 const cgltf_animation_channel *gc,
+                                 efx_anim_lib_channel *out) {
+    if (!gc->target_node || !gc->target_node->name ||
+        !gc->target_node->name[0]) {
+        return 1;
+    }
+    efx_anim_channel tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    int rc = build_channel(c, gc, &tmp);
+    if (rc != 0) {
+        return rc;
+    }
+    out->target_name = dup_cstr(gc->target_node->name);
+    if (!out->target_name) {
+        free(tmp.times);
+        free(tmp.values);
+        return -2;
+    }
+    out->path = tmp.path;
+    out->interpolation = tmp.interpolation;
+    out->components = tmp.components;
+    out->times_len = tmp.times_len;
+    out->values_len = tmp.values_len;
+    out->times = tmp.times;
+    out->values = tmp.values;
+    return 0;
+}
+
+static efx_animation_library *build_animation_library(gltf_ctx *c, int *err) {
+    efx_animation_library *lib = calloc(1, sizeof(*lib));
+    if (!lib) {
+        if (err) *err = EFX_GLTF_ERR_NOMEM;
+        return NULL;
+    }
+    size_t acount = c->data->animations_count;
+    if (acount > 0) {
+        lib->clips = calloc(acount, sizeof(efx_anim_lib_clip));
+        if (!lib->clips) {
+            efx_animation_library_free(lib);
+            if (err) *err = EFX_GLTF_ERR_NOMEM;
+            return NULL;
+        }
+        lib->clip_count = (int)acount;
+        for (size_t a = 0; a < acount; a++) {
+            const cgltf_animation *ga = &c->data->animations[a];
+            efx_anim_lib_clip *clip = &lib->clips[a];
+            clip->name = clip_internal_name(ga, (int)a);
+            if (!clip->name) {
+                efx_animation_library_free(lib);
+                if (err) *err = EFX_GLTF_ERR_NOMEM;
+                return NULL;
+            }
+            size_t cc = ga->channels_count;
+            clip->channels = calloc(cc ? cc : 1,
+                                    sizeof(efx_anim_lib_channel));
+            if (!clip->channels) {
+                efx_animation_library_free(lib);
+                if (err) *err = EFX_GLTF_ERR_NOMEM;
+                return NULL;
+            }
+            int n = 0;
+            for (size_t k = 0; k < cc; k++) {
+                int rc = build_library_channel(c, &ga->channels[k],
+                                               &clip->channels[n]);
+                if (rc == 0) {
+                    n++;
+                } else if (rc == -2) {
+                    efx_animation_library_free(lib);
+                    if (err) *err = EFX_GLTF_ERR_NOMEM;
+                    return NULL;
+                }
+            }
+            clip->channel_count = n;
+        }
+    }
+    return lib;
+}
+
 /* ------------------------------------------------------------ importer */
 
 /* parse the file, load its buffers and reject required extensions; returns 0
@@ -1060,6 +1152,16 @@ static const cgltf_mesh *select_mesh(const cgltf_data *data,
             if (data->meshes[i].name && opts->mesh_name &&
                 strcmp(data->meshes[i].name, opts->mesh_name) == 0) {
                 return &data->meshes[i];
+            }
+        }
+        /* generated "meshN" names are selectable too (F15 enumeration) */
+        const char *n = opts->mesh_name;
+        if (n && strncmp(n, "mesh", 4) == 0 && n[4]) {
+            char *end = NULL;
+            long idx = strtol(n + 4, &end, 10);
+            if (end && *end == '\0' && idx >= 0 &&
+                (cgltf_size)idx < data->meshes_count) {
+                return &data->meshes[idx];
             }
         }
         if (err) *err = EFX_GLTF_ERR_SELECTION;
@@ -1136,59 +1238,142 @@ static int attach_rig(gltf_ctx *ctx, efx_meshdata *md, const cgltf_mesh *mesh,
     return 1;
 }
 
-efx_meshdata *efx_gltf_load_meshdata(efx_resource *res, const char *path,
-                                     const efx_gltf_mesh_opts *opts, int *err) {
-    if (err) {
-        *err = EFX_GLTF_OK;
-    }
+struct efx_gltf_document {
+    cgltf_data *data;
+    efx_resource *res;
+    char *path;
+    gltf_ctx ctx;
+    uint32_t generation;
+    int alive;
+};
+
+efx_gltf_document *efx_gltf_document_open(efx_resource *res, const char *path,
+                                          int *err) {
+    if (err) *err = EFX_GLTF_OK;
     if (!res || !path || path[0] == '\0') {
         if (err) *err = EFX_GLTF_ERR_IO;
         return NULL;
     }
-
     cgltf_data *data = NULL;
     if (!open_gltf(res, path, &data, err)) {
         return NULL;
     }
-
-    const cgltf_mesh *mesh = select_mesh(data, opts, err);
-    if (!mesh) {
+    efx_gltf_document *doc = calloc(1, sizeof(*doc));
+    if (!doc) {
         cgltf_free(data);
+        if (err) *err = EFX_GLTF_ERR_NOMEM;
         return NULL;
     }
-
-    if (mesh->primitives_count < 1 ||
-        mesh->primitives_count > EFX_MESH_MAX_SURFACES) {
+    doc->data = data;
+    doc->res = res;
+    doc->path = dup_cstr(path);
+    if (!doc->path) {
         cgltf_free(data);
-        if (err) *err = EFX_GLTF_ERR_CAP;
+        free(doc);
+        if (err) *err = EFX_GLTF_ERR_NOMEM;
         return NULL;
     }
-
-    gltf_ctx ctx;
-    memset(&ctx, 0, sizeof(ctx));
-    ctx.data = data;
-    ctx.res = res;
-    ctx.gltf_path = path;
-    ctx.image_count = (int)data->images_count;
-    if (ctx.image_count > 0) {
-        ctx.images = calloc((size_t)ctx.image_count, sizeof(efx_image *));
-        ctx.image_state = calloc((size_t)ctx.image_count, 1);
-        if (!ctx.images || !ctx.image_state) {
-            ctx_free(&ctx);
+    doc->ctx.data = data;
+    doc->ctx.res = res;
+    doc->ctx.gltf_path = doc->path;
+    doc->ctx.image_count = (int)data->images_count;
+    if (doc->ctx.image_count > 0) {
+        doc->ctx.images = calloc((size_t)doc->ctx.image_count,
+                                 sizeof(efx_image *));
+        doc->ctx.image_state = calloc((size_t)doc->ctx.image_count, 1);
+        if (!doc->ctx.images || !doc->ctx.image_state) {
+            ctx_free(&doc->ctx);
             cgltf_free(data);
+            free(doc->path);
+            free(doc);
             if (err) *err = EFX_GLTF_ERR_NOMEM;
             return NULL;
         }
     }
+    doc->generation = efx_resource_generation();
+    doc->alive = 1;
+    return doc;
+}
 
-    efx_surface_src *srcs = NULL;
-    int surface_count = 0;
-    if (!build_surfaces(&ctx, mesh, &srcs, &surface_count, err)) {
-        ctx_free(&ctx);
-        cgltf_free(data);
+void efx_gltf_document_destroy(efx_gltf_document *doc) {
+    if (!doc) {
+        return;
+    }
+    if (doc->alive) {
+        /* extracted materials retain their maps; a destroy here only marks
+         * unused/shared textures for release after the last binding */
+        ctx_destroy_textures(&doc->ctx);
+        ctx_free(&doc->ctx);
+        cgltf_free(doc->data);
+        free(doc->path);
+        doc->alive = 0;
+    }
+    free(doc);
+}
+
+int efx_gltf_document_alive(const efx_gltf_document *doc) {
+    return doc && doc->alive && doc->generation == efx_resource_generation();
+}
+
+int efx_gltf_document_mesh_count(const efx_gltf_document *doc) {
+    return efx_gltf_document_alive(doc) ? (int)doc->data->meshes_count : -1;
+}
+
+const char *efx_gltf_document_mesh_name(const efx_gltf_document *doc, int i) {
+    if (!efx_gltf_document_alive(doc) || i < 0 ||
+        (cgltf_size)i >= doc->data->meshes_count) {
         return NULL;
     }
+    const cgltf_mesh *m = &doc->data->meshes[i];
+    if (m->name && m->name[0]) {
+        return m->name;
+    }
+    static char buf[32];
+    snprintf(buf, sizeof(buf), "mesh%d", i);
+    return buf;
+}
 
+int efx_gltf_document_animation_count(const efx_gltf_document *doc) {
+    return efx_gltf_document_alive(doc) ? (int)doc->data->animations_count : -1;
+}
+
+const char *efx_gltf_document_animation_name(const efx_gltf_document *doc,
+                                             int i) {
+    if (!efx_gltf_document_alive(doc) || i < 0 ||
+        (cgltf_size)i >= doc->data->animations_count) {
+        return NULL;
+    }
+    const cgltf_animation *a = &doc->data->animations[i];
+    if (a->name && a->name[0]) {
+        return a->name;
+    }
+    static char buf[32];
+    snprintf(buf, sizeof(buf), "clip%d", i);
+    return buf;
+}
+
+efx_meshdata *efx_gltf_document_meshdata(efx_gltf_document *doc,
+                                         const efx_gltf_mesh_opts *opts,
+                                         int *err) {
+    if (err) *err = EFX_GLTF_OK;
+    if (!efx_gltf_document_alive(doc)) {
+        if (err) *err = EFX_GLTF_ERR_IO;
+        return NULL;
+    }
+    const cgltf_mesh *mesh = select_mesh(doc->data, opts, err);
+    if (!mesh) {
+        return NULL;
+    }
+    if (mesh->primitives_count < 1 ||
+        mesh->primitives_count > EFX_MESH_MAX_SURFACES) {
+        if (err) *err = EFX_GLTF_ERR_CAP;
+        return NULL;
+    }
+    efx_surface_src *srcs = NULL;
+    int surface_count = 0;
+    if (!build_surfaces(&doc->ctx, mesh, &srcs, &surface_count, err)) {
+        return NULL;
+    }
     int merr = 0;
     efx_meshdata *md = efx_meshdata_create(srcs, surface_count, &merr);
     for (int i = 0; i < surface_count; i++) {
@@ -1196,31 +1381,53 @@ efx_meshdata *efx_gltf_load_meshdata(efx_resource *res, const char *path,
     }
     free(srcs);
     if (!md) {
-        ctx_free(&ctx);
-        cgltf_free(data);
-        if (err) *err = (merr == EFX_MESHERR_NOMEM) ? EFX_GLTF_ERR_NOMEM
-                                                    : EFX_GLTF_ERR_PARSE;
+        if (err) {
+            *err = (merr == EFX_MESHERR_NOMEM) ? EFX_GLTF_ERR_NOMEM
+                                               : EFX_GLTF_ERR_PARSE;
+        }
         return NULL;
     }
-
-    if (!apply_materials(&ctx, md, mesh, surface_count, err)) {
+    if (!apply_materials(&doc->ctx, md, mesh, surface_count, err)) {
         efx_meshdata_destroy(md);
-        ctx_destroy_textures(&ctx);
-        ctx_free(&ctx);
-        cgltf_free(data);
         return NULL;
     }
-
-    if (!attach_rig(&ctx, md, mesh, err)) {
+    if (!attach_rig(&doc->ctx, md, mesh, err)) {
         efx_meshdata_destroy(md);
-        ctx_destroy_textures(&ctx);
-        ctx_free(&ctx);
-        cgltf_free(data);
         return NULL;
     }
-
-    ctx_free(&ctx);
-    cgltf_free(data);
-    if (err) *err = EFX_GLTF_OK;
     return md;
+}
+
+efx_animation_library *efx_gltf_document_animation_library(
+    efx_gltf_document *doc, int *err) {
+    if (err) *err = EFX_GLTF_OK;
+    if (!efx_gltf_document_alive(doc)) {
+        if (err) *err = EFX_GLTF_ERR_IO;
+        return NULL;
+    }
+    return build_animation_library(&doc->ctx, err);
+}
+
+efx_meshdata *efx_gltf_load_meshdata(efx_resource *res, const char *path,
+                                     const efx_gltf_mesh_opts *opts, int *err) {
+    efx_gltf_document *doc = efx_gltf_document_open(res, path, err);
+    if (!doc) {
+        return NULL;
+    }
+    efx_meshdata *md = efx_gltf_document_meshdata(doc, opts, err);
+    efx_gltf_document_destroy(doc);
+    return md;
+}
+
+efx_animation_library *efx_gltf_load_animation_library(efx_resource *res,
+                                                       const char *path,
+                                                       int *err) {
+    efx_gltf_document *doc = efx_gltf_document_open(res, path, err);
+    if (!doc) {
+        return NULL;
+    }
+    efx_animation_library *lib =
+        efx_gltf_document_animation_library(doc, err);
+    efx_gltf_document_destroy(doc);
+    return lib;
 }

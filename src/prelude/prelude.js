@@ -2800,6 +2800,33 @@ function __efxPreludeInstall(efx, natives) {
             }
             return r;
         };
+        if (natives.loadGltf) {
+            g.loadGltf = function (path) {
+                if (arguments.length < 1 || typeof path !== 'string') {
+                    throw new TypeError('loadGltf requires a path string');
+                }
+                var r = natives.loadGltf(path);
+                if (typeof r === 'number') {
+                    throw new Error(__efxGltfMsgs[-r] ||
+                                    'glTF import failed');
+                }
+                return r;
+            };
+        }
+        if (natives.loadAnimationLibrary) {
+            g.loadAnimationLibrary = function (path) {
+                if (arguments.length < 1 || typeof path !== 'string') {
+                    throw new TypeError(
+                        'loadAnimationLibrary requires a path string');
+                }
+                var r = natives.loadAnimationLibrary(path);
+                if (typeof r === 'number') {
+                    throw new Error(__efxGltfMsgs[-r] ||
+                                    'glTF import failed');
+                }
+                return r;
+            };
+        }
     }
     if (natives && natives.createMeshData) {
         g.createMeshData = function (surfaces, materials, opts) {

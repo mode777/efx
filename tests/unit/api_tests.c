@@ -1338,8 +1338,8 @@ static int gltf_js(void) {
     return 0;
 }
 
-/* F6c: skinned surface attributes accepted through createMeshData; the rig
- * itself stays opaque (no clip/joint query property, no new API) */
+/* F6c/F15: skinned surface attributes accepted through createMeshData; the
+ * script-built mesh has no rig payload but still exposes the query surface */
 static int skin_js(void) {
     const char *code =
         "const P = [0,0,0, 1,0,0, 0,1,0];"
@@ -1354,9 +1354,9 @@ static int skin_js(void) {
         "    md.clipCount !== undefined || md.skeleton !== undefined)"
         "  throw new Error('no rig query property');"
         "const mesh = efx.graphics.createMesh(md);"
-        "if (mesh.clips !== undefined || mesh.jointCount !== undefined ||"
-        "    mesh.skeleton !== undefined)"
-        "  throw new Error('no rig query property on Mesh');"
+        "if (mesh.clips !== undefined || mesh.skeleton !== undefined ||"
+        "    mesh.jointCount !== 0 || mesh.jointNames.length !== 0)"
+        "  throw new Error('script-built mesh rig queries');"
         "if (typeof mesh.pose !== 'function')"
         "  throw new Error('pose missing in F7');"
         "if (efx.playAnimation !== undefined || efx.pauseAnimation !== undefined ||"
@@ -1396,8 +1396,9 @@ static int pose_js(void) {
         "  if (e instanceof Error) return 'Error'; return 'other'; } return 'none'; }"
         "var md = efx.graphics.loadMeshData('skin.gltf');"
         "var mesh = efx.graphics.createMesh(md); md.destroy();"
-        "if (mesh.clips !== undefined || mesh.jointCount !== undefined)"
-        "  throw new Error('rig must stay opaque');"
+        "if (mesh.jointCount !== 2 || mesh.jointNames[0] !== 'Mid' ||"
+        "    mesh.jointNames[1] !== 'Tip')"
+        "  throw new Error('rig query names');"
         "mesh.pose( { clip: 'move', time: 0.25 });"
         "mesh.pose( { clip: 0, time: 0.5 });"
         "mesh.pose( [{ clip: 'move', time: 0.1, weight: 1 },"
@@ -1444,6 +1445,77 @@ static int pose_js(void) {
     efx_render_shutdown();
     efx_resource_close(res);
     if (!ok) return fail("pose js");
+    return 0;
+}
+
+/* F15: document/library API + Godot addressing + joint queries */
+static int f15_js(void) {
+    efx_render_install_sink(&g_sink);
+    efx_render_reset_state();
+    efx_render_set_viewport(1024, 600);
+    efx_render_begin_frame();
+    g_rt = efx_runtime_new(NULL, 0);
+    if (!g_rt) return fail("runtime");
+    int err = EFX_RESOURCE_OK;
+    efx_resource *res = efx_resource_open(EFX_RES_FIXTURES "/gltf", &err);
+    REQUIRE(res, "open gltf fixtures");
+    efx_runtime_set_resource(g_rt, res);
+    const char *code =
+        "function kind(fn) { try { fn(); } catch (e) {"
+        "  if (e instanceof TypeError) return 'TypeError';"
+        "  if (e instanceof RangeError) return 'RangeError';"
+        "  if (e instanceof Error) return 'Error'; return 'other'; } return 'none'; }"
+        "var doc = efx.graphics.loadGltf('skin.gltf');"
+        "if (doc.meshNames.join(',') !== 'm') throw new Error('meshNames');"
+        "if (doc.animationNames.join(',') !== 'move,turn,clip2')"
+        "  throw new Error('animationNames');"
+        "var md = doc.createMeshData({ mesh: 'm' });"
+        "var lib = doc.createAnimationLibrary();"
+        "if (lib.clipNames.join(',') !== 'move,turn,clip2')"
+        "  throw new Error('clipNames');"
+        "var mesh = efx.graphics.createMesh(md); md.destroy();"
+        "mesh.setAnimationLibrary(lib, 'loco'); lib.destroy();"
+        "if (mesh.animationLibraryNames.length !== 2 ||"
+        "    mesh.animationLibraryNames[0] !== '' ||"
+        "    mesh.animationLibraryNames[1] !== 'loco')"
+        "  throw new Error('library names');"
+        "mesh.pose({ clip: 'loco/move', time: 0.25 });"
+        "var jm = mesh.jointMatrix('Mid');"
+        "var sm = mesh.skinMatrix(0);"
+        "if (jm.length !== 16 || sm.length !== 16) throw new Error('matrix shape');"
+        "if (kind(function () { mesh.jointMatrix('nope'); }) !== 'Error')"
+        "  throw new Error('unknown joint');"
+        "if (kind(function () { mesh.jointMatrix(9); }) !== 'RangeError')"
+        "  throw new Error('joint range');"
+        "if (kind(function () { mesh.jointMatrix({}); }) !== 'TypeError')"
+        "  throw new Error('joint type');"
+        "if (kind(function () { mesh.setAnimationLibrary(lib); }) !== 'TypeError')"
+        "  throw new Error('destroyed library');"
+        "if (kind(function () { mesh.setAnimationLibrary(doc); }) !== 'TypeError')"
+        "  throw new Error('wrong library type');"
+        "var lib2 = efx.graphics.loadAnimationLibrary('skin.gltf');"
+        "if (kind(function () { mesh.setAnimationLibrary(lib2, 'a/b'); }) !== 'TypeError')"
+        "  throw new Error('slash slot');"
+        "mesh.setAnimationLibrary(lib2);"
+        "if (mesh.animationLibraryNames.indexOf('') < 0) throw new Error('default slot');"
+        "mesh.pose({ clip: 'move', time: 0.1 });"
+        "if (kind(function () { mesh.pose({ clip: 'loco/nope', time: 0 }); }) !== 'Error')"
+        "  throw new Error('unknown named clip');"
+        "doc.destroy();"
+        "if (kind(function () { doc.meshNames; }) !== 'TypeError')"
+        "  throw new Error('destroyed document');"
+        "var plain = efx.graphics.createMesh(efx.graphics.createMeshData(["
+        "  { positions: [0,0,0, 1,0,0, 0,1,0], indices: [0,1,2] }]));"
+        "if (kind(function () { plain.setAnimationLibrary(lib2); }) !== 'TypeError')"
+        "  throw new Error('static library');"
+        "plain.destroy(); mesh.destroy(); lib2.destroy();";
+    int rc = efx_runtime_eval_string(g_rt, "test", code);
+    efx_runtime_destroy(g_rt);
+    g_rt = NULL;
+    efx_render_end_frame();
+    efx_render_shutdown();
+    efx_resource_close(res);
+    if (rc != 0) return fail("f15 js");
     return 0;
 }
 
@@ -2262,7 +2334,8 @@ static int graphics_ns_js(void) {
         "  'createRenderTarget', 'createTexture', 'drawBillboard', 'drawMesh',"
         "  'drawParticles', 'drawCircle', 'drawPolygon', 'drawQuad', 'drawRect',"
         "  'drawLine', 'drawSprites', 'drawText',"
-        "  'endRenderTarget', 'loadFontData', 'loadImage', 'loadMeshData',"
+        "  'endRenderTarget', 'loadAnimationLibrary', 'loadFontData',"
+        "  'loadGltf', 'loadImage', 'loadMeshData',"
         "  'makeCapsule', 'makeCube', 'makeHeightfield', 'makePlane',"
         "  'makeSphere',"
         "  'screenRay',"
@@ -2275,7 +2348,8 @@ static int graphics_ns_js(void) {
         "  if (names[i] in efx) throw new Error('root alias remains: ' + names[i]);"
         "}"
         "if (g.measureText !== undefined || g.poseMesh !== undefined ||"
-        "    g.setMeshSurfaceMaterial !== undefined)"
+        "    g.setMeshSurfaceMaterial !== undefined ||"
+        "    g.setAnimationLibrary !== undefined)"
         "  throw new Error('removed graphics functions remain');"
         "if (!('whiteTexture' in g)) throw new Error('efx.graphics.whiteTexture missing');"
         "if (g.whiteTexture.width !== 1 || g.whiteTexture.height !== 1)"
@@ -2773,6 +2847,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(gltf_js),
     EFX_CASE(skin_js),
     EFX_CASE(pose_js),
+    EFX_CASE(f15_js),
     EFX_CASE(repl_eval),
     EFX_CASE(input_js),
     EFX_CASE(gamepad_js),

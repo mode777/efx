@@ -853,6 +853,30 @@ Return to the default target.
 
 ***
 
+### loadAnimationLibrary()
+
+> **loadAnimationLibrary**(`path`): [`EfxAnimationLibrary`](EfxAnimationLibrary.md)
+
+Load every animation in a glTF/GLB asset into an independent library.
+Equivalent to `loadGltf(path).createAnimationLibrary()` plus document
+cleanup.
+
+#### Parameters
+
+##### path
+
+`string`
+
+Resource-root-relative path.
+
+#### Returns
+
+[`EfxAnimationLibrary`](EfxAnimationLibrary.md)
+
+A live AnimationLibrary.
+
+***
+
 ### loadFontData()
 
 > **loadFontData**(`path`): [`EfxFontData`](EfxFontData.md)
@@ -872,6 +896,29 @@ Resource-root-relative path.
 [`EfxFontData`](EfxFontData.md)
 
 The parsed FontData.
+
+***
+
+### loadGltf()
+
+> **loadGltf**(`path`): [`EfxGltfDocument`](EfxGltfDocument.md)
+
+Load a glTF/GLB container for extracting multiple resources. Extracted
+resources own deep copies and remain valid after `doc.destroy()`.
+
+#### Parameters
+
+##### path
+
+`string`
+
+Resource-root-relative path.
+
+#### Returns
+
+[`EfxGltfDocument`](EfxGltfDocument.md)
+
+A live GltfDocument.
 
 ***
 

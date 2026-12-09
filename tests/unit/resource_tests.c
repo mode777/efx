@@ -631,8 +631,66 @@ static int skin_pose_reference(void) {
 }
 
 
-static int gltf_uv1_only(void) {
-    int err = 0;
+/* F15: document extraction is independent and libraries target bone names */
+static int gltf_document_library(void) {
+    int err = EFX_RESOURCE_OK;
+    efx_resource *r = efx_resource_open(EFX_RES_FIXTURES "/gltf", &err);
+    if (!r) return fail("open gltf dir");
+    efx_gltf_document *doc = efx_gltf_document_open(r, "skin.gltf", &err);
+    REQUIRE(doc && err == EFX_GLTF_OK, "open document");
+    REQUIRE(efx_gltf_document_mesh_count(doc) == 1, "document mesh count");
+    REQUIRE(efx_gltf_document_animation_count(doc) == 3,
+            "document animation count");
+    REQUIRE(strcmp(efx_gltf_document_mesh_name(doc, 0), "m") == 0,
+            "document mesh name");
+    REQUIRE(strcmp(efx_gltf_document_animation_name(doc, 0), "move") == 0,
+            "document animation name");
+    REQUIRE(strcmp(efx_gltf_document_animation_name(doc, 2), "clip2") == 0,
+            "generated animation name");
+
+    efx_meshdata *md = efx_gltf_document_meshdata(doc, NULL, &err);
+    REQUIRE(md && md->rig, "document mesh extraction");
+    REQUIRE(md->rig->joint_count == 2, "document rig joints");
+    REQUIRE(strcmp(md->rig->joint_names[0], "Mid") == 0, "joint name Mid");
+    REQUIRE(strcmp(md->rig->joint_names[1], "Tip") == 0, "joint name Tip");
+
+    efx_animation_library *lib =
+        efx_gltf_document_animation_library(doc, &err);
+    REQUIRE(lib && err == EFX_GLTF_OK, "document library extraction");
+    REQUIRE(lib->clip_count == 3, "library clip count");
+    REQUIRE(strcmp(lib->clips[0].name, "move") == 0, "library clip name");
+    REQUIRE(lib->clips[0].channel_count == 1, "library channel count");
+    REQUIRE(strcmp(lib->clips[0].channels[0].target_name, "Mid") == 0,
+            "library target name");
+
+    /* extracted resources outlive the document */
+    efx_gltf_document_destroy(doc);
+    REQUIRE(strcmp(md->rig->joint_names[0], "Mid") == 0,
+            "mesh survives document");
+    REQUIRE(strcmp(lib->clips[0].channels[0].target_name, "Mid") == 0,
+            "library survives document");
+    efx_meshdata_destroy(md);
+    efx_animation_library_free(lib);
+    efx_resource_close(r);
+    return 0;
+}
+
+static int gltf_document_generation(void) {
+    int err = EFX_RESOURCE_OK;
+    efx_resource *r = efx_resource_open(EFX_RES_FIXTURES "/gltf", &err);
+    if (!r) return fail("open gltf dir");
+    efx_gltf_document *doc = efx_gltf_document_open(r, "skin.gltf", &err);
+    REQUIRE(doc && efx_gltf_document_alive(doc), "document live");
+    efx_resource_bump_generation();
+    REQUIRE(!efx_gltf_document_alive(doc), "document invalidated");
+    REQUIRE(efx_gltf_document_meshdata(doc, NULL, &err) == NULL,
+            "invalid document extraction");
+    efx_gltf_document_destroy(doc);
+    efx_resource_close(r);
+    return 0;
+}
+
+static int gltf_uv1_only(void) {    int err = 0;
     efx_resource *r = gltf_root(&err);
     if (!r) return fail("open gltf dir");
     efx_meshdata *md = gltf_import(r, "uv1_only.gltf", NULL, &err);
@@ -696,6 +754,8 @@ static const efx_test_case cases[] = {
     EFX_CASE(gltf_skin),
     EFX_CASE(gltf_skin_u8),
     EFX_CASE(gltf_skin_errors),
+    EFX_CASE(gltf_document_library),
+    EFX_CASE(gltf_document_generation),
     EFX_CASE(gltf_uv1_only),
     EFX_CASE(gltf_uv1_occlusion),
     EFX_CASE(skin_pose_reference),

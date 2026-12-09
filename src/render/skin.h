@@ -26,6 +26,10 @@ typedef struct efx_skin_trs {
  * a singular matrix falls back to identity for that joint. 0 ok, -1 bad args */
 int efx_skin_bind_local(const efx_rig *rig, float *out);
 
+/* per-joint bind world matrices (joint_count*16): inverse(inverse_bind[j]);
+ * singular matrices fall back to identity. 0 ok, -1 bad args. */
+int efx_skin_bind_world(const efx_rig *rig, float *out);
+
 /* Evaluate a weighted pose into the skin-matrix palette (joint_count*16):
  * local = bind local overridden by each sampled channel (joint-targeted
  * channels only; non-joint ancestors are ignored), then
@@ -35,6 +39,11 @@ int efx_skin_bind_local(const efx_rig *rig, float *out);
  * 0 ok, -1 bad rig/palette/NOMEM, -2 bad clip index, -3 negative weight. */
 int efx_skin_evaluate(const efx_rig *rig, const efx_pose_sample *samples,
                       int count, float *palette);
+
+/* Same evaluation, additionally copying the joint world matrices
+ * (joint_count*16) into `world`; callers use it for the F15 queries. */
+int efx_skin_evaluate_world(const efx_rig *rig, const efx_pose_sample *samples,
+                            int count, float *palette, float *world);
 
 /* Linear-blend skin one surface: `bind` is the interleaved bind vertices
  * (14 floats/vertex), `out` receives a copy with positions/normals posed.
