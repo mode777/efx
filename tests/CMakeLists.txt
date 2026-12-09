@@ -311,7 +311,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
                  mesh_instancing mesh_instancing_reference
-                 ao_uv1 ao_direct
+                 ao_uv1 ao_direct f15_animation_library
                  fog_linear fog_exp2 shadow_directional shadow_skinned
                  shapes2d_fill shapes2d_stroke)
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)
