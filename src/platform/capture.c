@@ -11,6 +11,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
@@ -127,6 +134,7 @@ int efx_capture_read_rgba(uint8_t **out_pixels, int *out_w, int *out_h) {
 
 #include <Metal/Metal.h>
 #include "sokol_app.h"
+#include "sokol_gfx.h"
 
 /* set by platform.c when it creates the injected capture texture; the
    capture pass renders into this texture instead of the swapchain */
@@ -145,9 +153,18 @@ int efx_capture_read_rgba(uint8_t **out_pixels, int *out_w, int *out_h) {
     if (!dev) {
         return -1;
     }
+    /* B2: the blit must be ordered after the render passes that produced the
+       capture frame. sokol commits those on its own queue; a fresh queue has
+       no ordering relationship (Metal only orders command buffers within one
+       queue), which races the readback and can return a blank or partially
+       written texture. Use the queue sokol itself uses and commit the blit
+       after the frame's passes. */
+    id<MTLCommandQueue> q = (__bridge id<MTLCommandQueue>)sg_mtl_command_queue();
+    if (!q) {
+        return -1;
+    }
     int w = (int)g_capture_tex.width;
     int h = (int)g_capture_tex.height;
-    id<MTLCommandQueue> q = [dev newCommandQueue];
     id<MTLCommandBuffer> cb = [q commandBuffer];
     id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
     [blit synchronizeResource:g_capture_tex];
@@ -184,6 +201,74 @@ int efx_capture_read_rgba(uint8_t **out_pixels, int *out_w, int *out_h) {
 
 #endif
 
+static long efx_capture_pid(void) {
+#if defined(_WIN32)
+    return (long)GetCurrentProcessId();
+#else
+    return (long)getpid();
+#endif
+}
+
+/* Complete-or-absent PNG output: encode in memory, write a sibling temporary
+ * file, then atomically replace the destination. A failed or interrupted run
+ * never leaves a truncated PNG at the requested path. */
 int efx_capture_write_png(const char *path, int w, int h, const uint8_t *rgba) {
-    return stbi_write_png(path, w, h, 4, rgba, w * 4) ? 0 : -1;
+    if (!path || !rgba || w <= 0 || h <= 0) {
+        return -1;
+    }
+    int len = 0;
+    unsigned char *png = stbi_write_png_to_mem(rgba, w * 4, w, h, 4, &len);
+    if (!png || len <= 0) {
+        free(png);
+        return -1;
+    }
+
+    size_t tmp_len = strlen(path) + 32;
+    char *tmp = malloc(tmp_len);
+    if (!tmp) {
+        free(png);
+        return -1;
+    }
+    snprintf(tmp, tmp_len, "%s.tmp.%ld", path, efx_capture_pid());
+
+    FILE *f = fopen(tmp, "wb");
+    if (!f) {
+        free(png);
+        free(tmp);
+        return -1;
+    }
+    int ok = fwrite(png, 1, (size_t)len, f) == (size_t)len;
+    if (ok) {
+        ok = fflush(f) == 0;
+    }
+#if !defined(_WIN32)
+    if (ok) {
+        (void)fsync(fileno(f)); /* durability; close still flushes */
+    }
+#endif
+    if (fclose(f) != 0) {
+        ok = 0;
+    }
+    free(png);
+    if (!ok) {
+        remove(tmp);
+        free(tmp);
+        return -1;
+    }
+
+    int result = 0;
+#if defined(_WIN32)
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
+        result = -1;
+    }
+#else
+    if (rename(tmp, path) != 0) {
+        result = -1;
+    }
+#endif
+    if (result != 0) {
+        remove(tmp);
+    }
+    free(tmp);
+    return result;
 }

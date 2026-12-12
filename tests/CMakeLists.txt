@@ -398,7 +398,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 post_bloom_knee post_scale_2x
                 post_order_a post_order_b post_user_rt load_png gltf_import gltf_mipmaps
                 skin_import skin_pose mipmaps text_basic text_effects
-                render_order_glyph
+                render_order_glyph capture_dt
                 particles noise quad_degenerate texture_update video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
@@ -412,6 +412,12 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
         if(SCENE STREQUAL "render_order_glyph")
             set(GOLDEN_REPEAT 5)
         endif()
+        # B2: the time-driven scene is captured after enough frames for the
+        # fixed capture clock to accumulate a visible offset.
+        set(GOLDEN_FRAME 2)
+        if(SCENE STREQUAL "capture_dt")
+            set(GOLDEN_FRAME 6)
+        endif()
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)
             add_test(NAME golden_${SCENE}
                 COMMAND ${CMAKE_COMMAND}
@@ -420,12 +426,44 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                     -DGOLDEN_IMGDIFF=$<TARGET_FILE:efx_imgdiff>
                     -DGOLDEN_SCENE=${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}
                     -DGOLDEN_REPEAT=${GOLDEN_REPEAT}
+                    -DGOLDEN_FRAME=${GOLDEN_FRAME}
                     -DBINARY_DIR=${CMAKE_BINARY_DIR}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/run_golden.cmake)
         else()
             message(STATUS "golden test deferred (no golden.png yet): ${SCENE}")
         endif()
     endforeach()
+
+    # B2: repeated-capture determinism. Five captures of the same scene must be
+    # byte-identical to the first run, non-blank, and golden-matching when a
+    # golden is committed. Scenes are registered only when their main.js exists
+    # so the B1 regression scene activates without a second edit.
+    foreach(SCENE text_basic skin_pose particles render_order_glyph)
+        if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/main.js)
+            add_test(NAME capture_determinism_${SCENE}
+                COMMAND ${CMAKE_COMMAND}
+                    -DDET_NAME=${SCENE}
+                    -DDET_PLAYER=$<TARGET_FILE:player>
+                    -DDET_IMGDIFF=$<TARGET_FILE:efx_imgdiff>
+                    -DDET_SCENE=${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}
+                    -DDET_RUNS=5
+                    -DDET_FRAME=2
+                    -DBINARY_DIR=${CMAKE_BINARY_DIR}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/run_capture_determinism.cmake)
+        endif()
+    endforeach()
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/capture_dt/main.js)
+        add_test(NAME capture_determinism_capture_dt
+            COMMAND ${CMAKE_COMMAND}
+                -DDET_NAME=capture_dt
+                -DDET_PLAYER=$<TARGET_FILE:player>
+                -DDET_IMGDIFF=$<TARGET_FILE:efx_imgdiff>
+                -DDET_SCENE=${CMAKE_CURRENT_SOURCE_DIR}/goldens/capture_dt
+                -DDET_RUNS=5
+                -DDET_FRAME=6
+                -DBINARY_DIR=${CMAKE_BINARY_DIR}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/run_capture_determinism.cmake)
+    endif()
 
     # F6d: the interactive console needs a window like the golden suite; a
     # piped session drives evaluation, state persistence, root loading, error

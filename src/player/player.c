@@ -479,9 +479,14 @@ static int run_root_session(const char *label, efx_resource *res,
     hooks.on_init = on_init_root;
     hooks.on_frame = on_frame;
     hooks.on_files_dropped = player_on_files_dropped;
-    efx_platform_run(&desc, hooks);
+    int platform_code = efx_platform_run(&desc, hooks);
     int exit_code = session.rt ? efx_player_exit_code(session.rt)
                                : session.exit_code;
+    /* B2: a platform-level failure (capture setup/readback/write) must not be
+       masked by a clean script exit. */
+    if (platform_code != 0) {
+        exit_code = platform_code;
+    }
     /* release native resources while the GPU context is still alive:
        runtime destroy runs finalizers -> deferred texture releases, then
        render shutdown flushes them, then sokol goes down */

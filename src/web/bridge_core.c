@@ -182,7 +182,18 @@ int efx_web_main(int argc, char *const *argv) {
             snprintf(W.root, sizeof(W.root), "/goldens/%s", scene);
         }
         snprintf(outbuf, sizeof(outbuf), "/captures/%s.png", scene);
-        W.capture.frame = 2;
+        /* B2: scenes whose output depends on accumulated dt are captured after
+           more frames; the driver selects the frame with ?frame=<n>. */
+        const char *fr = emscripten_run_script_string(
+            "(function(){ try { return new URLSearchParams(location.search).get('frame') || '2'; } catch (e) { return '2'; } })()");
+        int frame = fr ? atoi(fr) : 2;
+        if (frame < 1) {
+            frame = 1;
+        }
+        if (frame > 1000) {
+            frame = 1000;
+        }
+        W.capture.frame = frame;
         W.capture.output = outbuf;
     } else {
         if (argc >= 2 && strcmp(argv[1], "--repl") == 0) {
@@ -241,6 +252,9 @@ EMSCRIPTEN_KEEPALIVE void efx_web_start_loop(void) {
     hooks.on_init = web_on_init;
     hooks.on_frame = web_frame;
     hooks.on_files_dropped = NULL; /* web drops are handled by the boot JS */
-    efx_platform_run(&desc, hooks);
+    int code = efx_platform_run(&desc, hooks);
+    if (code != 0) {
+        efx_web_publish_exit(code);
+    }
 }
 
