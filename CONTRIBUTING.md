@@ -8,6 +8,7 @@ If you just want to build a game with the engine, start with
 - [Building from source](#building-from-source)
 - [Running a source build](#running-a-source-build)
 - [Testing](#testing)
+- [Developer CLI](#developer-cli)
 - [Verifying before CI](#verifying-before-ci)
 - [Continuous integration](#continuous-integration)
 - [Repository layout](#repository-layout)
@@ -123,6 +124,40 @@ whose pixels depend on accumulated `dt` is therefore not reproducible across
 launches — golden scenes must derive animation from a frame counter or a
 constant step, not from `dt`.
 
+## Developer CLI
+
+`cli/` is the independent `efx-cli` npm package (Node >= 20). It consumes
+prebuilt runtime packages and the ADR 0077 payload format; it never links the
+engine. The player is unaffected if you never touch it.
+
+```sh
+npm --prefix cli ci
+npm --prefix cli test
+npm --prefix cli run stage:types
+npm --prefix cli run stage:web     # needs EFX_WEB_BUILD or ../build-web
+```
+
+`npm --prefix cli test` covers project scaffolding, native run, deterministic
+packing, the dev server, payload/writer vectors, export shapes, doctor, and
+the staged tarball checks. The end-to-end artifact boot is gated on
+`EFX_E2E_PLAYER` and runs on Linux CI under Xvfb.
+
+Stage publishable directories from gate artifacts with:
+
+```sh
+node cli/scripts/stage-packages.mjs --version 1.2.3 \
+  --player linux-x64=/path/to/player \
+  --player win32-x64=/path/to/player.exe \
+  --player darwin-arm64=/path/to/player
+```
+
+The script writes `dist/npm/efx-player-<target>` and `dist/npm/efx-cli`,
+stamps the CLI's pinned runtime version and optional dependencies, and runs
+the tarball content checks. Tag runs publish those directories to npm with
+provenance after the four-target gate; manual runs never publish. See
+[`cli/README.md`](cli/README.md) for the command surface and
+[ADR 0078](docs/decisions/0078-cli-and-npm-distribution.md) for the boundary.
+
 ## Verifying before CI
 
 A Linux verification server (Xvfb + llvmpipe, pinned emsdk and
@@ -173,6 +208,12 @@ player, and publishes no archive. Dispatch the gate for changes that touch the
 API declaration, generated docs, or the docs scripts even when no target
 changed.
 
+The CLI adds `cli` unit jobs (Linux/Windows/macOS), a Linux `cli-e2e` job that
+runs against the built player and web bundle, and a `packages` job that stages
+and verifies the npm tarballs. On a `v*` tag, `publish-npm` publishes the
+runtime packages first and then `efx-cli` with provenance; manual runs only
+stage artifacts.
+
 The public sample gallery deploys separately, via
 `.github/workflows/pages.yml`, on pushes to `main` and on manual dispatch —
 not by the gate workflow. A manual gate run on any ref therefore contains no
@@ -190,6 +231,7 @@ shaders/        engine-owned canned GLSL, compiled with pinned sokol-shdc (ADR 0
 tests/          ctest smoke/unit suites + committed PNG goldens under tests/goldens/
 examples/       sample resource roots (hello, hooks, browser)
 gallery/        public sample-gallery site + the API type document
+cli/            independent efx-cli npm package (dev tool; runtime packages are consumers of the gate)
 tools/          build/verification/generation scripts
 docs/           guidelines, ADRs, verification notes, generated API reference
 openspec/       OpenSpec specs and change artifacts

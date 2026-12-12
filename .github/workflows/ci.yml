@@ -195,6 +195,174 @@ jobs:
       - name: TypeScript sample output is current
         run: npm --prefix gallery run check:ts-samples
 
+  cli:
+    name: cli unit (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+
+      - name: Install CLI dependencies
+        run: npm ci --prefix cli
+
+      - name: CLI unit tests
+        run: npm --prefix cli test
+
+  cli-e2e:
+    name: cli e2e (linux)
+    needs: [native, emscripten]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+
+      - name: Install Linux runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libgl1-mesa-dev libasound2-dev xvfb unzip
+
+      - name: Download the Linux player
+        uses: actions/download-artifact@v4
+        with:
+          name: player-Linux-X64
+          path: dist/player
+
+      - name: Download the web player
+        uses: actions/download-artifact@v4
+        with:
+          name: player-emscripten-web
+          path: dist/web
+
+      - name: Extract player and web assets
+        run: |
+          set -euo pipefail
+          mkdir -p dist/extracted dist/web-extracted
+          tar -xzf dist/player/*.tar.gz -C dist/extracted
+          unzip -q dist/web/*.zip -d dist/web-extracted
+          echo "EFX_E2E_PLAYER=$(find dist/extracted -path '*Linux-X64*' -name player -type f | head -1)" >> "$GITHUB_ENV"
+          echo "EFX_WEB_BUILD=$(dirname "$(find dist/web-extracted -name player_web.js -type f | head -1)")" >> "$GITHUB_ENV"
+
+      - name: Install CLI dependencies
+        run: npm ci --prefix cli
+
+      - name: Stage types and web assets
+        run: |
+          npm --prefix cli run stage:types
+          npm --prefix cli run stage:web
+
+      - name: CLI unit and e2e tests
+        run: npm --prefix cli test
+
+  packages:
+    name: npm package contents
+    needs: [native, emscripten]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download all player artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: player-*
+          path: dist/artifacts
+          merge-multiple: true
+
+      - name: Extract prebuilt artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist/extracted
+          for f in dist/artifacts/*.tar.gz; do [ -e "$f" ] && tar -xzf "$f" -C dist/extracted; done
+          for f in dist/artifacts/*.zip; do [ -e "$f" ] && unzip -q "$f" -d dist/extracted; done
+
+      - name: Stage npm package directories
+        run: |
+          set -euo pipefail
+          node cli/scripts/stage-types.mjs
+          web=$(find dist/extracted -name player_web.js -type f | head -1)
+          test -n "$web" || { echo "web player assets missing" >&2; exit 1; }
+          EFX_WEB_BUILD="$(dirname "$web")" node cli/scripts/prepare-web.mjs
+          args=(--version "${EFX_VERSION#v}" --out "$GITHUB_WORKSPACE/dist/npm")
+          linux=$(find dist/extracted -path '*Linux-X64*' -name player -type f | head -1)
+          [ -n "$linux" ] && args+=(--player "linux-x64=$linux")
+          windows=$(find dist/extracted -path '*Windows-X64*' -name '*.exe' -type f | head -1)
+          [ -n "$windows" ] && args+=(--player "win32-x64=$windows")
+          macos=$(find dist/extracted -path '*macOS-*' -name player -type f | head -1)
+          if [ -n "$macos" ]; then
+            if [[ "$macos" == *ARM64* ]]; then
+              args+=(--player "darwin-arm64=$macos")
+            else
+              args+=(--player "darwin-x64=$macos")
+            fi
+          fi
+          node cli/scripts/stage-packages.mjs "${args[@]}"
+
+      - name: Upload staged npm packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: dist/npm
+          if-no-files-found: error
+
+  publish-npm:
+    name: publish npm packages
+    needs: [packages]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: dist/npm
+
+      - name: Publish runtimes first, then the CLI
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          publish() {
+            local dir="$1"
+            local name version
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "skip $name@$version (already published)"
+            else
+              npm publish "$dir" --provenance --access public
+            fi
+          }
+          for dir in dist/npm/efx-player-*; do
+            [ -d "$dir" ] && publish "$dir"
+          done
+          if [ -d dist/npm/efx-cli ]; then
+            publish dist/npm/efx-cli
+          fi
+
   golden-web:
     name: golden tests (emscripten / headless chrome)
     runs-on: ubuntu-latest

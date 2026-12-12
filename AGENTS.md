@@ -141,6 +141,10 @@ is tracked (it ignores the rest), so a fresh clone has the directory.
   catalog is generated from `tests/goldens/` + `gallery/samples/curated/` by
   `gallery/scripts/gen-catalog.mjs` (embedding contract ADR 0030, sample
   layout ADR 0044).
+- `cli/` is the independent `efx-cli` npm development tool (Node, ADR 0078):
+  it scaffolds/runs/previews/packs/exports projects by consuming published
+  `efx-player-<os>-<arch>` runtimes and the ADR 0077 payload format; it never
+  links the engine and is never required to run a game. See `cli/README.md`.
 - `docs/api/` is **auto-generated — never edit its files by hand**: rendered
   from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`
   (`docs:check` fails on drift). That run also emits the compact

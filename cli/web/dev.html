@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>EFX dev</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #02030a;
+        overflow: hidden;
+      }
+      #canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        outline: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas" tabindex="-1"></canvas>
+    <script>
+      // The dev page is the single engine document for this run. A rebuild
+      // reloads it, which releases the WebGL context and creates a fresh
+      // engine instance (ADR 0030).
+      (function () {
+        function report(message) {
+          try {
+            fetch('/__efx/log', {
+              method: 'POST',
+              headers: { 'content-type': 'text/plain;charset=utf-8' },
+              body: String(message == null ? '' : message),
+            }).catch(function () {});
+          } catch (e) {}
+        }
+
+        var originalError = console.error;
+        console.error = function () {
+          originalError.apply(console, arguments);
+          var parts = [];
+          for (var i = 0; i < arguments.length; i++) {
+            var a = arguments[i];
+            parts.push(a && a.message ? a.message : String(a));
+          }
+          report(parts.join(' '));
+        };
+        window.addEventListener('error', function (ev) {
+          report(ev.message || 'script error');
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          var r = ev.reason;
+          report((r && r.message) || String(r));
+        });
+
+        globalThis.__efx_assets = '/game.zip';
+        globalThis.Module = Object.assign(globalThis.Module || {}, {
+          locateFile: function (path) {
+            return '/player/' + path;
+          },
+        });
+
+        try {
+          var events = new EventSource('/__efx/events');
+          events.addEventListener('reload', function () {
+            location.reload();
+          });
+        } catch (e) {}
+      })();
+    </script>
+    <script src="/player/player_web.js"></script>
+  </body>
+</html>

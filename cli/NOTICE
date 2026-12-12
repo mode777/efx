@@ -1,0 +1,21 @@
+EFX CLI third-party notices
+============================
+
+This package contains JavaScript code and, in the platform runtime packages,
+prebuilt EFX player binaries. The EFX engine statically links the following
+vendored components. See `vendor/README.md` in the EFX source repository for
+the pinned versions and upstream sources.
+
+- Sokol (sokol_app.h, sokol_gfx.h, sokol_glue.h, sokol_audio.h) — Zlib license.
+- quickjs-ng — MIT license.
+- stb (stb_image, stb_image_write, stb_truetype, stb_rect_pack) — public domain
+  or MIT (dual licensed by the author).
+- miniz — MIT license.
+- glm — MIT license (C++ math wrapper).
+- cgltf — MIT license.
+- minigamepad — Zlib license.
+- dr_libs (dr_wav, dr_mp3) — public domain (Unlicense) or MIT-0.
+- FastNoiseLite C port — MIT license.
+- pl_mpeg — MIT license.
+
+The EFX CLI itself is MIT licensed; see LICENSE.
