@@ -36,12 +36,21 @@ failure on this target.
   `map_*`). The driver now applies the non-blank check only to the determinism
   scene set; the capture failure above is independent of that fix.
 
+### Windows
+
+`build+test (windows-latest)` job `150825878878` failed the same way:
+`capture_determinism_capture_dt run 2/5: capture differs from run 1`.
+
 ### macOS
 
 The four-target gate was dispatched on `b2-prefix-evidence` (`6a96e69`) as run
-`49034453748`; the macOS result is recorded below when the run completes. The
-Metal readback race is macOS-specific (fresh command queue vs sokol's queue)
-and is fixed by task 2.1 regardless of whether a five-run sample reproduces it.
+`49034453748` (build+test (macos-latest) job `150825878889`). Result:
+**failed** — `capture_determinism_capture_dt run 2/5: capture differs from
+run 1`, artifacts `build/goldens/capture_dt-det-run{1,2}.png`. The other four
+determinism scenes passed in that sample; the Metal blank/partial race did not
+reproduce in five runs, as expected for an intermittent race. The queue
+ordering fix in task 2.1 is justified by the unordered-queue analysis and is
+verified by the post-fix macOS gate (below).
 
 ## Post-fix verification
 
