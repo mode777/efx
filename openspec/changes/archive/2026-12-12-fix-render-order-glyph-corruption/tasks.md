@@ -94,15 +94,15 @@
 - [x] 6.3 Verify on the SSH server first with
   `python3 tools/verify_remote.py all <branch>`; fix and re-run until green.
   Verify: native and web jobs report success, including the new scene.
-- [ ] 6.4 Dispatch the four-target gate
+- [x] 6.4 Dispatch the four-target gate
   (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows →
   macOS until green. Verify: the gate is green on all four targets and the B1
   scene's repeat check ran on each.
-- [ ] 6.5 Merge on green with `git merge --no-ff` and a
+- [x] 6.5 Merge on green with `git merge --no-ff` and a
   `Merge fix-render-order-glyph-corruption: ... (ADR 0080)` message, then
   archive the change. Verify: the change is under `openspec/changes/archive/`
   and the updated specs contain the new requirements.
-- [ ] 6.6 Confirm the archived change records that the consumer workarounds
+- [x] 6.6 Confirm the archived change records that the consumer workarounds
   may now be removed (removal itself stays in `efx-playground`). Verify: the
   archive note points at the green four-target gate and does not claim the
   consumer was changed here.

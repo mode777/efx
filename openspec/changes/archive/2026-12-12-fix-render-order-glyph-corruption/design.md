@@ -225,7 +225,11 @@ why the gate exists.
 - Gallery smoke: pass with the scene in the generated catalog (75 goldens,
   106 samples).
 - `python3 tools/verify_remote.py all fix-render-order-glyph-corruption`
-  reports ALL PASSED on commit 991e882.
+  reports ALL PASSED on commit 991e882 (native 462/462, web goldens with
+  the scene 5/5, gallery smoke).
+- GitHub Actions gate run 49030115956 is green: Linux, Windows, macOS,
+  Emscripten build+test, docs, web goldens, curated samples, and CLI units;
+  the interleaved scene ran on every target.
 - Unfixed evidence: before the pose-bound fix, the same scene exits 139
   (SIGSEGV) on five consecutive Linux runs; ASAN reports a heap-buffer-overflow
   read in `sample_clip` allocated by `build_joint_of_node`.
