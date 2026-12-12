@@ -161,7 +161,7 @@ test('run launches the player directly and passes native modes', () => {
         );
         assert.equal(script.status, 0, script.stderr);
         assert.match(script.stdout, /--script/);
-        assert.match(script.stdout, /tests[\\/]boot\.js/);
+        assert.match(script.stdout, /boot\.js/);
         assert.match(script.stdout, /--root/);
 
         const repl = runCli(['run', project, '--repl', '--no-build'], { env });

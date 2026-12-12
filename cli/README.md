@@ -119,7 +119,10 @@ exported separately (or with an explicit comma-separated list).
 The CLI never compiles, signs, notarizes, or icons an artifact. **Signing must
 happen after export**: appending the payload invalidates an existing Mach-O or
 Authenticode signature. On Windows the player is a console executable, so a
-double-clicked artifact may show a console window.
+double-clicked artifact may show a console window. POSIX executable bits are
+set when the export host supports them; exporting a Linux/macOS artifact from
+Windows cannot set those bits, so package or copy that output with a tool that
+preserves file modes.
 
 ### Doctor
 

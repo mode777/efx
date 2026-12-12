@@ -86,7 +86,9 @@ test('macOS export uses a cache runtime and a minimal app bundle', () => {
         const exe = path.join(app, 'Contents', 'MacOS', 'demo');
         const plist = path.join(app, 'Contents', 'Info.plist');
         assert.ok(fs.existsSync(exe));
-        assert.ok(fs.statSync(exe).mode & 0o100);
+        if (process.platform !== 'win32') {
+            assert.ok(fs.statSync(exe).mode & 0o100);
+        }
         const text = fs.readFileSync(plist, 'utf8');
         assert.match(text, /CFBundleExecutable/);
         assert.match(text, /<string>demo<\/string>/);
