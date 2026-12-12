@@ -1506,7 +1506,11 @@ it modifies or creates, or sets `skip_specs: true` for docs/tooling changes.
 > `gltf-document`) covers external clip libraries, explicit glTF documents, and
 > joint/skin matrix queries; see ADR 0076 and `docs/js-api.md`. F16
 > (`standalone-export`) appends a versioned payload to a prebuilt player and
-> boots it with no arguments; see ADR 0077.
+> boots it with no arguments; see ADR 0077. Post-F14 work follows the same
+> spec's bug-first backlog: B1 (2D/3D draw-order and glyph-atlas corruption)
+> and B2 (non-deterministic `--capture-frame`) are open P0 blockers, and
+> F17–F20 may not be proposed, approved, scheduled, or started until both pass
+> their four-target regression gates; see ADR 0079.
 
 ## Local scratch
 
@@ -1759,6 +1763,8 @@ directory holds only what stays true after a change is archived.
 | [0076](0076-animation-libraries-and-bone-queries.md) | Accepted (amends ADR 0017/0033's script-opacity constraints) | The glTF container is explicit (`GltfDocument`), external `AnimationLibrary` clips bind by bone name and copy into default/named mesh slots with Godot-style `'lib/clip'` addressing, joint names survive import, and `jointMatrix`/`skinMatrix` make rigid attachments script-composable; skeletons stay implicit and there is no playback state |
 | [0077](0077-standalone-payload-artifacts.md) | Accepted (amends ADR 0007's no-root boot/`--repl` clause) | A standalone game is a prebuilt player plus the game zip and a 24-byte footer, mounted from memory at no-argument boot; the pure decoder and `efx_resource_open_memory` are portable, the self-reader is desktop-only, and `efx_pack` deterministically writes the Windows/Linux/macOS artifact shapes (no launcher, temp files, signing, or cross-compilation) |
 | [0078](0078-cli-and-npm-distribution.md) | Accepted (amends ADR 0023's release surface; clarifies ADR 0008) | The optional `efx-cli` is an independent Node package with its own version; it consumes npm-published `efx-player-<os>-<arch>` runtimes and the versioned ADR 0077 payload format, never links the engine, mirrors the 24-byte footer in JS with drift guards, and exports prebuilt bytes without compiling or signing |
+| [0079](0079-bug-first-roadmap-governance.md) | Accepted | The post-F14 roadmap is bug-first: B1 (2D/3D draw-order and glyph atlas) and B2 (`--capture-frame` determinism) are P0 blockers and every remaining feature (F17–F20 and later) depends on both; new correctness bugs jump the queue, each bug keeps its own failing gate, and a consumer-side workaround never closes a bug |
+| [0080](0080-2d-3d-playback-interleaving.md) | Accepted | 2D/3D playback is order-independent: record order is playback order, 2D runs split at every non-2D record, mesh coalescing may not consume or cross 2D records, and skin pose evaluation ignores clip channels outside the joint set (bounded node→joint lookup), so a text batch after a skinned mesh cannot corrupt glyph data or drop a frame |
 
 ## Adding a decision
 

@@ -212,3 +212,25 @@ No data, format, or script migration. The engine fix ships in place; the
 the four-target gate is green, then removes them. Rollback is a revert of the
 engine/test commit; the committed failure evidence and ADR remain the record of
 why the gate exists.
+
+## Verification log (apply)
+
+- Local headless suite: 299/299 pass, including the new
+  `skin_invalid_target` and `mesh_record_texture_identity` cases.
+- SSH verification server, full native suite (llvmpipe + Xvfb): 462/462 pass;
+  `golden_render_order_glyph` runs its five captures (10.9 s) and passes.
+- SSH verification server, web goldens (SwiftShader): all pass, including
+  `golden_web/render_order_glyph` runs 1/5 through 5/5 at 99.9189% pixel
+  agreement with the committed native golden.
+- Gallery smoke: pass with the scene in the generated catalog (75 goldens,
+  106 samples).
+- `python3 tools/verify_remote.py all fix-render-order-glyph-corruption`
+  reports ALL PASSED on commit 991e882.
+- Unfixed evidence: before the pose-bound fix, the same scene exits 139
+  (SIGSEGV) on five consecutive Linux runs; ASAN reports a heap-buffer-overflow
+  read in `sample_clip` allocated by `build_joint_of_node`.
+
+Archive note: with B1's four-target gate green, the `efx-playground`
+ordering/avoidance/font-warm-up workarounds may be removed on the consumer
+side (not in this repository). B2 (`fix-capture-frame-determinism`) remains the
+other P0 blocker under ADR 0079.

@@ -88,10 +88,10 @@
 - [x] 6.1 Run `npx openspec validate "fix-render-order-glyph-corruption"
   --type change --strict`. Verify: zero errors, with every requirement and
   scenario preserved.
-- [ ] 6.2 Run the affected unit and golden suites locally (headless unit
+- [x] 6.2 Run the affected unit and golden suites locally (headless unit
   tests, `ctest -R render_order_glyph`, and the existing text/skin goldens).
   Verify: all pass and the new repeat check runs.
-- [ ] 6.3 Verify on the SSH server first with
+- [x] 6.3 Verify on the SSH server first with
   `python3 tools/verify_remote.py all <branch>`; fix and re-run until green.
   Verify: native and web jobs report success, including the new scene.
 - [ ] 6.4 Dispatch the four-target gate
