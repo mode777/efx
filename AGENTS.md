@@ -29,6 +29,17 @@ workspace volume, so it survives restarts; `/tmp` is ephemeral and
 `/tmp/opencode` is not writable in the agent container. Only `.tmp/.gitignore`
 is tracked (it ignores the rest), so a fresh clone has the directory.
 
+## Where to look
+
+| I want to… | Start with | Verify with |
+|---|---|---|
+| call an API correctly | `docs/api/cheatsheet.md`, then the symbol page under `docs/api/` | — |
+| see it working | `gallery/samples/curated/<name>/main.js` | `player gallery/samples/curated/<name>` |
+| know what is required | `openspec/specs/<capability>/spec.md` | `npx openspec validate "<change>" --type change --strict` |
+| know why it is this way | `docs/decisions/README.md`, then the ADR | — |
+| change the script API | `docs/js-api.md` + `gallery/src/api/efx.d.ts` | `npm --prefix gallery run docs:markdown` |
+| load the whole surface at once | `llms.txt` / `llms-full.txt` at the repo root | — |
+
 ## Change lifecycle
 
 1. **Propose** — create an OpenSpec change (`npx openspec new change`, then
@@ -125,7 +136,9 @@ is tracked (it ignores the rest), so a fresh clone has the directory.
   layout ADR 0044).
 - `docs/api/` is **auto-generated — never edit its files by hand**: rendered
   from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`
-  (`docs:check` fails on drift). `docs/js-api.md` holds the API design
+  (`docs:check` fails on drift). That run also emits the compact
+  `docs/api/cheatsheet.md`, the machine-readable `docs/api/index.json`, and the
+  root `llms.txt` / `llms-full.txt`. `docs/js-api.md` holds the API design
   guidelines; `CONTRIBUTING.md` is the human build/test/CI guide.
 - `npx openspec <command>` (binary not on PATH; `npm install` once). Known
   CLI noise: every command prints `Rules for 'design' must be an array of

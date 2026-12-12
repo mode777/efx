@@ -6,3 +6,7 @@ public/player/
 src/samples/generated.json
 # asset packs copied in by scripts/gen-catalog.mjs for scenes that need them
 public/samples/
+# copied in by scripts/gen-agent-docs.mjs for the Pages build
+public/llms.txt
+public/llms-full.txt
+public/docs/

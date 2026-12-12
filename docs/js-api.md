@@ -1,5 +1,10 @@
 # EFX JavaScript API — design guidelines
 
+> **Design guidelines, not the API reference.** For signatures and per-symbol
+> docs start at [`docs/api/`](api/README.md); use
+> [`cheatsheet.md`](api/cheatsheet.md) for the whole surface on one page and
+> [`index.json`](api/index.json) for machine-readable signatures.
+
 **Role.** This document defines how the script-facing API is designed and
 extended: the conventions, layering, resource model, lifecycle, and error
 semantics every API addition must follow. It is **not** a per-function
