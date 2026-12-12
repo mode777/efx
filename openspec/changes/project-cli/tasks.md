@@ -43,7 +43,7 @@
 - [x] 6.2 Implement the HTTP server for `/`, `/player/*`, `/game.zip`, `/__efx/events`, `/__efx/log`, and 404s, with localhost binding by default and `--port`/`--host`/`--open`/`--no-open`; verify with `fetch` integration tests and a port-collision error.
 - [x] 6.3 Implement the watcher: debounce resource/manifest changes, rebuild the archive, bump the revision, and emit an SSE `reload`; verify a test edits a file and observes a reload and a changed archive hash.
 - [x] 6.4 Reject `--repl` and `--script` with `--web` before starting the server; verify the diagnostic and that no port is bound.
-- [ ] 6.5 Verify the browser path with the existing headless web harness or a manual browser check: the page boots the fixture, the archive loads, and a change reloads into a fresh instance; record the command used.
+- [x] 6.5 Verify the browser path with the existing headless web harness or a manual browser check: the page boots the fixture, the archive loads, and a change reloads into a fresh instance; record the command used. (Verified with Chrome headless on the verification server against the dev server: the game logged `cli-web-ok`, the canvas was 800x600, and a resource edit produced a second boot after reload.)
 
 ## 7. Standalone export
 
