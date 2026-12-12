@@ -978,6 +978,58 @@ static int mesh_record_order(void) {    install_mock_sink();
     return 0;
 }
 
+/* B1: a 3D record between 2D records must not change the texture handles the
+ * 2D records sample. The font atlas is just a texture here; the assertion is
+ * that the handle recorded before and after a mesh is identical and the run
+ * split at the mesh keeps both halves independent. */
+static int mesh_record_texture_identity(void) {
+    install_mock_sink();
+    efx_meshdata *md = make_two_surface_mesh();
+    uint64_t mesh = efx_render_mesh_create(md);
+    efx_meshdata_destroy(md);
+    if (!mesh) return fail("interleaved mesh fixture");
+    uint8_t px[4] = {255, 255, 255, 255};
+    uint64_t atlas = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_CLAMP,
+                                               EFX_FILTER_NEAREST, 0, 0);
+    uint64_t other = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
+                                               EFX_FILTER_LINEAR, 0, 0);
+    if (!atlas || !other) return fail("interleaved texture fixture");
+    efx_render_quad(0, 0, 4, 4, atlas, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    efx_render_mesh(mesh, NULL, NULL, 0, 1, 0);
+    efx_render_quad(4, 0, 4, 4, atlas, NULL, 0, 1, NULL, 0, 2, 2,
+                    EFX_BLEND_INHERIT);
+    efx_render_quad(8, 0, 4, 4, other, NULL, 0, 1, NULL, 0, 1, 1,
+                    EFX_BLEND_INHERIT);
+    int count = 0;
+    const efx_record *recs = efx_render_records(&count);
+    if (count != 4) return fail("interleaved record count");
+    if (recs[0].type != EFX_RECORD_QUAD ||
+        recs[1].type != EFX_RECORD_MESH ||
+        recs[2].type != EFX_RECORD_QUAD ||
+        recs[3].type != EFX_RECORD_QUAD)
+        return fail("interleaved record order");
+    if (recs[0].u.quad.texture != atlas || recs[2].u.quad.texture != atlas)
+        return fail("atlas handle changed across mesh");
+    if (recs[3].u.quad.texture != other)
+        return fail("later texture handle changed");
+    int run_count = 0;
+    const efx_draw_run *runs = efx_render_runs(&run_count);
+    if (run_count != 3) return fail("interleaved run count");
+    if (runs[0].start != 0 || runs[0].count != 1 ||
+        runs[0].texture != atlas)
+        return fail("run before mesh");
+    if (runs[1].start != 2 || runs[1].count != 1 ||
+        runs[1].texture != atlas)
+        return fail("run after mesh");
+    if (runs[2].start != 3 || runs[2].count != 1 ||
+        runs[2].texture != other)
+        return fail("run after texture switch");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
 static int mesh_record_budget(void) {
     install_mock_sink();
     /* one 16-surface mesh records as ONE record (budget counts records,
@@ -2907,6 +2959,54 @@ static int skin_sampling(void) {
     return 0;
 }
 
+/* a clip channel may target a node outside the skin joint set, including a
+ * node index above the highest joint node. Such channels are ignored and must
+ * never index the node->joint map out of bounds (B1: the old code read past
+ * the map and could write a garbage joint index into the pose arrays). */
+static int skin_invalid_target(void) {
+    int nodes[1] = {0};
+    int parents[1] = {-1};
+    float ib[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    static float times[1] = {0.0f};
+    static float values[3] = {1.0f, 2.0f, 3.0f};
+    efx_anim_channel ch;
+    memset(&ch, 0, sizeof(ch));
+    ch.target_node = 99; /* far beyond the only joint node (0) */
+    ch.path = EFX_ANIM_PATH_TRANSLATION;
+    ch.interpolation = EFX_ANIM_INTERP_LINEAR;
+    ch.components = 3;
+    ch.times_len = 1;
+    ch.values_len = 3;
+    ch.times = times;
+    ch.values = values;
+    efx_animation_clip clip = {"outside", NULL, 1, &ch};
+    efx_rig rig;
+    memset(&rig, 0, sizeof(rig));
+    rig.joint_count = 1;
+    rig.joint_nodes = nodes;
+    rig.joint_parents = parents;
+    rig.inverse_bind = ib;
+    rig.clip_count = 1;
+    rig.clips = &clip;
+
+    float palette[16];
+    efx_pose_sample s = {0, 0.0f, 1.0f};
+    if (efx_skin_evaluate(&rig, &s, 1, palette) != 0)
+        return fail("evaluate out-of-set channel");
+    /* the out-of-set channel is ignored: the joint stays at its bind pose */
+    for (int i = 0; i < 16; i++) {
+        float want = (i % 5 == 0) ? 1.0f : 0.0f;
+        if (!feq(palette[i], want)) return fail("out-of-set channel applied");
+    }
+
+    /* a non-joint node that is still inside the map is ignored too */
+    ch.target_node = 3;
+    if (efx_skin_evaluate(&rig, &s, 1, palette) != 0)
+        return fail("evaluate non-joint channel");
+    if (!feq(palette[13], 0.0f)) return fail("non-joint channel applied");
+    return 0;
+}
+
 /* design D3/D4: LBS with per-vertex weight normalization */
 static int skin_lbs(void) {
     float bind[14] = {1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1};
@@ -4774,6 +4874,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(mesh_record_fields),
     EFX_CASE(blend_overrides),
     EFX_CASE(mesh_record_order),
+    EFX_CASE(mesh_record_texture_identity),
     EFX_CASE(mesh_record_budget),
     EFX_CASE(mesh_runs),
     EFX_CASE(meshdata_bounds),
@@ -4804,6 +4905,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(post_surface_size),
     EFX_CASE(post_user_target_raw),
     EFX_CASE(skin_bind_local),
+    EFX_CASE(skin_invalid_target),
     EFX_CASE(skin_sampling),
     EFX_CASE(skin_lbs),
     EFX_CASE(skin_pose_blend),

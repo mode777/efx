@@ -357,19 +357,24 @@ static void sample_channel(const efx_anim_channel *ch, float t, float *out) {
 }
 
 /* sample a clip into `local` (joint_count entries), leaving bind TRS for
- * channels that are absent or target a non-joint node */
+ * channels that are absent or target a non-joint node. `node_count` bounds
+ * the node -> joint map: a clip may legitimately animate nodes outside the
+ * skin joint set (and even beyond the highest joint node), and those
+ * channels must be ignored without touching the map out of bounds. */
 static void sample_clip(const efx_animation_clip *clip, float t,
-                        const int *joint_of_node, efx_skin_trs *local) {
+                        const int *joint_of_node, int node_count,
+                        int joint_count, efx_skin_trs *local) {
     if (!clip) {
         return;
     }
     for (int k = 0; k < clip->channel_count; k++) {
         const efx_anim_channel *ch = &clip->channels[k];
-        if (ch->target_node < 0 || !joint_of_node) {
+        if (ch->target_node < 0 || ch->target_node >= node_count ||
+            !joint_of_node) {
             continue;
         }
         int j = joint_of_node[ch->target_node];
-        if (j < 0) {
+        if (j < 0 || j >= joint_count) {
             continue;
         }
         float v[4];
@@ -398,8 +403,11 @@ static void sample_clip(const efx_animation_clip *clip, float t,
 }
 
 /* node -> joint map (bounds by the largest joint node index); returns -1 on
- * OOM, else 0 with *out NULL when there are no joint nodes */
-static int build_joint_of_node(const efx_rig *rig, int n, int **out) {
+ * OOM, else 0 with *out NULL when there are no joint nodes. `out_node_count`
+ * is the map's bound (0 for a NULL map) so clip sampling can reject channel
+ * targets outside it instead of indexing past the allocation. */
+static int build_joint_of_node(const efx_rig *rig, int n, int **out,
+                               int *out_node_count) {
     int max_node = -1;
     for (int j = 0; j < n; j++) {
         if (rig->joint_nodes[j] > max_node) {
@@ -424,6 +432,9 @@ static int build_joint_of_node(const efx_rig *rig, int n, int **out) {
         }
     }
     *out = joint_of_node;
+    if (out_node_count) {
+        *out_node_count = node_count;
+    }
     return 0;
 }
 
@@ -431,13 +442,14 @@ static int build_joint_of_node(const efx_rig *rig, int n, int **out) {
  * weights) */
 static void blend_pose(const efx_rig *rig, const efx_pose_sample *samples,
                        int count, int n, const int *joint_of_node,
-                       const efx_skin_trs *bind, efx_skin_trs *acc,
-                       efx_skin_trs *scratch) {
+                       int node_count, const efx_skin_trs *bind,
+                       efx_skin_trs *acc, efx_skin_trs *scratch) {
     if (count == 1) {
         memcpy(acc, bind, (size_t)n * sizeof(efx_skin_trs));
         float len = efx_skin_clip_length(&rig->clips[samples[0].clip]);
         sample_clip(&rig->clips[samples[0].clip],
-                    wrap_time(samples[0].time, len), joint_of_node, acc);
+                    wrap_time(samples[0].time, len), joint_of_node, node_count,
+                    n, acc);
     } else if (count > 1) {
         float wsum = 0.0f;
         for (int i = 0; i < count; i++) {
@@ -448,14 +460,15 @@ static void blend_pose(const efx_rig *rig, const efx_pose_sample *samples,
             memcpy(acc, bind, (size_t)n * sizeof(efx_skin_trs));
             float len0 = efx_skin_clip_length(&rig->clips[samples[0].clip]);
             sample_clip(&rig->clips[samples[0].clip],
-                        wrap_time(samples[0].time, len0), joint_of_node, acc);
+                        wrap_time(samples[0].time, len0), joint_of_node,
+                        node_count, n, acc);
             float wacc = samples[0].weight;
             for (int i = 1; i < count; i++) {
                 memcpy(scratch, bind, (size_t)n * sizeof(efx_skin_trs));
                 float len = efx_skin_clip_length(&rig->clips[samples[i].clip]);
                 sample_clip(&rig->clips[samples[i].clip],
                             wrap_time(samples[i].time, len), joint_of_node,
-                            scratch);
+                            node_count, n, scratch);
                 float w = samples[i].weight;
                 float total = wacc + w;
                 float u = total > 0.0f ? w / total : 0.0f;
@@ -528,7 +541,8 @@ static int skin_evaluate_impl(const efx_rig *rig,
     }
 
     int *joint_of_node = NULL;
-    if (build_joint_of_node(rig, n, &joint_of_node) != 0) {
+    int node_count = 0;
+    if (build_joint_of_node(rig, n, &joint_of_node, &node_count) != 0) {
         return -1;
     }
 
@@ -546,7 +560,8 @@ static int skin_evaluate_impl(const efx_rig *rig,
         return -1;
     }
 
-    blend_pose(rig, samples, count, n, joint_of_node, bind, acc, scratch);
+    blend_pose(rig, samples, count, n, joint_of_node, node_count, bind, acc,
+               scratch);
     compose_palette(rig, n, acc, local_mat, world, palette);
     if (world_out) {
         memcpy(world_out, world, (size_t)n * 16 * sizeof(float));

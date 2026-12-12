@@ -12,29 +12,47 @@ endif()
 
 set(OUT_DIR ${BINARY_DIR}/goldens)
 file(MAKE_DIRECTORY ${OUT_DIR})
-set(ACTUAL ${OUT_DIR}/${GOLDEN_NAME}-actual.png)
-set(DIFF ${OUT_DIR}/${GOLDEN_NAME}-diff.png)
 set(GOLDEN ${GOLDEN_SCENE}/golden.png)
 
 if(NOT EXISTS ${GOLDEN})
     message(FATAL_ERROR "golden test '${GOLDEN_NAME}': committed golden missing: ${GOLDEN}")
 endif()
 
-execute_process(
-    COMMAND ${GOLDEN_PLAYER} --capture-frame 2 --capture-output ${ACTUAL} ${GOLDEN_SCENE}
-    RESULT_VARIABLE RC
-    ERROR_VARIABLE ERR
-)
-if(NOT RC EQUAL 0)
-    message(FATAL_ERROR "golden test '${GOLDEN_NAME}': capture failed (exit ${RC})\n${ERR}")
+if(NOT GOLDEN_REPEAT)
+    set(GOLDEN_REPEAT 1)
 endif()
 
-execute_process(
-    COMMAND ${GOLDEN_IMGDIFF} ${ACTUAL} ${GOLDEN} ${DIFF}
-    RESULT_VARIABLE RC
-    OUTPUT_VARIABLE OUT
-    ERROR_VARIABLE ERR
-)
-if(NOT RC EQUAL 0)
-    message(FATAL_ERROR "golden test '${GOLDEN_NAME}': mismatch\n${OUT}\n${ERR}\nartifacts: ${ACTUAL} ${DIFF}")
-endif()
+# Repeat capture is opt-in (default 1) so the ordinary goldens keep their
+# single-artifact behavior. The interleaved 2D/3D regression asks for several
+# runs: every run must capture and match the golden, and a failure names the
+# run while retaining that run's artifact.
+foreach(RUN RANGE 1 ${GOLDEN_REPEAT})
+    if(GOLDEN_REPEAT GREATER 1)
+        set(ACTUAL ${OUT_DIR}/${GOLDEN_NAME}-run${RUN}.png)
+        set(DIFF ${OUT_DIR}/${GOLDEN_NAME}-run${RUN}-diff.png)
+        set(RUN_LABEL " run ${RUN}/${GOLDEN_REPEAT}")
+    else()
+        set(ACTUAL ${OUT_DIR}/${GOLDEN_NAME}-actual.png)
+        set(DIFF ${OUT_DIR}/${GOLDEN_NAME}-diff.png)
+        set(RUN_LABEL "")
+    endif()
+
+    execute_process(
+        COMMAND ${GOLDEN_PLAYER} --capture-frame 2 --capture-output ${ACTUAL} ${GOLDEN_SCENE}
+        RESULT_VARIABLE RC
+        ERROR_VARIABLE ERR
+    )
+    if(NOT RC EQUAL 0)
+        message(FATAL_ERROR "golden test '${GOLDEN_NAME}'${RUN_LABEL}: capture failed (exit ${RC})\n${ERR}")
+    endif()
+
+    execute_process(
+        COMMAND ${GOLDEN_IMGDIFF} ${ACTUAL} ${GOLDEN} ${DIFF}
+        RESULT_VARIABLE RC
+        OUTPUT_VARIABLE OUT
+        ERROR_VARIABLE ERR
+    )
+    if(NOT RC EQUAL 0)
+        message(FATAL_ERROR "golden test '${GOLDEN_NAME}'${RUN_LABEL}: mismatch\n${OUT}\n${ERR}\nartifacts: ${ACTUAL} ${DIFF}")
+    endif()
+endforeach()
