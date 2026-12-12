@@ -24,7 +24,7 @@
 ## 4. Deterministic packager
 
 - [x] 4.1 Add `tools/pack_standalone.c` and an `efx_pack` CMake target (built when `NOT EMSCRIPTEN`, linking `payload.c` + `efx_miniz`): parse `--player`, `--game`, `--name`, `--platform`, `--out`, validate the player exists and the game zip contains `main.js` and is within the cap, restrict the name to `[A-Za-z0-9._-]+`, and write the player bytes, zip bytes, and little-endian footer; verify a Linux pack boots the fixture game and invalid inputs produce diagnostics and no artifact.
-- [ ] 4.2 Add the macOS branch: create `<out>/<name>.app/Contents/MacOS`, copy the packed player to `<name>`, write the fixed `Info.plist` (`CFBundleExecutable`/`CFBundleName`, `org.efx.<name>`, `APPL`, versions, high-resolution flag), and set executable/directory permissions on POSIX; verify the bundle layout and plist contents byte-for-byte and that the packed inner binary launches on the macOS gate.
+- [x] 4.2 Add the macOS branch: create `<out>/<name>.app/Contents/MacOS`, copy the packed player to `<name>`, write the fixed `Info.plist` (`CFBundleExecutable`/`CFBundleName`, `org.efx.<name>`, `APPL`, versions, high-resolution flag), and set executable/directory permissions on POSIX; verify the bundle layout and plist contents byte-for-byte and that the packed inner binary launches on the macOS gate.
 - [x] 4.3 Verify determinism by packing the same player, zip, name, and platform twice and byte-comparing the outputs (and comparing bundle file lists/contents); verify the Windows `.exe`, Linux extensionless `0755`, and macOS `.app` output names are exactly as specified.
 
 ## 5. End-to-end artifact tests
@@ -46,4 +46,4 @@
 
 - [x] 7.1 Run the local headless suite (`cmake -B build-headless -DEFX_HEADLESS=ON && cmake --build build-headless && ctest --test-dir build-headless --output-on-failure`) and confirm the payload/memory-root unit cases pass.
 - [x] 7.2 Commit and push the branch, then run `python3 tools/verify_remote.py all <branch>` and confirm the native ctest suite (including the new standalone tests) and the Emscripten build/golden suites are green.
-- [ ] 7.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and confirm Linux, Windows, macOS, and Emscripten pass, including the Windows/macOS end-to-end artifact tests and the Emscripten portable unit target.
+- [x] 7.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and confirm Linux, Windows, macOS, and Emscripten pass, including the Windows/macOS end-to-end artifact tests and the Emscripten portable unit target.
