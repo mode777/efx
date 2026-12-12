@@ -1,6 +1,14 @@
 set(S ${CMAKE_CURRENT_SOURCE_DIR}/scripts)
 set(F ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)
 
+if(WIN32)
+    set(EFX_STANDALONE_PLATFORM windows)
+elseif(APPLE)
+    set(EFX_STANDALONE_PLATFORM macos)
+else()
+    set(EFX_STANDALONE_PLATFORM linux)
+endif()
+
 # EFX_HEADLESS (root CMakeLists): no player target — register only the
 # headless unit-test cases at the bottom of this file
 if(NOT EFX_HEADLESS)
@@ -65,6 +73,55 @@ function(add_web_test NAME STAGE_SCRIPT)
         EXPECT_OUT "${ARG_EXPECT_OUT}"
         EXPECT_OUT_FILE "${ARG_EXPECT_OUT_FILE}"
         EXPECT_ERR "${ARG_EXPECT_ERR}")
+endfunction()
+
+# Standalone artifact end-to-end case (ADR 0077): builds an artifact in the
+# build tree, launches it on the host, and asserts the same exit/stdout/stderr
+# contract as run_test.cmake. PREP_MODE is "pack" (production packager) or
+# "fixture" (deliberately corrupt test artifact).
+function(add_standalone_test NAME PREP_MODE)
+    cmake_parse_arguments(ARG ""
+        "ARTIFACT_MODE;ARTIFACT_NAME;GAME;EXPECT;EXPECT_OUT;EXPECT_OUT_FILE;EXPECT_ERR;EXPECT_OUT_NOT;EXPECT_FILE;INPUT_FILE;ENVIRONMENT"
+        "ARGS" ${ARGN})
+    if(NOT ARG_ARTIFACT_NAME)
+        set(ARG_ARTIFACT_NAME "MyGame")
+    endif()
+    if(NOT ARG_GAME)
+        set(ARG_GAME "${F}/standalone_game.zip")
+    endif()
+    set(ARG_LINE "${ARG_ARGS}")
+    string(REPLACE ";" "\\;" ARG_LINE_ESC "${ARG_LINE}")
+    string(REPLACE ";" "\\;" EXPECT_OUT_ESC "${ARG_EXPECT_OUT}")
+    string(REPLACE ";" "\\;" EXPECT_ERR_ESC "${ARG_EXPECT_ERR}")
+    string(REPLACE ";" "\\;" EXPECT_OUT_NOT_ESC "${ARG_EXPECT_OUT_NOT}")
+    set(INPUT_ARG "")
+    if(ARG_INPUT_FILE)
+        set(INPUT_ARG "-DINPUT_FILE=${ARG_INPUT_FILE}")
+    endif()
+    add_test(NAME ${NAME}
+        COMMAND ${CMAKE_COMMAND}
+            -DTEST_NAME=${NAME}
+            -DPLAYER_COMMAND=$<TARGET_FILE:player>
+            -DPACK_COMMAND=$<TARGET_FILE:efx_pack>
+            -DFIXTURE_COMMAND=$<TARGET_FILE:efx_standalone_fixture>
+            -DPREP_MODE=${PREP_MODE}
+            -DARTIFACT_MODE=${ARG_ARTIFACT_MODE}
+            -DARTIFACT_NAME=${ARG_ARTIFACT_NAME}
+            -DPLATFORM=${EFX_STANDALONE_PLATFORM}
+            -DGAME_ZIP=${ARG_GAME}
+            -DBINARY_DIR=${CMAKE_BINARY_DIR}
+            -DARG_LINE=${ARG_LINE_ESC}
+            -DEXPECT=${ARG_EXPECT}
+            -DEXPECT_OUT=${EXPECT_OUT_ESC}
+            -DEXPECT_OUT_FILE=${ARG_EXPECT_OUT_FILE}
+            -DEXPECT_ERR=${EXPECT_ERR_ESC}
+            -DEXPECT_OUT_NOT=${EXPECT_OUT_NOT_ESC}
+            -DEXPECT_FILE=${ARG_EXPECT_FILE}
+            ${INPUT_ARG}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_standalone.cmake)
+    if(ARG_ENVIRONMENT)
+        set_tests_properties(${NAME} PROPERTIES ENVIRONMENT "${ARG_ENVIRONMENT}")
+    endif()
 endfunction()
 
 # One row per case that desktop and web run with identical arguments and
@@ -163,6 +220,39 @@ set_tests_properties(smoke_drop_oversized PROPERTIES ENVIRONMENT "EFX_DROP_SIM_R
 add_player_test(smoke_swap ARGS "${F}/swap/base" EXPECT 0 EXPECT_OUT "swap-base-ok.*swap-a-ok.*swap-b-ok.*swap-c-ok")
 set_tests_properties(smoke_swap PROPERTIES ENVIRONMENT "EFX_SWAP_SIM_ROOTS=${F}/swap/a|${F}/swap/b|${F}/swap/c")
 add_player_test(smoke_repl_bad_root ARGS "--repl;${F}/no_such_dir" EXPECT nonzero EXPECT_ERR "not a directory")
+# Standalone payload end-to-end (ADR 0077): a freshly packed player is run
+# with no root argument, proving boot, precedence, and diagnostics.
+add_standalone_test(standalone_boot pack EXPECT 0 EXPECT_OUT "standalone-game-ok")
+add_standalone_test(standalone_explicit_root pack ARGS "${F}/root_ok"
+    EXPECT 0 EXPECT_OUT "entry-ok" EXPECT_OUT_NOT "standalone-game-ok")
+add_standalone_test(standalone_script_ignores_payload pack
+    ARGS "--script;${S}/s_standalone_script.js"
+    EXPECT 0 EXPECT_OUT "standalone-script-ok")
+add_standalone_test(standalone_repl pack ARGS "--repl"
+    INPUT_FILE ${F}/repl/standalone_exit.txt
+    EXPECT 0 EXPECT_OUT "standalone-game-ok")
+add_standalone_test(standalone_capture pack
+    ARGS "--capture-frame;2;--capture-output;${CMAKE_BINARY_DIR}/standalone/standalone_capture/capture.png"
+    EXPECT 0
+    EXPECT_FILE ${CMAKE_BINARY_DIR}/standalone/standalone_capture/capture.png)
+add_standalone_test(standalone_swap pack
+    EXPECT 0
+    EXPECT_OUT "standalone-game-ok.*swap-a-ok.*swap-b-ok.*swap-c-ok"
+    ENVIRONMENT "EFX_SWAP_SIM_ROOTS=${F}/swap/a|${F}/swap/b|${F}/swap/c")
+# Deliberately corrupt artifacts exercise every player diagnostic class that
+# stays distinguishable through the EOF marker.
+add_standalone_test(standalone_bad_magic fixture ARTIFACT_MODE bad-magic
+    EXPECT nonzero EXPECT_ERR "bad magic" EXPECT_OUT_NOT "usage")
+add_standalone_test(standalone_bad_version fixture ARTIFACT_MODE bad-version
+    EXPECT nonzero EXPECT_ERR "unsupported format version" EXPECT_OUT_NOT "usage")
+add_standalone_test(standalone_bad_flags fixture ARTIFACT_MODE bad-flags
+    EXPECT nonzero EXPECT_ERR "unsupported flags" EXPECT_OUT_NOT "usage")
+add_standalone_test(standalone_bad_size fixture ARTIFACT_MODE bad-size
+    EXPECT nonzero EXPECT_ERR "does not fit the file" EXPECT_OUT_NOT "usage")
+add_standalone_test(standalone_not_zip fixture GAME "${F}/resource/corrupt.png"
+    EXPECT nonzero EXPECT_ERR "not a readable zip archive" EXPECT_OUT_NOT "usage")
+add_standalone_test(standalone_no_main fixture GAME "${F}/resource/pack.zip"
+    EXPECT nonzero EXPECT_ERR "no readable main.js" EXPECT_OUT_NOT "usage")
 endif()
 
 if(EMSCRIPTEN)
@@ -248,6 +338,7 @@ efx_register_unit_cases(efx_audio_tests ${U}/audio_tests.c)
 efx_register_unit_cases(efx_video_tests ${U}/video_tests.c)
 efx_register_unit_cases(efx_noise_tests ${U}/noise_tests.c)
 efx_register_unit_cases(efx_heightfield_tests ${U}/heightfield_tests.c)
+efx_register_unit_cases(efx_payload_tests ${U}/payload_tests.c)
 efx_register_unit_cases(efx_render_tests ${U}/render_tests.c)
 # desktop-only: resource/text read the filesystem; api needs quickjs (ADR 0022)
 if(NOT EMSCRIPTEN)

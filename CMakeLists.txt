@@ -146,6 +146,7 @@ set(EFX_VIDEO_SOURCES
 set(EFX_RESOURCE_SOURCES
     src/resource/image.c
     src/resource/resource.c
+    src/resource/payload.c
     src/resource/gltf.c
     src/resource/stb_image_impl.c
 )
@@ -225,6 +226,22 @@ if(NOT MSVC)
     target_compile_definitions(efx_core PRIVATE _POSIX_C_SOURCE=200809L)
 endif()
 
+# standalone packager (ADR 0077): a host-only file tool that concatenates a
+# prebuilt player, a game zip, and the payload footer. It links only the pure
+# payload module + miniz, never the engine or quickjs.
+if(NOT EMSCRIPTEN)
+    add_executable(efx_pack tools/pack_standalone.c src/resource/payload.c)
+    target_include_directories(efx_pack PRIVATE src)
+    target_link_libraries(efx_pack PRIVATE efx_miniz)
+    if(MSVC)
+        target_compile_definitions(efx_pack PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(efx_pack PRIVATE /W4 /WX)
+    else()
+        target_compile_options(efx_pack PRIVATE -Wall -Wextra -Werror)
+        target_compile_definitions(efx_pack PRIVATE _POSIX_C_SOURCE=200809L)
+    endif()
+endif()
+
 add_library(efx_math STATIC
     src/math/efx_math.cpp
     src/math/transform.c
@@ -280,9 +297,26 @@ else()
         src/main.c
         src/player/player.c
         src/player/repl.c
+        src/player/payload_self.c
     )
 endif()
 target_link_libraries(player PRIVATE efx_core efx_platform)
+
+if(NOT EMSCRIPTEN)
+    # test-only corrupt-artifact writer for the standalone end-to-end cases
+    add_executable(efx_standalone_fixture
+        tests/standalone_fixture.c
+        src/resource/payload.c
+    )
+    target_include_directories(efx_standalone_fixture PRIVATE src)
+    target_link_libraries(efx_standalone_fixture PRIVATE efx_miniz)
+    if(MSVC)
+        target_compile_definitions(efx_standalone_fixture PRIVATE _CRT_SECURE_NO_WARNINGS)
+        target_compile_options(efx_standalone_fixture PRIVATE /W4 /WX)
+    else()
+        target_compile_options(efx_standalone_fixture PRIVATE -Wall -Wextra -Werror)
+    endif()
+endif()
 
 if(EMSCRIPTEN)
     # P10: the web binding is split into ordered fragments that emcc appends
@@ -581,6 +615,28 @@ efx_add_test_exe(efx_video_tests
     LIBS efx_plmpeg
 )
 
+# payload fixtures (ADR 0077): embed a valid game zip and a zip without
+# main.js so the envelope/memory-root suite is portable (no filesystem) and
+# runs on Emscripten too
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/root_zip.zip EFX_PAYLOAD_GAME_HEX HEX)
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/resource/pack.zip EFX_PAYLOAD_NO_ENTRY_HEX HEX)
+string(LENGTH "${EFX_PAYLOAD_GAME_HEX}" EFX_PAYLOAD_GAME_HEXLEN)
+math(EXPR EFX_PAYLOAD_GAME_SIZE "${EFX_PAYLOAD_GAME_HEXLEN} / 2")
+string(LENGTH "${EFX_PAYLOAD_NO_ENTRY_HEX}" EFX_PAYLOAD_NO_ENTRY_HEXLEN)
+math(EXPR EFX_PAYLOAD_NO_ENTRY_SIZE "${EFX_PAYLOAD_NO_ENTRY_HEXLEN} / 2")
+string(REGEX REPLACE "(..)" "0x\\1," EFX_PAYLOAD_GAME_BYTES "${EFX_PAYLOAD_GAME_HEX}")
+string(REGEX REPLACE "(..)" "0x\\1," EFX_PAYLOAD_NO_ENTRY_BYTES "${EFX_PAYLOAD_NO_ENTRY_HEX}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/efx_payload_fixtures.h
+"#ifndef EFX_PAYLOAD_FIXTURES_H\n#define EFX_PAYLOAD_FIXTURES_H\nstatic const unsigned char EFX_TEST_PAYLOAD_GAME[] = {${EFX_PAYLOAD_GAME_BYTES}};\nstatic const unsigned int EFX_TEST_PAYLOAD_GAME_SIZE = ${EFX_PAYLOAD_GAME_SIZE};\nstatic const unsigned char EFX_TEST_PAYLOAD_NO_ENTRY[] = {${EFX_PAYLOAD_NO_ENTRY_BYTES}};\nstatic const unsigned int EFX_TEST_PAYLOAD_NO_ENTRY_SIZE = ${EFX_PAYLOAD_NO_ENTRY_SIZE};\n#endif\n")
+
+efx_add_test_exe(efx_payload_tests
+    SOURCES src/resource/payload.c src/resource/resource.c
+            tests/unit/payload_tests.c
+    INCLUDES ${CMAKE_CURRENT_BINARY_DIR}
+    LIBS efx_miniz
+    POSIX_DEFS _POSIX_C_SOURCE=200809L
+)
+
 # headless resource provider tests (F6a directory backend + path safety);
 # desktop-only: they read the filesystem
 efx_add_test_exe(efx_resource_tests
@@ -651,6 +707,7 @@ if(EFX_BUILD_DEV_HARNESS AND NOT EMSCRIPTEN)
         tests/dev_harness.c
         src/player/player.c
         src/player/repl.c
+        src/player/payload_self.c
     )
     target_link_libraries(efx_dev_harness PRIVATE efx_core efx_platform)
     if(MSVC)

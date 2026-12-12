@@ -1,5 +1,6 @@
 #include "player/player.h"
 #include "player/repl.h"
+#include "player/payload_self.h"
 #include "runtime/runtime.h"
 #include "platform/platform.h"
 #include "platform/pipeline.h"
@@ -25,17 +26,18 @@
 
 /* dropped archives larger than this are rejected before mounting (design
  * D-risk: miniz decompresses whole entries into memory). Directories are not
- * size-capped here. 256 MiB is far above the shipped samples. */
-#define EFX_DROP_MAX_ARCHIVE_BYTES (256u * 1024u * 1024u)
+ * size-capped here. The cap is shared with the standalone payload path
+ * (resource.h, ADR 0077). */
 
 static int usage(void) {
     fprintf(stderr,
             "usage:\n"
+            "  player                            run the embedded payload, if present\n"
             "  player <resource-root>            run a resource folder or zip\n"
             "  player --script <file> [--root <dir|zip>] [args...]\n"
             "                                    run a single script headless\n"
             "  player --repl [<root>]            interactive console (desktop)\n"
-            "  player --capture-frame <N> --capture-output <file> <resource-root>\n"
+            "  player --capture-frame <N> --capture-output <file> [<resource-root>]\n"
             "                                    render N frames, write PNG, exit (golden tests)\n");
     return 1;
 }
@@ -91,8 +93,9 @@ static char *path_dir(const char *path) {
 typedef struct {
     efx_runtime *rt;      /* NULL only mid-swap / after an unrecoverable failure */
     efx_resource *res;
-    char *root;           /* malloc'd current root path */
+    char *root;           /* malloc'd current root path (bookkeeping/label) */
     char *pending_root;   /* malloc'd validated root to swap to, or NULL */
+    uint8_t *payload;     /* malloc'd embedded payload backing a memory root */
     int swapping;         /* a swap is being processed */
     int exit_code;        /* recorded when the session ends without a runtime */
     /* test-only seam (ADR 0036): roots to swap through automatically */
@@ -115,7 +118,7 @@ static unsigned long long drop_max_archive_bytes(void) {
             return n;
         }
     }
-    return EFX_DROP_MAX_ARCHIVE_BYTES;
+    return EFX_RESOURCE_MAX_ARCHIVE_BYTES;
 }
 
 static int drop_check(const char *path) {
@@ -193,8 +196,11 @@ static int player_swap(efx_player_session *s) {
     efx_input_reset();
     efx_audio_stop_all();
 
-    /* 5. swap the resource root */
+    /* 5. swap the resource root; the embedded buffer may only be released
+       after its memory provider has been closed */
     efx_resource_close(s->res);
+    free(s->payload);
+    s->payload = NULL;
     s->res = new_res;
     free(s->root);
     s->root = next_root;
@@ -268,6 +274,23 @@ static int run_repl_mode(const char *root) {
     }
     int rc = efx_repl_run(res);
     efx_resource_close(res);
+    return rc;
+}
+
+/* REPL over an embedded payload: the memory provider borrows `payload`, which
+ * stays alive until efx_repl_run has shut the platform down. */
+static int run_repl_memory(uint8_t *payload, size_t size) {
+    int e = EFX_RESOURCE_OK;
+    efx_resource *res = efx_resource_open_memory(payload, size, &e);
+    if (!res) {
+        fprintf(stderr,
+                "player: embedded payload is not a readable zip archive\n");
+        free(payload);
+        return 1;
+    }
+    int rc = efx_repl_run(res);
+    efx_resource_close(res);
+    free(payload);
     return rc;
 }
 
@@ -388,28 +411,16 @@ static int on_init_root(void *ud) {
     return 0;
 }
 
-static int run_root_mode(const char *root, const efx_platform_capture *capture) {
-    if (!is_dir(root) && !is_file(root)) {
-        fprintf(stderr, "player: resource root is not a directory: %s\n", root);
-        return 1;
-    }
-    int rerr = EFX_RESOURCE_OK;
-    efx_resource *res = efx_resource_open(root, &rerr);
-    if (!res) {
-        fprintf(stderr, "player: cannot open resource root: %s\n", root);
-        return 1;
-    }
-    int eerr = EFX_RESOURCE_OK;
-    char *code = efx_resource_read_text(res, "main.js", &eerr);
-    if (!code) {
-        fprintf(stderr, "player: no main.js in resource root: %s\n", root);
-        efx_resource_close(res);
-        return 1;
-    }
+/* Shared session boot for an already-open provider. Takes ownership of `res`,
+ * `payload`, and `code` on every path. */
+static int run_root_session(const char *label, efx_resource *res,
+                            uint8_t *payload, char *code,
+                            const efx_platform_capture *capture) {
     efx_runtime *rt = efx_runtime_new(NULL, 0);
     if (!rt) {
         efx_resource_free(code);
         efx_resource_close(res);
+        free(payload);
         return 1;
     }
     efx_runtime_set_resource(rt, res);
@@ -423,7 +434,8 @@ static int run_root_mode(const char *root, const efx_platform_capture *capture) 
     memset(&session, 0, sizeof(session));
     session.rt = rt;
     session.res = res;
-    session.root = dupstr(root);
+    session.payload = payload;
+    session.root = dupstr(label);
     /* test-only seam (ADR 0036): a '|'-separated list of roots to swap through
        automatically so ctest can exercise repeated in-place swaps */
     const char *sim = getenv("EFX_SWAP_SIM_ROOTS");
@@ -479,7 +491,9 @@ static int run_root_mode(const char *root, const efx_platform_capture *capture) 
     efx_render_end_frame();
     efx_render_shutdown();
     efx_platform_shutdown();
+    /* close the provider before releasing the bytes it borrows */
     efx_resource_close(session.res);
+    free(session.payload);
     free(session.root);
     free(session.pending_root);
     for (int i = 0; i < session.swap_root_count; i++) {
@@ -487,6 +501,77 @@ static int run_root_mode(const char *root, const efx_platform_capture *capture) 
     }
     free(session.swap_roots);
     return exit_code;
+}
+
+static int run_root_mode(const char *root, const efx_platform_capture *capture) {
+    if (!is_dir(root) && !is_file(root)) {
+        fprintf(stderr, "player: resource root is not a directory: %s\n", root);
+        return 1;
+    }
+    int rerr = EFX_RESOURCE_OK;
+    efx_resource *res = efx_resource_open(root, &rerr);
+    if (!res) {
+        fprintf(stderr, "player: cannot open resource root: %s\n", root);
+        return 1;
+    }
+    int eerr = EFX_RESOURCE_OK;
+    char *code = efx_resource_read_text(res, "main.js", &eerr);
+    if (!code) {
+        fprintf(stderr, "player: no main.js in resource root: %s\n", root);
+        efx_resource_close(res);
+        return 1;
+    }
+    return run_root_session(root, res, NULL, code, capture);
+}
+
+/* Boot an embedded payload as the resource root. `payload` is owned here on
+ * every path. */
+static int run_embedded_mode(uint8_t *payload, size_t size,
+                             const efx_platform_capture *capture) {
+    int e = EFX_RESOURCE_OK;
+    efx_resource *res = efx_resource_open_memory(payload, size, &e);
+    if (!res) {
+        fprintf(stderr,
+                "player: embedded payload is not a readable zip archive\n");
+        free(payload);
+        return 1;
+    }
+    char *code = efx_resource_read_text(res, "main.js", &e);
+    if (!code) {
+        fprintf(stderr, "player: embedded payload has no readable main.js\n");
+        efx_resource_close(res);
+        free(payload);
+        return 1;
+    }
+    return run_root_session("<embedded>", res, payload, code, capture);
+}
+
+/* Load and validate the self-executable payload. Returns 1 with a malloc'd
+ * payload, 0 when there is none, or -1 after printing a diagnostic. */
+static int load_embedded_payload(uint8_t **out_data, size_t *out_size) {
+    *out_data = NULL;
+    *out_size = 0;
+    uint8_t *data = NULL;
+    size_t size = 0;
+    efx_payload_status status = efx_payload_self_read(&data, &size);
+    if (status == EFX_PAYLOAD_NONE) {
+        return 0;
+    }
+    if (status != EFX_PAYLOAD_OK) {
+        fprintf(stderr, "player: embedded payload is invalid: %s\n",
+                efx_payload_status_message(status));
+        return -1;
+    }
+    status = efx_payload_validate_archive(data, size);
+    if (status != EFX_PAYLOAD_OK) {
+        fprintf(stderr, "player: embedded payload is invalid: %s\n",
+                efx_payload_status_message(status));
+        free(data);
+        return -1;
+    }
+    *out_data = data;
+    *out_size = size;
+    return 1;
 }
 
 int efx_player_main(int argc, char **argv) {
@@ -501,7 +586,16 @@ int efx_player_main(int argc, char **argv) {
         return run_root_mode(drop_sim, NULL);
     }
     if (argc < 2) {
-        return usage();
+        uint8_t *payload = NULL;
+        size_t payload_size = 0;
+        int has_payload = load_embedded_payload(&payload, &payload_size);
+        if (has_payload < 0) {
+            return 1;
+        }
+        if (has_payload == 0) {
+            return usage();
+        }
+        return run_embedded_mode(payload, payload_size, NULL);
     }
     if (strcmp(argv[1], "--script") == 0 || strcmp(argv[1], "-s") == 0) {
         if (argc < 3) {
@@ -535,7 +629,19 @@ int efx_player_main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "--repl") == 0) {
         const char *root = (argc >= 3) ? argv[2] : NULL;
-        return run_repl_mode(root);
+        if (root) {
+            return run_repl_mode(root);
+        }
+        uint8_t *payload = NULL;
+        size_t payload_size = 0;
+        int has_payload = load_embedded_payload(&payload, &payload_size);
+        if (has_payload < 0) {
+            return 1;
+        }
+        if (has_payload == 0) {
+            return run_repl_mode(NULL);
+        }
+        return run_repl_memory(payload, payload_size);
     }
     /* capture flags must precede the resource root */
     efx_platform_capture capture;
@@ -566,7 +672,17 @@ int efx_player_main(int argc, char **argv) {
         return usage();
     }
     if (argi >= argc) {
-        return usage();
+        uint8_t *payload = NULL;
+        size_t payload_size = 0;
+        int has_payload = load_embedded_payload(&payload, &payload_size);
+        if (has_payload < 0) {
+            return 1;
+        }
+        if (has_payload == 0) {
+            return usage();
+        }
+        return run_embedded_mode(payload, payload_size,
+                                 capture.frame > 0 ? &capture : NULL);
     }
     return run_root_mode(argv[argi], capture.frame > 0 ? &capture : NULL);
 }

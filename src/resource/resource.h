@@ -21,11 +21,24 @@
 #define EFX_RESOURCE_ERR_IO 4        /* read/decode failure */
 #define EFX_RESOURCE_ERR_NOMEM 5
 
+/* Fixed stored-archive cap, shared by a dropped root and a standalone payload
+ * (ADR 0056/0077). Directories are not capped; miniz decompresses whole entries
+ * into memory, so this bounds the bytes the player reads at boot. */
+#define EFX_RESOURCE_MAX_ARCHIVE_BYTES (256u * 1024u * 1024u)
+
 typedef struct efx_resource efx_resource;
 
 /* Opens a root: a directory, or a .zip archive file. Returns NULL on failure
  * and, when err is non-NULL, sets *err to an EFX_RESOURCE_ERR_*. */
 efx_resource *efx_resource_open(const char *root, int *err);
+
+/* Opens a zip archive that already resides in caller-provided memory (the
+ * standalone payload path, ADR 0077). The provider borrows `data`: it does not
+ * copy, modify, or free it, and `data` must stay valid and unchanged until
+ * efx_resource_close. Returns NULL with EFX_RESOURCE_ERR_OPEN for NULL/empty
+ * or invalid archives, and EFX_RESOURCE_ERR_NOMEM on allocation failure. */
+efx_resource *efx_resource_open_memory(const uint8_t *data, size_t size,
+                                       int *err);
 
 /* Releases the provider. NULL safe. */
 void efx_resource_close(efx_resource *r);
