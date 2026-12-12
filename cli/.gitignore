@@ -1,0 +1,8 @@
+node_modules/
+dist/
+efx.d.ts
+web/player_web.js
+web/player_web.wasm
+web/player_web.data
+.tmp/
+*.tmp

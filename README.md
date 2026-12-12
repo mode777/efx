@@ -67,6 +67,26 @@ at [`/api`](https://mode777.github.io/efx/api/).
   and run the `player` binary.
 - **From source:** see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+### Developer CLI (optional)
+
+The `efx-cli` npm package is an independent development tool: it scaffolds a
+project, runs it with the native player, previews it in the browser, packs a
+reproducible archive, and exports standalone artifacts. It is never required
+to run a player or a game.
+
+```sh
+npx efx-cli new my-game
+cd my-game
+npm install
+npm start          # native player
+npm run web        # browser preview
+npm run export     # standalone artifacts
+```
+
+See [`cli/README.md`](cli/README.md) for the command reference and project
+layout. The player binaries themselves are also published through npm as the
+`efx-player-<os>-<arch>` packages the CLI consumes.
+
 ## Your first game
 
 A game is a **resource root**: a folder (or a zip archive) containing a

@@ -73,6 +73,26 @@ at [`/api`](https://mode777.github.io/efx/api/).
   and run the `player` binary.
 - **From source:** see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+### Developer CLI (optional)
+
+The `efx-cli` npm package is an independent development tool: it scaffolds a
+project, runs it with the native player, previews it in the browser, packs a
+reproducible archive, and exports standalone artifacts. It is never required
+to run a player or a game.
+
+```sh
+npx efx-cli new my-game
+cd my-game
+npm install
+npm start          # native player
+npm run web        # browser preview
+npm run export     # standalone artifacts
+```
+
+See [`cli/README.md`](cli/README.md) for the command reference and project
+layout. The player binaries themselves are also published through npm as the
+`efx-player-<os>-<arch>` packages the CLI consumes.
+
 ## Your first game
 
 A game is a **resource root**: a folder (or a zip archive) containing a
@@ -1606,6 +1626,10 @@ is tracked (it ignores the rest), so a fresh clone has the directory.
   catalog is generated from `tests/goldens/` + `gallery/samples/curated/` by
   `gallery/scripts/gen-catalog.mjs` (embedding contract ADR 0030, sample
   layout ADR 0044).
+- `cli/` is the independent `efx-cli` npm development tool (Node, ADR 0078):
+  it scaffolds/runs/previews/packs/exports projects by consuming published
+  `efx-player-<os>-<arch>` runtimes and the ADR 0077 payload format; it never
+  links the engine and is never required to run a game. See `cli/README.md`.
 - `docs/api/` is **auto-generated — never edit its files by hand**: rendered
   from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`
   (`docs:check` fails on drift). That run also emits the compact
@@ -1734,6 +1758,7 @@ directory holds only what stays true after a change is archived.
 | [0075](0075-2d-strokes-use-a-miter-tessellator.md) | Accepted | 2D strokes are one in-house NanoVG-style miter tessellator feeding the tier-1 triangle batch (no new shader/resource): modal `mode: 'line'`, centered widths, miter/bevel joins with limit 4 and inner bevels, butt/square caps, and open `drawLine`; raylib rejected as a reference and round joins/caps stay additive |
 | [0076](0076-animation-libraries-and-bone-queries.md) | Accepted (amends ADR 0017/0033's script-opacity constraints) | The glTF container is explicit (`GltfDocument`), external `AnimationLibrary` clips bind by bone name and copy into default/named mesh slots with Godot-style `'lib/clip'` addressing, joint names survive import, and `jointMatrix`/`skinMatrix` make rigid attachments script-composable; skeletons stay implicit and there is no playback state |
 | [0077](0077-standalone-payload-artifacts.md) | Accepted (amends ADR 0007's no-root boot/`--repl` clause) | A standalone game is a prebuilt player plus the game zip and a 24-byte footer, mounted from memory at no-argument boot; the pure decoder and `efx_resource_open_memory` are portable, the self-reader is desktop-only, and `efx_pack` deterministically writes the Windows/Linux/macOS artifact shapes (no launcher, temp files, signing, or cross-compilation) |
+| [0078](0078-cli-and-npm-distribution.md) | Accepted (amends ADR 0023's release surface; clarifies ADR 0008) | The optional `efx-cli` is an independent Node package with its own version; it consumes npm-published `efx-player-<os>-<arch>` runtimes and the versioned ADR 0077 payload format, never links the engine, mirrors the 24-byte footer in JS with drift guards, and exports prebuilt bytes without compiling or signing |
 
 ## Adding a decision
 

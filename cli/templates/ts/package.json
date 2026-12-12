@@ -1,0 +1,16 @@
+{
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "efx run",
+    "web": "efx run --web",
+    "pack": "efx pack",
+    "export": "efx export --platform all"
+  },
+  "devDependencies": {
+    "efx-cli": "^{{cliVersion}}",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "efx-cli",
+  "version": "0.1.0",
+  "description": "EFX development CLI: scaffold, run, preview, pack, and export EFX games",
+  "type": "module",
+  "bin": {
+    "efx": "./bin/efx.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "templates",
+    "web",
+    "efx.d.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "stage:types": "node scripts/stage-types.mjs",
+    "stage:web": "node scripts/prepare-web.mjs",
+    "stage": "node scripts/stage-packages.mjs",
+    "check:packages": "node scripts/check-packages.mjs",
+    "prepack": "node scripts/stage-types.mjs"
+  },
+  "keywords": [
+    "efx",
+    "game-engine",
+    "cli"
+  ],
+  "homepage": "https://github.com/mode777/efx",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mode777/efx.git",
+    "directory": "cli"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  },
+  "efx": {
+    "playerVersion": "0.0.0",
+    "targets": []
+  }
+}
