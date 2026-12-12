@@ -267,9 +267,12 @@ int efx_repl_run(struct efx_resource *resource) {
     hooks.on_init = repl_init;
     hooks.on_frame = repl_on_frame;
     hooks.on_files_dropped = NULL;
-    efx_platform_run(&desc, hooks);
+    int platform_code = efx_platform_run(&desc, hooks);
 
     int exit_code = efx_player_exit_code(rt);
+    if (platform_code != 0) {
+        exit_code = platform_code;
+    }
     efx_runtime_destroy(rt);
     efx_render_end_frame();
     efx_render_shutdown();

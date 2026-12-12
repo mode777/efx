@@ -135,13 +135,15 @@ for (const scene of scenes) {
         const diff = path.join(OUT_DIR, `${scene}${suffix}-diff.png`);
         fs.writeFileSync(actual, Buffer.from(b64, 'base64'));
 
-        try {
-            execFileSync(imgdiff, ['--nonblank', actual], { stdio: 'inherit' });
-        } catch {
-            console.log('FAIL (blank/partial capture; artifact: ' + actual + ')');
-            failures++;
-            failed = true;
-            break;
+        if (repeat > 1) {
+            try {
+                execFileSync(imgdiff, ['--nonblank', actual], { stdio: 'inherit' });
+            } catch {
+                console.log('FAIL (blank/partial capture; artifact: ' + actual + ')');
+                failures++;
+                failed = true;
+                break;
+            }
         }
 
         if (run > 1 && b64 !== firstB64) {

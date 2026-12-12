@@ -12,6 +12,7 @@
 #endif
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(__APPLE__)
@@ -266,9 +267,30 @@ static void efx_init_cb(void) {
     }
 }
 
+/* B2: a capture that cannot be produced is a failed run, not a silent
+ * success. On macOS the AppKit loop terminates the process instead of
+ * returning from sapp_run, so mirror the hook-quit path. */
+static void efx_capture_abort(const char *message) {
+    if (message) {
+        fprintf(stderr, "%s\n", message);
+        fflush(stderr);
+    }
+    efx_platform_set_exit_code(1);
+#if defined(__APPLE__)
+    _exit(1);
+#else
+    sapp_quit();
+#endif
+}
+
 static void efx_frame_cb(void) {
     g_frame++;
-    double dt = (g_frame == 1) ? 0.0 : sapp_frame_duration();
+    /* B2: capture mode uses a fixed frame duration so script-visible time,
+       particles, and video playheads do not inherit wall-clock pacing. */
+    double dt = (g_frame == 1)
+                    ? 0.0
+                    : (g_capture.frame > 0 ? 1.0 / 60.0
+                                           : sapp_frame_duration());
     efx_input_set_window(sapp_width(), sapp_height(), sapp_dpi_scale());
     /* publish the current 2D frame to the input mapping before events for
        this frame are dispatched (frame-space pointer, script-api-ergonomics) */
@@ -309,30 +331,49 @@ static void efx_frame_cb(void) {
 #if defined(__EMSCRIPTEN__)
     if (g_capture.frame > 0 && g_frame >= g_capture.frame) {
         /* web: read back via canvas.toDataURL (native glReadPixels from the
-           default framebuffer crashes headless shells with SwiftShader) */
-        EM_ASM({
+           default framebuffer crashes headless shells with SwiftShader).
+           B2: publish only a complete capture and leave a sentinel on
+           failure, so the driver cannot mistake it for a slow capture. */
+        int ok = EM_ASM_INT({
             try {
-                const url = document.getElementById('canvas').toDataURL('image/png');
+                const canvas = document.getElementById('canvas');
+                if (!canvas) {
+                    throw new Error('capture canvas is missing');
+                }
+                const url = canvas.toDataURL('image/png');
+                if (!url || url.indexOf(',') < 0) {
+                    throw new Error('capture canvas returned no PNG data');
+                }
                 Module['webGoldenCapture'] = url.substring(url.indexOf(',') + 1);
+                return 1;
             } catch (e) {
+                Module['webGoldenError'] = String((e && e.message) || e);
                 console.error('golden capture export failed:', e);
+                return 0;
             }
         });
+        if (!ok) {
+            efx_capture_abort("player: capture export failed");
+            return;
+        }
         sapp_quit();
     }
 #else
     if (g_capture.frame > 0 && g_frame >= g_capture.frame) {
         uint8_t *px = NULL;
         int w = 0, h = 0;
-        if (efx_capture_read_rgba(&px, &w, &h) == 0) {
-            if (efx_capture_write_png(g_capture.output, w, h, px) != 0) {
-                fprintf(stderr, "player: capture PNG write failed: %s\n", g_capture.output);
-                fflush(stderr);
-            }
-            free(px);
-        } else {
-            fprintf(stderr, "player: capture readback failed\n");
-            fflush(stderr);
+        if (efx_capture_read_rgba(&px, &w, &h) != 0) {
+            efx_capture_abort("player: capture readback failed");
+            return;
+        }
+        int write_rc = efx_capture_write_png(g_capture.output, w, h, px);
+        free(px);
+        if (write_rc != 0) {
+            char message[512];
+            snprintf(message, sizeof(message),
+                     "player: capture PNG write failed: %s", g_capture.output);
+            efx_capture_abort(message);
+            return;
         }
         sapp_quit();
     }
@@ -409,7 +450,7 @@ int efx_platform_run(const efx_platform_desc *desc, efx_frame_hooks hooks) {
     d.html5.bubble_mouse_events = true;
 #endif
     sapp_run(&d);
-    return 0;
+    return g_exit_code;
 }
 
 void efx_platform_shutdown(void) {

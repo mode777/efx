@@ -252,6 +252,9 @@ EMSCRIPTEN_KEEPALIVE void efx_web_start_loop(void) {
     hooks.on_init = web_on_init;
     hooks.on_frame = web_frame;
     hooks.on_files_dropped = NULL; /* web drops are handled by the boot JS */
-    efx_platform_run(&desc, hooks);
+    int code = efx_platform_run(&desc, hooks);
+    if (code != 0) {
+        efx_web_publish_exit(code);
+    }
 }
 
