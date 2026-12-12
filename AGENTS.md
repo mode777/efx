@@ -21,7 +21,11 @@ it modifies or creates, or sets `skip_specs: true` for docs/tooling changes.
 > `gltf-document`) covers external clip libraries, explicit glTF documents, and
 > joint/skin matrix queries; see ADR 0076 and `docs/js-api.md`. F16
 > (`standalone-export`) appends a versioned payload to a prebuilt player and
-> boots it with no arguments; see ADR 0077.
+> boots it with no arguments; see ADR 0077. Post-F14 work follows the same
+> spec's bug-first backlog: B1 (2D/3D draw-order and glyph-atlas corruption)
+> and B2 (non-deterministic `--capture-frame`) are open P0 blockers, and
+> F17–F20 may not be proposed, approved, scheduled, or started until both pass
+> their four-target regression gates; see ADR 0079.
 
 ## Local scratch
 
