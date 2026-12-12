@@ -102,17 +102,20 @@ means every requested suite passed.
   script's sync step (fetch + hard reset to the verified SHA) makes that
   harmless.
 - **Adding or changing a golden requires a server-side capture** (f2c,
-  2026-09). A scene's test only activates once `golden.png` is committed,
-  and the web golden driver fails on scenes whose PNG is missing — but
-  captures need llvmpipe, which only exists here. `verify_remote.py` has
-  no capture suite, so the flow is: push the branch without the new PNG →
+  2026-09). A scene's test only activates once `golden.png` is committed, and
+  the web golden driver skips scenes whose PNG is missing (so a
+  determinism-only scene can exist before its golden) — but captures need
+  llvmpipe, which only exists here. `verify_remote.py` has no capture suite,
+  so the flow is: push the branch without the new PNG →
   over SSH: sync the checkout to the pushed SHA, build the native player,
   capture, SFTP the PNG into the repo, commit, push — and only then
   `verify_remote.py all`.
   - **Capture to a scratch path, not the tracked file.**
     `xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./build/player
-    --capture-frame 2 --capture-output /tmp/<scene>.png tests/goldens/<scene>`
-    then SFTP `/tmp/<scene>.png` back. Writing straight into
+    --capture-frame <frame> --capture-output /tmp/<scene>.png
+    tests/goldens/<scene>` then SFTP `/tmp/<scene>.png` back. The frame is the
+    scene's configured capture frame (default 2; `capture_dt` uses 6 so the
+    fixed clock accumulates). Writing straight into
     `tests/goldens/<scene>/golden.png` leaves the remote checkout dirty,
     and the next `verify_remote.py` sync aborts with *"Your local changes
     would be overwritten by checkout"*. If that happens, clean up with
