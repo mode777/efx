@@ -3,9 +3,12 @@
  * Emscripten golden-image driver (ADR 0020 / design D9):
  *  - serves the capture build over http,
  *  - loads player_web_golden.js in pinned headless Chrome (SwiftShader WebGL),
- *  - for each golden scene: callMain(['--capture-frame','2',...]), waits for
- *    the MEMFS capture, pulls it out as base64,
- *  - compares with the native efx_imgdiff binary against the committed golden.
+ *  - for each golden scene: loads it, waits for the capture frame (2 by
+ *    default, selected by ?frame=), pulls the MEMFS capture out as base64,
+ *  - compares with the native efx_imgdiff binary against the committed golden,
+ *  - B2: determinism scenes are captured five times; every run must be
+ *    non-blank and byte-identical to the first, and golden-matching when a
+ *    golden is committed. Scenes without a golden yet are skipped.
  *
  * Usage: node tools/run_web_goldens.mjs
  * Env:   CHROME_PATH (optional path to a chrome binary)
@@ -63,42 +66,109 @@ async function beginFrame() {
     }
 }
 
+// B2 determinism scenes: captured five times on every target. The time-driven
+// scene is captured at frame 6 so the fixed capture clock accumulates five
+// 1/60 steps before the readback.
+const DETERMINISM_SCENES = new Set([
+    'text_basic',
+    'skin_pose',
+    'particles',
+    'render_order_glyph',
+    'capture_dt',
+]);
+const SCENE_FRAMES = { capture_dt: 6 };
+const DET_RUNS = 5;
+
+const imgdiff = path.join(NATIVE_BUILD, 'tests', 'efx_imgdiff');
+
+async function captureOnce(scene, frame) {
+    await page.goto(`http://localhost:${PORT}/?scene=${scene}&frame=${frame}`, { waitUntil: 'load' });
+    // headless shell fires rAF only inside explicit BeginFrames, so the
+    // driver drives the frame loop until the capture (or an error) appears
+    let b64 = null;
+    let err = null;
+    for (let i = 0; i < 60 && !b64 && !err; i++) {
+        const state = await page.evaluate(() => ({
+            b64: window.Module?.['webGoldenCapture'] ?? null,
+            err: window.Module?.['webGoldenError'] ?? null,
+        }));
+        b64 = state.b64;
+        err = state.err;
+        if (!b64 && !err) {
+            await beginFrame();
+        }
+    }
+    return { b64, err };
+}
+
 let failures = 0;
 for (const scene of scenes) {
-    // B1 repeated-run gate: the interleaved 2D/3D scene captures five times
-    // per target; every run must match the committed golden.
-    const repeat = scene === 'render_order_glyph' ? 5 : 1;
+    const repeat = DETERMINISM_SCENES.has(scene) ? DET_RUNS : 1;
+    const frame = SCENE_FRAMES[scene] ?? 2;
+    const golden = path.join(SCENES_DIR, scene, 'golden.png');
+    const haveGolden = fs.existsSync(golden);
+    if (!haveGolden && repeat === 1) {
+        console.log(`golden_web/${scene}: no golden.png yet, skipping golden comparison`);
+        continue;
+    }
+
+    let firstB64 = null;
+    let failed = false;
     for (let run = 1; run <= repeat; run++) {
         const label = repeat > 1 ? ` run ${run}/${repeat}` : '';
         process.stdout.write(`golden_web/${scene}${label}: `);
-        await page.goto(`http://localhost:${PORT}/?scene=${scene}`, { waitUntil: 'load' });
-        // headless shell fires rAF only inside explicit BeginFrames, so the
-        // driver drives the frame loop until the capture appears (frame 2)
-        let b64 = null;
-        for (let i = 0; i < 60 && !b64; i++) {
-            b64 = await page.evaluate(() => window.Module?.['webGoldenCapture'] ?? null);
-            if (!b64) {
-                await beginFrame();
-            }
+        const { b64, err } = await captureOnce(scene, frame);
+        if (err) {
+            console.log('FAIL (capture error: ' + err + ')');
+            failures++;
+            failed = true;
+            break;
         }
         if (!b64) {
             console.log('FAIL (capture timed out)');
             failures++;
+            failed = true;
             break;
         }
         const suffix = repeat > 1 ? `-run${run}` : '-actual';
         const actual = path.join(OUT_DIR, `${scene}${suffix}.png`);
         const diff = path.join(OUT_DIR, `${scene}${suffix}-diff.png`);
         fs.writeFileSync(actual, Buffer.from(b64, 'base64'));
-        const imgdiff = path.join(NATIVE_BUILD, 'tests', 'efx_imgdiff');
+
         try {
-            execFileSync(imgdiff, [actual, path.join(SCENES_DIR, scene, 'golden.png'), diff], { stdio: 'inherit' });
-            console.log('PASS');
+            execFileSync(imgdiff, ['--nonblank', actual], { stdio: 'inherit' });
         } catch {
-            console.log('FAIL (mismatch; diff: ' + diff + ')');
+            console.log('FAIL (blank/partial capture; artifact: ' + actual + ')');
             failures++;
+            failed = true;
             break;
         }
+
+        if (run > 1 && b64 !== firstB64) {
+            console.log('FAIL (capture differs from run 1; artifacts: ' +
+                path.join(OUT_DIR, `${scene}-run1.png`) + ' ' + actual + ')');
+            failures++;
+            failed = true;
+            break;
+        }
+        if (run === 1) {
+            firstB64 = b64;
+        }
+
+        if (haveGolden) {
+            try {
+                execFileSync(imgdiff, [actual, golden, diff], { stdio: 'inherit' });
+            } catch {
+                console.log('FAIL (mismatch; diff: ' + diff + ')');
+                failures++;
+                failed = true;
+                break;
+            }
+        }
+        console.log('PASS');
+    }
+    if (failed) {
+        continue;
     }
 }
 
