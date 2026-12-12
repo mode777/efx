@@ -5,6 +5,13 @@ scripting layer. It targets PS2-era graphics and is deliberately small: one
 global `efx` object, no imports, no setup, and no browser or Node APIs. Game
 scripts run unchanged on Windows, Linux, macOS, and the browser.
 
+Agent-friendly views: the
+[cheatsheet](https://mode777.github.io/efx/docs/api/cheatsheet.md) lists the
+whole surface on one page, the
+[machine-readable index](https://mode777.github.io/efx/docs/api/index.json)
+has every signature, and [llms.txt](https://mode777.github.io/efx/llms.txt)
+maps the project.
+
 ## Start with `efx`
 
 Everything lives on the single global {@link efx}. It exposes the runtime
