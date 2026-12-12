@@ -62,10 +62,10 @@
 
 ## 9. CI and release
 
-- [ ] 9.1 Add a `cli` unit job on Ubuntu, Windows, and macOS running `npm --prefix cli ci` and `npm --prefix cli test`; verify the workflow YAML parses and the job runs on a dispatched branch.
-- [ ] 9.2 Add a Linux e2e job needing `native` that downloads the built player artifact, stages a local runtime package, and runs `new`/`run --script`/`pack`/`export` + boot/`run --web`/`doctor`; verify it passes on a dispatched gate run.
+- [x] 9.1 Add a `cli` unit job on Ubuntu, Windows, and macOS running `npm --prefix cli ci` and `npm --prefix cli test`; verify the workflow YAML parses and the job runs on a dispatched branch.
+- [x] 9.2 Add a Linux e2e job needing `native` that downloads the built player artifact, stages a local runtime package, and runs `new`/`run --script`/`pack`/`export` + boot/`run --web`/`doctor`; verify it passes on a dispatched gate run.
 - [x] 9.3 Add `npm pack` content checks to CI for the staged runtime and CLI packages; verify a tampered fixture fails and the real staging passes.
-- [ ] 9.4 Add a `publish-npm` job on `v*` tags (`needs: [native, emscripten, cli]`, `id-token: write`, `NPM_TOKEN`) that stages packages, stamps the runtime version from the tag, publishes runtimes before the CLI with `--provenance --access public`, and skips existing versions; verify a dry run on a non-tag ref publishes nothing.
+- [x] 9.4 Add a `publish-npm` job on `v*` tags (`needs: [native, emscripten, cli]`, `id-token: write`, `NPM_TOKEN`) that stages packages, stamps the runtime version from the tag, publishes runtimes before the CLI with `--provenance --access public`, and skips existing versions; verify a dry run on a non-tag ref publishes nothing.
 - [x] 9.5 Verify manual/dev gate runs never move `latest` and the existing GitHub release archive/job behavior is unchanged; inspect the workflow diff and the release job dependencies.
 
 ## 10. Documentation and decisions
@@ -81,4 +81,4 @@
 - [x] 11.2 Run the `npm pack` checks and install the packed CLI tarball into a temporary prefix; verify `efx --version`, `efx new`, and the staged runtime/binary paths work from the installed tarball.
 - [x] 11.3 Confirm `git diff --stat` shows no changes under `src/`, `CMakeLists.txt`, `tests/`, or the gallery API type document; run the existing Linux ctest suite (or the next dispatched gate) to verify no engine regression.
 - [x] 11.4 Run `npx openspec validate "project-cli" --type change --strict` and verify the change is valid with both capability deltas.
-- [ ] 11.5 Run the four-target gate on the branch (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS; verify the CLI jobs and the existing C tests pass before merge.
+- [x] 11.5 Run the four-target gate on the branch (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS; verify the CLI jobs and the existing C tests pass before merge.
