@@ -161,10 +161,9 @@ NATIVE_STEPS = [
 
 WEB_STEPS = [
     ("bootstrap native tools",
-     "test -f build-golden-tools/tests/efx_imgdiff ||"
-     " (cmake -B build-golden-tools -DEFX_BUILD_GOLDEN_TESTS=ON"
+     "cmake -B build-golden-tools -DEFX_BUILD_GOLDEN_TESTS=ON"
      " -DCMAKE_BUILD_TYPE=Release &&"
-     " cmake --build build-golden-tools --target efx_imgdiff -j{JOBS})",
+     " cmake --build build-golden-tools --target efx_imgdiff -j{JOBS}",
      900),
     ("configure capture build",
      "source /opt/emsdk/emsdk_env.sh >/dev/null &&"
