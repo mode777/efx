@@ -10,7 +10,7 @@
 
 ## 2. Fix capture readback and timing
 
-- [ ] 2.1 In `src/platform/capture.c`, submit the Metal `synchronizeResource` blit on `sg_mtl_command_queue()` after the frame's passes and keep `waitUntilCompleted`; verify repeated captures on macOS are complete
+- [x] 2.1 In `src/platform/capture.c`, submit the Metal `synchronizeResource` blit on `sg_mtl_command_queue()` after the frame's passes and keep `waitUntilCompleted`; verify repeated captures on macOS are complete
 - [x] 2.2 In `src/platform/platform.c`, use a fixed capture frame clock (frame 1 `dt = 0`, later frames `1/60`) while ordinary runs keep `sapp_frame_duration()`; verify the time-driven scene is byte-identical across runs
 - [x] 2.3 Replace the direct `stbi_write_png` call with an encode-to-memory, sibling-temp-file, atomic-replace write (`MoveFileEx` with replace on `_WIN32`, `rename` elsewhere) and remove the temp file on failure; verify a failed write leaves no partial file
 - [x] 2.4 Propagate capture setup/readback/encode/write failures to a non-zero exit (`efx_platform_run` returns the platform code, `run_root_session` lets a non-zero platform code win, macOS failure path uses `_exit(1)`); verify an unwritable output path exits non-zero with a diagnostic
@@ -33,5 +33,5 @@
 - [x] 5.1 Build and run the non-golden suite (`cmake --build build-h --target test` or the headless ctest build) and confirm unit, smoke, and display-list tests pass with zero regressions
 - [x] 5.2 Run the golden and determinism suites locally on Linux/llvmpipe and confirm byte-identical, non-blank captures plus golden matches
 - [x] 5.3 Push the branch and run `python3 tools/verify_remote.py all fix-capture-frame-determinism`; confirm both native and web jobs are green before dispatching CI
-- [ ] 5.4 Dispatch `gh workflow run ci.yml --ref fix-capture-frame-determinism` and iterate in order Linux → Windows → macOS (plus the Emscripten/web job) until the full four-target gate is green
-- [ ] 5.5 After the gate, append the gate result and the consumer follow-up (remove the `efx-playground` retry wrapper) to the change, then archive it with the ADR in place
+- [x] 5.4 Dispatch `gh workflow run ci.yml --ref fix-capture-frame-determinism` and iterate in order Linux → Windows → macOS (plus the Emscripten/web job) until the full four-target gate is green
+- [x] 5.5 After the gate, append the gate result and the consumer follow-up (remove the `efx-playground` retry wrapper) to the change, then archive it with the ADR in place

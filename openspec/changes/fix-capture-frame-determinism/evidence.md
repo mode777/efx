@@ -67,5 +67,22 @@ verified by the post-fix macOS gate (below).
 
 ## Post-fix gate
 
-To be filled in after the `fix-capture-frame-determinism` gate run
-(`gh workflow run ci.yml --ref fix-capture-frame-determinism`).
+`gh workflow run ci.yml --ref fix-capture-frame-determinism` run `49035299506`
+(all jobs success):
+
+- `build+test (ubuntu-latest)` — green, including `golden_capture_dt` and all
+  five `capture_determinism_*` tests.
+- `build+test (windows-latest)` — green.
+- `build+test (macos-latest)` — green (the Metal queue/readback path).
+- `build+test (emscripten)` — green.
+- `golden tests (emscripten / headless chrome)` — green, including
+  `capture_dt` five byte-identical, non-blank, golden-matching runs.
+- `docs (generated reference + agent views)` — green.
+- `cli unit` on all three desktop targets and `cli e2e (linux)` — green.
+
+## Consumer follow-up
+
+The `efx-playground` retry wrapper around its capture calls can be removed now
+that the four-target gate is green. That repository is not modified by this
+change; the engine no longer accepts the wrapper as the resolution (ADR 0079).
+
