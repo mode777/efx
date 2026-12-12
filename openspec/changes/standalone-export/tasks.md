@@ -1,0 +1,49 @@
+# Tasks
+
+## 1. Payload envelope and decoder
+
+- [x] 1.1 Move the default 256 MiB archive cap into `src/resource/resource.h` as `EFX_RESOURCE_MAX_ARCHIVE_BYTES` and use it for the dropped-root check in `src/player/player.c` (keeping the `EFX_DROP_MAX_BYTES` test override); verify an oversized drop still fails via `ctest -R smoke_drop_oversized` and the default build is unchanged.
+- [x] 1.2 Add `src/resource/payload.{c,h}` with the `efx_payload_status` enum, the `efx_payload` offset/size/version/flags struct, explicit little-endian readers, the no-payload/plausible-v1 detection heuristic, and `efx_payload_decode_footer` covering magic, version, flags, zero size, cap, offset, range, and overflow; verify it compiles in a headless build with `-Wall -Wextra -Werror`.
+- [x] 1.3 Add `efx_payload_validate_archive` using `mz_zip_reader_init_mem`, `mz_zip_reader_locate_file`, and `file_stat` to require a non-directory, unencrypted `main.js`, then drain that entry through `mz_zip_reader_extract_to_callback` with a discard callback so the stream and CRC are proven readable; add `efx_payload_status_message` with one diagnostic text per status. Verify a valid zip, a non-zip buffer, a zip without `main.js`, and an entry with corrupted compressed bytes are classified correctly in the unit suite added in 2.2.
+- [x] 1.4 Add `src/resource/payload.c` to `EFX_RESOURCE_SOURCES` (and the needed miniz include path) so it is part of `efx_core` on desktop and Emscripten; verify `cmake -B build -DEFX_HEADLESS=ON && cmake --build build --target efx_core` succeeds natively and the Emscripten build compiles the same source on the verification server in 7.2.
+
+## 2. Memory-backed resource root and unit tests
+
+- [x] 2.1 Implement `efx_resource_open_memory(const uint8_t *data, size_t size, int *err)` in `src/resource/resource.c` and declare it in `resource.h`: allocate the same provider, set `is_zip`/a new `is_memory`, call `mz_zip_reader_init_mem`, reuse `zip_read` and `path_is_safe`, and never copy, mutate, or free the caller buffer; verify a valid zip reads `main.js`, an invalid range returns `EFX_RESOURCE_ERR_OPEN`, and close leaves the buffer untouched.
+- [x] 2.2 Add `tests/unit/payload_tests.c` using synthetic 24-byte footers and configure-time-embedded fixture zips (`tests/fixtures/root_zip.zip` for a valid game, `tests/fixtures/resource/pack.zip` for a zip without `main.js`, and arbitrary bytes for a non-zip): cover valid, no trailer, damaged magic, version 2, nonzero flags, zero size, over-cap, truncated, offset/range overflow, non-zip, missing `main.js`, memory-root reads, borrowed lifetime, path safety, and NULL/zero inputs via `EFX_CASE` entries; verify the cases fail for the wrong status and pass against the implementation.
+- [x] 2.3 Register `efx_payload_tests` with `efx_add_test_exe` (sources `src/resource/payload.c`, `src/resource/resource.c`, `tests/unit/payload_tests.c`; lib `efx_miniz`; fixture header generated with `file(READ ... HEX)`) and register its cases with `efx_register_unit_cases`; verify `ctest -R payload_tests` passes natively and the same target is present in the Emscripten build.
+
+## 3. Player boot, precedence, and lifetime
+
+- [x] 3.1 Add `src/player/payload_self.{c,h}` with a desktop-only `#if !defined(__EMSCRIPTEN__)` self-reader: resolve the executable (Linux `/proc/self/exe`, macOS `_NSGetExecutablePath`, Windows `GetModuleFileNameW`/`_wfopen`), read only the last 24 bytes, decode the footer, then read only the payload region into a malloc'd buffer with 64-bit seeks; verify an unreadable self-file reads as no payload and a valid footer with a short payload read returns an I/O error.
+- [x] 3.2 Refactor `run_root_mode` in `src/player/player.c` to accept an already-open provider plus an optional owned payload buffer (or a small boot-source struct) instead of opening the path itself, preserving "provider and `main.js` are read before `efx_platform_run`" and evaluation in `on_init_root`; verify an explicit-root run is unchanged and an embedded source uses a bookkeeping root label.
+- [x] 3.3 Implement payload fallback in `efx_player_main`: no arguments tries the payload before usage; `--repl` with no root prefers the payload; `--capture-frame` with no positional root may use the payload; explicit positional roots and `--script` never inspect the payload; `EFX_DROP_SIM_ROOT` and `EFX_SWAP_SIM_ROOTS` keep their current precedence; verify each branch with the end-to-end cases in 5.3.
+- [x] 3.4 Map every payload failure (bad magic, version, flags, size, limit, range, invalid archive, missing entry, I/O, OOM) to a clear stderr diagnostic prefixed as an embedded payload error and exit code 1, never the usage message, only in runs that inspect the payload; verify a corrupt artifact prints the diagnostic and exits non-zero while `smoke_no_args` on a plain player still prints usage.
+- [x] 3.5 Free the payload buffer only after the memory provider is closed at teardown and in `player_swap`, leaving both untouched when a swap preflight fails; verify the embedded-to-dropped transition through `EFX_SWAP_SIM_ROOTS` in the end-to-end suite without a crash or use-after-free under the existing sanitizer/CI runs.
+
+## 4. Deterministic packager
+
+- [x] 4.1 Add `tools/pack_standalone.c` and an `efx_pack` CMake target (built when `NOT EMSCRIPTEN`, linking `payload.c` + `efx_miniz`): parse `--player`, `--game`, `--name`, `--platform`, `--out`, validate the player exists and the game zip contains `main.js` and is within the cap, restrict the name to `[A-Za-z0-9._-]+`, and write the player bytes, zip bytes, and little-endian footer; verify a Linux pack boots the fixture game and invalid inputs produce diagnostics and no artifact.
+- [ ] 4.2 Add the macOS branch: create `<out>/<name>.app/Contents/MacOS`, copy the packed player to `<name>`, write the fixed `Info.plist` (`CFBundleExecutable`/`CFBundleName`, `org.efx.<name>`, `APPL`, versions, high-resolution flag), and set executable/directory permissions on POSIX; verify the bundle layout and plist contents byte-for-byte and that the packed inner binary launches on the macOS gate.
+- [x] 4.3 Verify determinism by packing the same player, zip, name, and platform twice and byte-comparing the outputs (and comparing bundle file lists/contents); verify the Windows `.exe`, Linux extensionless `0755`, and macOS `.app` output names are exactly as specified.
+
+## 5. End-to-end artifact tests
+
+- [x] 5.1 Add the desktop test-only `tests/standalone_fixture.c` tool that copies the built player and emits an artifact in modes `valid`, `bad-magic`, `bad-version`, `bad-flags`, `bad-size`, `truncated`, `not-zip`, and `no-main-js`, and build it only for `NOT EMSCRIPTEN AND NOT EFX_HEADLESS`; verify each corrupt mode produces the intended footer/region while `valid` matches `efx_pack`.
+- [x] 5.2 Add `tests/run_standalone.cmake` to prepare an artifact in `${CMAKE_BINARY_DIR}/standalone/<test>/`, execute the artifact with a supplied argument line/input file, and assert exit code, stdout regex, and stderr regex the way `tests/run_test.cmake` does; verify a deliberately failing expectation reports the command output.
+- [x] 5.3 Register display-capable end-to-end tests: `standalone_boot` (no args runs the embedded marker), `standalone_explicit_root` (explicit fixture root wins), `standalone_script_ignores_payload` (`--script` loads its own root), `standalone_repl` (piped session starts the embedded entry), `standalone_capture` (no positional root captures the embedded scene), and corrupt-payload cases for footer and archive failures; verify `ctest -R standalone` passes on the native build.
+- [x] 5.4 Add an embedded-to-dropped/shared-swap case using `EFX_SWAP_SIM_ROOTS` (and keep the `EFX_DROP_SIM_ROOT` cases) to prove the payload buffer lifetime across a swap; verify the swapped game's markers appear and the process exits 0.
+- [x] 5.5 Run `ctest -R 'smoke_no_args|smoke_root|smoke_script|repl_'` and confirm the unchanged invocation tests still pass with a payload-free player, including `smoke_no_args` printing usage.
+
+## 6. Documentation and ADR
+
+- [x] 6.1 Write `docs/decisions/0077-standalone-payload-artifacts.md` per `TEMPLATE.md` recording the envelope, boot precedence, borrowed-buffer lifetime, packager boundary, and desktop-only guard, and add the index row in `docs/decisions/README.md`; verify the links and status are correct.
+- [x] 6.2 Add an amendment note to `docs/decisions/0007-headless-script-mode-exit-codes.md` for no-argument payload boot and `--repl` without a root (recording the conflict and pointing at ADR 0077); verify the ADR index status still reads Accepted with the amendment date.
+- [x] 6.3 Update `CONTRIBUTING.md` (standalone run mode and `efx_pack` usage) and the `AGENTS.md` run-mode/roadmap pointers (F16, payload boot); verify no script-facing API, `docs/js-api.md`, `efx.d.ts`, or `docs/api/` change is needed and state that in ADR 0077.
+- [x] 6.4 Run `npx openspec validate "standalone-export" --type change --strict` and confirm it passes; verify the roadmap delta keeps F16's predecessors and gate consistent with the specs.
+
+## 7. Verification
+
+- [x] 7.1 Run the local headless suite (`cmake -B build-headless -DEFX_HEADLESS=ON && cmake --build build-headless && ctest --test-dir build-headless --output-on-failure`) and confirm the payload/memory-root unit cases pass.
+- [x] 7.2 Commit and push the branch, then run `python3 tools/verify_remote.py all <branch>` and confirm the native ctest suite (including the new standalone tests) and the Emscripten build/golden suites are green.
+- [ ] 7.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and confirm Linux, Windows, macOS, and Emscripten pass, including the Windows/macOS end-to-end artifact tests and the Emscripten portable unit target.

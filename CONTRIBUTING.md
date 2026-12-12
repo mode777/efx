@@ -60,7 +60,27 @@ build/player --repl examples/hello   # interactive console against a resource ro
 The run modes are documented in `AGENTS.md` and `openspec/specs/player-runtime`
 (ADR 0007): windowed (`player <resource-root>`), headless
 `--script <file> [args…]`, and interactive `--repl [<root>]`, plus golden
-capture (`--capture-frame N --capture-output file`, ADR 0020).
+capture (`--capture-frame N --capture-output file`, ADR 0020). A player with
+an appended standalone payload runs that game when invoked with no root; see
+ADR 0077.
+
+### Standalone artifacts
+
+`efx_pack` combines a prebuilt player with a game zip (ADR 0077). The player
+must already be built for the selected platform; the packager only copies bytes
+and never cross-compiles.
+
+```sh
+build/efx_pack --player build/player --game MyGame.zip \
+  --name MyGame --platform linux --out dist
+./dist/MyGame
+```
+
+`--platform` is `windows`, `linux`, or `macos`; the outputs are
+`<out>/MyGame.exe`, `<out>/MyGame`, or `<out>/MyGame.app`. The artifact runs
+with no arguments and no resource root, and `--script`/an explicit root still
+override the payload. The end-to-end cases (`ctest -R standalone`) need a
+display; the payload/memory-root unit suite (`efx_payload_tests`) is headless.
 
 Window behavior (a window opens, hooks run per frame, clean exit on close) is
 verified manually per desktop platform — CI runners have no real display. The
@@ -81,7 +101,10 @@ ctest --test-dir build -C Release --output-on-failure
 
 Linux CI renders under `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1`. The
 Emscripten job runs its goldens through pinned headless Chrome with
-SwiftShader (`tools/run_web_goldens.mjs`).
+SwiftShader (`tools/run_web_goldens.mjs`). Standalone artifacts are packed
+from the freshly built player on each desktop target and launched with no
+arguments by the `standalone_*` ctest cases; their corrupt-input cases use
+`efx_standalone_fixture`, not the production packager.
 
 **Regenerating goldens** — only when intended output changed:
 

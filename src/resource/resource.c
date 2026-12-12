@@ -28,8 +28,9 @@
 #endif
 
 struct efx_resource {
-    char *root;   /* normalized, no trailing separators */
+    char *root;   /* normalized, no trailing separators; NULL for memory roots */
     int is_zip;
+    int is_memory; /* zip bytes are borrowed from a caller buffer */
     int zip_open;
     mz_zip_archive zip;
 };
@@ -151,6 +152,35 @@ void efx_resource_close(efx_resource *r) {
     }
     free(r->root);
     free(r);
+}
+
+efx_resource *efx_resource_open_memory(const uint8_t *data, size_t size,
+                                       int *err) {
+    if (err) {
+        *err = EFX_RESOURCE_ERR_OPEN;
+    }
+    if (!data || size == 0 ||
+        size > (size_t)EFX_RESOURCE_MAX_ARCHIVE_BYTES) {
+        return NULL;
+    }
+    efx_resource *r = calloc(1, sizeof(*r));
+    if (!r) {
+        if (err) {
+            *err = EFX_RESOURCE_ERR_NOMEM;
+        }
+        return NULL;
+    }
+    if (!mz_zip_reader_init_mem(&r->zip, data, size, 0)) {
+        free(r);
+        return NULL;
+    }
+    r->is_zip = 1;
+    r->is_memory = 1;
+    r->zip_open = 1;
+    if (err) {
+        *err = EFX_RESOURCE_OK;
+    }
+    return r;
 }
 
 int efx_resource_is_zip(const efx_resource *r) {

@@ -16,10 +16,12 @@ it modifies or creates, or sets `skip_specs: true` for docs/tooling changes.
 > Status lives in the systems, not in this file: per-change records in
 > `openspec/changes/archive/`, durable decisions in `docs/decisions/README.md`
 > (ADR index; its Status column marks supersessions), and the completed
-> milestone ladder in `openspec/specs/feature-roadmap` — all of F1–F15 are
+> milestone ladder in `openspec/specs/feature-roadmap` — all of F1–F16 are
 > implemented and gated on all four targets. F15 (`animation-library`,
 > `gltf-document`) covers external clip libraries, explicit glTF documents, and
-> joint/skin matrix queries; see ADR 0076 and `docs/js-api.md`.
+> joint/skin matrix queries; see ADR 0076 and `docs/js-api.md`. F16
+> (`standalone-export`) appends a versioned payload to a prebuilt player and
+> boots it with no arguments; see ADR 0077.
 
 ## Local scratch
 
@@ -112,7 +114,10 @@ is tracked (it ignores the rest), so a fresh clone has the directory.
   dr_libs, minigamepad — `vendor/README.md`, ADR 0006).
 - Run modes (ADR 0007): windowed resource root (`main.js` `update`/`render`
   hooks), headless `--script` (exit-code contract), `--repl` console,
-  golden capture (`--capture-frame`, ADR 0020). A game root dropped on the
+  golden capture (`--capture-frame`, ADR 0020). A player with an appended
+  standalone payload runs it when no positional root is given (ADR 0077;
+  `efx_pack`, `efx_resource_open_memory`); `--script` never mounts it and an
+  explicit root always wins. A game root dropped on the
   window/canvas loads that game (ADR 0056): native accepts a zip or folder and
   swaps it in place (ADR 0057 — a stable player session, a frame-start swap
   that keeps the window and sg context via `efx_render_reset` +

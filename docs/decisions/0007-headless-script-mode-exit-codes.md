@@ -1,7 +1,9 @@
 # 0007 — Player run modes with an exit-code contract
 
 Status: Accepted (F1; change `2026-09-19-f1-player-skeleton`; the third
-console mode was added by F6d, change `2026-09-27-f6d-repl`)
+console mode was added by F6d, change `2026-09-27-f6d-repl`; amended
+2026-12, change `standalone-export`: no-argument boot may mount an embedded
+payload, and `--repl` without a root prefers it — see ADR 0077)
 
 ## Context
 
@@ -23,9 +25,17 @@ The desktop player has three run modes:
 - `player --repl [<root>]` — open the normal window and frame loop, then
   read JavaScript from stdin a line at a time and evaluate each line in
   the persistent global context (F6d). An optional root supplies the
-  resource provider and runs its `main.js` once before input. `.help`
+  resource provider and runs its `main.js` once before input; with no root
+  the embedded payload is mounted when present (ADR 0077), otherwise the
+  console starts with the bare namespace. `.help`
   and `.exit` are host commands handled by the player, not `efx` API.
   The console is desktop/embedded-runtime only.
+
+On desktop, `player` with no positional root mounts a standalone payload
+appended to its own executable when present (ADR 0077); without one it prints
+usage. This is a root source for resource-root mode, not a fourth mode.
+`--script` never auto-mounts the payload; an explicit positional root always
+wins.
 
 Exit codes: `0` success; `1` generic runtime failure (missing
 root/entry script, uncaught exception, file-not-found); otherwise the
