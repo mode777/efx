@@ -15,20 +15,15 @@ One line per public symbol; full prose lives in `docs/api/`.
 
 ## Graphics
 
-- `interface EfxAnimationLibrary` — Skeleton-free animation clips keyed by target bone name (opaque native-backed class).
+- `efx.graphics` — Graphics drawing, state, and resources.
 - `EfxAnimationLibrary.destroy(): void` — Release the native storage deterministically and idempotently.
-- `interface EfxFont` — A baked glyph atlas plus layout metrics (opaque native-backed class).
 - `EfxFont.destroy(): void` — Release the native storage deterministically and idempotently.
 - `EfxFont.measure(text: string, opts?: { … }): TextBounds` — Lay out text against this font without drawing it.
-- `interface EfxFontData` — A parsed TrueType/OpenType font, CPU only (opaque native-backed class).
 - `EfxFontData.destroy(): void` — Release the native storage deterministically and idempotently.
-- `interface EfxGltfDocument` — A parsed glTF container for extracting multiple independent resources (opaque native-backed class).
 - `EfxGltfDocument.createAnimationLibrary(): EfxAnimationLibrary` — Extract every animation into an independent library.
 - `EfxGltfDocument.createMeshData(opts?: { … }): EfxMeshData` — Extract one mesh into an independent MeshData.
 - `EfxGltfDocument.destroy(): void` — Release the parsed container deterministically and idempotently.
-- `interface EfxImageData` — Raw CPU pixels plus size and format (opaque native-backed class).
 - `EfxImageData.destroy(): void` — Release the native storage deterministically and idempotently.
-- `interface EfxMesh` — A GPU mesh uploaded from MeshData (opaque native-backed class).
 - `EfxMesh.destroy(): void` — Release the native storage deterministically and idempotently.
 - `EfxMesh.jointMatrix(joint: string | number): Mat4` — Joint world transform after the last pose (or bind pose): joint-local to mesh space, as a fresh column-major `Mat4`.
 - `EfxMesh.pose(pose: PoseSample | PoseSample[]): void` — CPU-pose this skinned mesh in place.
@@ -36,9 +31,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `EfxMesh.setAnimationLibrary(lib: EfxAnimationLibrary, name?: string): void` — Copy and bone-name-rebind an animation library into this mesh.
 - `EfxMesh.setSurfaceMaterial(surfaceIndex: number, mat: Material | null): void` — Bind a Phong material to one surface of this mesh.
 - `EfxMesh.skinMatrix(joint: string | number): Mat4` — Skin matrix after the last pose (or bind pose): bind space to posed mesh space (`jointMatrix · inverseBind`), as a fresh column-major `Mat4`.
-- `interface EfxMeshData` — CPU mesh data holding 1..16 surfaces (opaque native-backed class).
 - `EfxMeshData.destroy(): void` — Release the native storage deterministically and idempotently.
-- `interface EfxParticleSystem` — A native-backed CPU particle system.
 - `EfxParticleSystem.destroy(): void` — Release the native storage deterministically and idempotently.
 - `EfxParticleSystem.emit(n: number): void` — Emit a burst of particles immediately.
 - `EfxParticleSystem.pause(): void` — Pause simulation.
@@ -46,14 +39,9 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `EfxParticleSystem.set(opts: ParticleSystemSetOptions): void` — Apply a partial options update atomically.
 - `EfxParticleSystem.start(): void` — Start continuous emission.
 - `EfxParticleSystem.stop(): void` — Stop emitting (live particles keep simulating).
-- `interface EfxRenderTarget` — A GPU render target with color and depth attachments (opaque native-backed class).
 - `EfxRenderTarget.destroy(): void` — Release the native storage deterministically and idempotently.
-- `type EfxSample` — A live Texture or RenderTarget — accepted anywhere a texture is sampled.
-- `interface EfxTexture` — A GPU texture (opaque native-backed class).
 - `EfxTexture.destroy(): void` — Release the native storage deterministically and idempotently.
 - `EfxTexture.update(imageData: EfxImageData): void` — Replace the full texture contents with same-size pixel data.
-- `interface MeshBounds` — Axis-aligned mesh bounds as returned by `EfxMesh.bounds`.
-- `efx.graphics` — Graphics drawing, state, and resources.
 - `efx.graphics.beginRenderTarget(rt: EfxRenderTarget): void` — Redirect subsequently recorded draws into a render target, clearing it on entry.
 - `efx.graphics.createFont(fontData: EfxFontData, size: number, opts?: { … }): EfxFont` — Bake a fixed glyph atlas from FontData.
 - `efx.graphics.createImageData(width: number, height: number, pixels: number[] | Uint8Array<ArrayBufferLike>, opts?: { … }): EfxImageData` — Build CPU pixels as an ImageData.
@@ -96,10 +84,22 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.setRenderScale(scale: number, opts?: { … }): void` — Set the scene-resolution scale and final blit filter.
 - `efx.graphics.setShadows(enabled: boolean): void` — Enable or disable the directional-light shadow map.
 - `efx.graphics.whiteTexture: EfxTexture` — Engine-owned 1×1 opaque-white texture usable in any draw (read-only; `destroy()` on it throws).
+- `interface EfxAnimationLibrary` — Skeleton-free animation clips keyed by target bone name (opaque native-backed class).
+- `interface EfxFont` — A baked glyph atlas plus layout metrics (opaque native-backed class).
+- `interface EfxFontData` — A parsed TrueType/OpenType font, CPU only (opaque native-backed class).
+- `interface EfxGltfDocument` — A parsed glTF container for extracting multiple independent resources (opaque native-backed class).
+- `interface EfxImageData` — Raw CPU pixels plus size and format (opaque native-backed class).
+- `interface EfxMesh` — A GPU mesh uploaded from MeshData (opaque native-backed class).
+- `interface EfxMeshData` — CPU mesh data holding 1..16 surfaces (opaque native-backed class).
+- `interface EfxParticleSystem` — A native-backed CPU particle system.
+- `interface EfxRenderTarget` — A GPU render target with color and depth attachments (opaque native-backed class).
+- `type EfxSample` — A live Texture or RenderTarget — accepted anywhere a texture is sampled.
+- `interface EfxTexture` — A GPU texture (opaque native-backed class).
+- `interface MeshBounds` — Axis-aligned mesh bounds as returned by `EfxMesh.bounds`.
 
 ## Math
 
-- `interface EfxMat4` — Pure-JS 4×4 matrix helpers (inputs are never mutated).
+- `efx.math` — Pure-JS math helpers, reached as `efx.math`.
 - `EfxMat4.identity(): Mat4` — Build the identity matrix.
 - `EfxMat4.multiply(a: Mat4, b: Mat4): Mat4` — Multiply two matrices.
 - `EfxMat4.ortho(w: number, h: number, near: number, far: number): Mat4` — Build an orthographic projection.
@@ -108,47 +108,47 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `EfxMat4.scale(m: Mat4, v: Vec3): Mat4` — Scale a matrix.
 - `EfxMat4.transform(pos: Vec3, yawDeg?: number, pitchDeg?: number, rollDeg?: number, scale?: number | Vec3): Mat4` — Build a model matrix in one call: translate, then yaw/pitch/roll (degrees about +Y/+X/+Z), then scale — `T(pos) · Ry(yaw) · Rx(pitch) · Rz(roll) · S(scale)`.
 - `EfxMat4.translate(m: Mat4, v: Vec3): Mat4` — Translate a matrix.
-- `interface EfxQuat` — Pure-JS quaternion helpers (inputs are never mutated).
 - `EfxQuat.fromAxisAngle(deg: number, axis: Vec3): Quat` — Build a quaternion from an axis and an angle.
 - `EfxQuat.identity(): Quat` — Build the identity quaternion.
 - `EfxQuat.multiply(a: Quat, b: Quat): Quat` — Multiply two quaternions.
 - `EfxQuat.toMat4(q: Quat): Mat4` — Convert a quaternion to a rotation matrix.
-- `interface EfxVec3` — Pure-JS 3-component vector helpers (inputs are never mutated).
 - `EfxVec3.add(a: Vec3, b: Vec3): Vec3` — Add two vectors.
 - `EfxVec3.cross(a: Vec3, b: Vec3): Vec3` — Compute the cross product.
 - `EfxVec3.dot(a: Vec3, b: Vec3): number` — Compute the dot product.
 - `EfxVec3.normalize(v: Vec3): Vec3` — Normalize a vector.
 - `EfxVec3.scale(v: Vec3, s: number): Vec3` — Scale a vector.
 - `EfxVec3.sub(a: Vec3, b: Vec3): Vec3` — Subtract two vectors.
-- `efx.math` — Pure-JS math helpers, reached as `efx.math`.
 - `efx.math.clamp(v: number, lo: number, hi: number): number` — Clamp `v` into `[lo, hi]`.
 - `efx.math.lerp(a: number, b: number, t: number): number` — Linearly interpolate from `a` to `b` by `t`.
 - `efx.math.mat4: EfxMat4` — Pure-JS 4×4 matrix helpers.
 - `efx.math.quat: EfxQuat` — Pure-JS quaternion helpers.
 - `efx.math.vec3: EfxVec3` — Pure-JS 3-component vector helpers.
+- `interface EfxMat4` — Pure-JS 4×4 matrix helpers (inputs are never mutated).
+- `interface EfxQuat` — Pure-JS quaternion helpers (inputs are never mutated).
+- `interface EfxVec3` — Pure-JS 3-component vector helpers (inputs are never mutated).
 
 ## Input
 
-- `interface EfxGamepadView` — A pad slot view: plain data plus query methods.
+- `efx.gamepad` — Gamepad queries and connect/disconnect events over a fixed engine-owned bank of four pad slots, reported by index.
+- `efx.keyboard` — Keyboard queries and event subscriptions.
+- `efx.mouse` — Mouse queries and event subscriptions.
+- `efx.window` — Read-only window metrics, in surface (framebuffer) pixels.
 - `EfxGamepadView.axis(axis: EfxGamepadAxis): number` — Read a normalized axis value.
 - `EfxGamepadView.isDown(button: EfxGamepadButton): boolean` — Test whether a semantic button is currently held.
 - `EfxGamepadView.isPressed(button: EfxGamepadButton): boolean` — Test whether a semantic button transitioned down this frame.
 - `EfxGamepadView.isReleased(button: EfxGamepadButton): boolean` — Test whether a semantic button transitioned up this frame.
 - `EfxGamepadView.rawAxis(index: number): number` — Read a raw device axis value by index (for unmapped pads).
 - `EfxGamepadView.rawButton(index: number): number` — Read a raw device button value by index (for unmapped pads).
-- `efx.gamepad` — Gamepad queries and connect/disconnect events over a fixed engine-owned bank of four pad slots, reported by index.
 - `efx.gamepad.count: number` — Number of currently connected pads.
 - `efx.gamepad.get(index: number): EfxGamepadView | null` — Get the pad view for a slot.
 - `efx.gamepad.onConnect(fn: (pad: EfxGamepadView) => void): () => void` — Subscribe to pad-connect events.
 - `efx.gamepad.onDisconnect(fn: (pad: EfxGamepadView) => void): () => void` — Subscribe to pad-disconnect events.
-- `efx.keyboard` — Keyboard queries and event subscriptions.
 - `efx.keyboard.isDown(key: EfxKey): boolean` — Test whether a key is currently held.
 - `efx.keyboard.isPressed(key: EfxKey): boolean` — Test whether a key transitioned down this frame.
 - `efx.keyboard.isReleased(key: EfxKey): boolean` — Test whether a key transitioned up this frame.
 - `efx.keyboard.onChar(fn: (e: CharEvent) => void): () => void` — Subscribe to decoded text-input events.
 - `efx.keyboard.onDown(fn: (e: KeyboardDownEvent) => void): () => void` — Subscribe to key-down events.
 - `efx.keyboard.onUp(fn: (e: KeyboardUpEvent) => void): () => void` — Subscribe to key-up events.
-- `efx.mouse` — Mouse queries and event subscriptions.
 - `efx.mouse.delta: Vec2` — Cursor movement `[dx, dy]` for the current frame, in frame pixels.
 - `efx.mouse.isDown(button: EfxMouseButton): boolean` — Test whether a mouse button is currently held.
 - `efx.mouse.isPressed(button: EfxMouseButton): boolean` — Test whether a mouse button transitioned down this frame.
@@ -161,24 +161,22 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.mouse.wheel: Vec2` — Wheel delta `[dx, dy]` for the current frame.
 - `efx.mouse.x: number` — Cursor x in frame pixels (surface pixels when no 2D frame was set).
 - `efx.mouse.y: number` — Cursor y in frame pixels (surface pixels when no 2D frame was set).
-- `efx.window` — Read-only window metrics, in surface (framebuffer) pixels.
 - `efx.window.dpiScale: number` — Surface-to-logical ratio on high-DPI displays (1.0 otherwise).
 - `efx.window.height: number` — Window height in surface pixels.
 - `efx.window.size: Vec2` — Window size `[width, height]` in surface pixels.
 - `efx.window.width: number` — Window width in surface pixels.
+- `interface EfxGamepadView` — A pad slot view: plain data plus query methods.
 
 ## Physics
 
-- `interface EfxBody` — A native-backed collider in the single physics world.
+- `efx.physics` — The single physics world.
 - `EfxBody.applyForce(v: Vec3): void` — Apply a force for the next `step`.
 - `EfxBody.applyImpulse(v: Vec3): void` — Apply an instantaneous impulse.
 - `EfxBody.destroy(): void` — Release the native storage deterministically and idempotently.
 - `EfxBody.setPosition(p: Vec3): void` — Teleport the body: place it at `p` immediately, clearing velocity.
-- `interface EfxCharacter` — A native-backed kinematic capsule character controller.
 - `EfxCharacter.destroy(): void` — Release the native storage deterministically and idempotently.
 - `EfxCharacter.moveAndSlide(motion: Vec3): PhysicsMoveResult` — Sweep and slide the capsule.
 - `EfxCharacter.setPosition(p: Vec3): void` — Teleport the character: place it at `p` immediately, clearing velocity.
-- `efx.physics` — The single physics world.
 - `efx.physics.clear(): void` — Remove every collider and character from the world (existing handles become destroyed).
 - `efx.physics.createBody(shape: PhysicsShape, opts?: { … }): EfxBody` — Create a static, dynamic, or sensor body.
 - `efx.physics.createCharacter(radius: number, height: number, opts?: { … }): EfxCharacter` — Create a kinematic capsule character controller.
@@ -190,23 +188,25 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.physics.raycast(origin: Vec3, direction: Vec3, maxDistance: number, opts?: { … }): PhysicsRayHit | null` — Cast a ray and return the nearest hit.
 - `efx.physics.shapeCast(shape: PhysicsShape, from: Vec3, motion: Vec3, opts?: { … }): PhysicsShapeHit | null` — Sweep a shape and return the first hit.
 - `efx.physics.step(dt: number): void` — Advance the world.
+- `interface EfxBody` — A native-backed collider in the single physics world.
+- `interface EfxCharacter` — A native-backed kinematic capsule character controller.
 
 ## Audio
 
-- `interface EfxAudioData` — Fully-decoded PCM loaded from the resource root (opaque native-backed class).
+- `efx.audio` — Audio playback.
 - `EfxAudioData.destroy(): void` — Release the native storage deterministically and idempotently.
-- `interface EfxAudioHandle` — One playing audio handle (opaque native-backed class).
 - `EfxAudioHandle.destroy(): void` — Stop and release the handle deterministically and idempotently.
 - `EfxAudioHandle.pause(): void` — Pause this playback; `playing` becomes `false` and it can be resumed.
 - `EfxAudioHandle.resume(): void` — Resume a paused playback.
 - `EfxAudioHandle.stop(): void` — Stop this playback immediately (it cannot be resumed afterwards).
-- `interface EfxAudioStream` — A streamed audio resource; each `playAudio` opens an independent decoder (opaque native-backed class).
 - `EfxAudioStream.destroy(): void` — Release the native storage deterministically and idempotently.
-- `efx.audio` — Audio playback.
 - `efx.audio.loadAudioData(path: string): EfxAudioData` — Decode a WAV or MP3 resource into fully-decoded PCM.
 - `efx.audio.loadAudioStream(path: string): EfxAudioStream` — Open a WAV or MP3 resource as a streamed source.
 - `efx.audio.playAudio(source: EfxAudioData | EfxAudioStream, opts?: { … }): EfxAudioHandle | null` — Start an `AudioData` or `AudioStream` playback.
 - `efx.audio.volume: number` — Master output gain applied to all playback.
+- `interface EfxAudioData` — Fully-decoded PCM loaded from the resource root (opaque native-backed class).
+- `interface EfxAudioHandle` — One playing audio handle (opaque native-backed class).
+- `interface EfxAudioStream` — A streamed audio resource; each `playAudio` opens an independent decoder (opaque native-backed class).
 
 ## IO
 
@@ -216,6 +216,25 @@ One line per public symbol; full prose lives in `docs/api/`.
 
 ## Values
 
+- `efx.color` — Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`.
+- `efx.color.aqua: Color` — `[0, 1, 1, 1]`.
+- `efx.color.black: Color` — `[0, 0, 0, 1]`.
+- `efx.color.blue: Color` — `[0, 0, 1, 1]`.
+- `efx.color.fuchsia: Color` — `[1, 0, 1, 1]`.
+- `efx.color.gray: Color` — `[0.5, 0.5, 0.5, 1]`.
+- `efx.color.green: Color` — `[0, 0.5, 0, 1]`.
+- `efx.color.lime: Color` — `[0, 1, 0, 1]`.
+- `efx.color.maroon: Color` — `[0.5, 0, 0, 1]`.
+- `efx.color.navy: Color` — `[0, 0, 0.5, 1]`.
+- `efx.color.olive: Color` — `[0.5, 0.5, 0, 1]`.
+- `efx.color.purple: Color` — `[0.5, 0, 0.5, 1]`.
+- `efx.color.red: Color` — `[1, 0, 0, 1]`.
+- `efx.color.silver: Color` — `[0.75, 0.75, 0.75, 1]`.
+- `efx.color.teal: Color` — `[0, 0.5, 0.5, 1]`.
+- `efx.color.transparent: Color` — `[0, 0, 0, 0]`.
+- `efx.color.white: Color` — `[1, 1, 1, 1]`.
+- `efx.color.yellow: Color` — `[1, 1, 0, 1]`.
+- `type AmbientChannel` — An ambient channel: a base color and/or a sampled map plus channel, strength, and UV controls.
 - `interface AmbientMapOptions` — The ambient material channel.
 - `interface BoxShape` — An axis-aligned box collider.
 - `interface CapsuleShape` — A vertical capsule collider.
@@ -238,24 +257,6 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `interface ToonShading` — A two-tone diffuse ramp for a lit material.
 - `type Vec2` — A 2-component vector `[x, y]` (frame pixels for 2D APIs, world units for 3D).
 - `type Vec3` — A 3-component vector `[x, y, z]` in world units.
-- `efx.color` — Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`.
-- `efx.color.aqua: Color` — `[0, 1, 1, 1]`.
-- `efx.color.black: Color` — `[0, 0, 0, 1]`.
-- `efx.color.blue: Color` — `[0, 0, 1, 1]`.
-- `efx.color.fuchsia: Color` — `[1, 0, 1, 1]`.
-- `efx.color.gray: Color` — `[0.5, 0.5, 0.5, 1]`.
-- `efx.color.green: Color` — `[0, 0.5, 0, 1]`.
-- `efx.color.lime: Color` — `[0, 1, 0, 1]`.
-- `efx.color.maroon: Color` — `[0.5, 0, 0, 1]`.
-- `efx.color.navy: Color` — `[0, 0, 0.5, 1]`.
-- `efx.color.olive: Color` — `[0.5, 0.5, 0, 1]`.
-- `efx.color.purple: Color` — `[0.5, 0, 0.5, 1]`.
-- `efx.color.red: Color` — `[1, 0, 0, 1]`.
-- `efx.color.silver: Color` — `[0.75, 0.75, 0.75, 1]`.
-- `efx.color.teal: Color` — `[0, 0.5, 0.5, 1]`.
-- `efx.color.transparent: Color` — `[0, 0, 0, 0]`.
-- `efx.color.white: Color` — `[1, 1, 1, 1]`.
-- `efx.color.yellow: Color` — `[1, 1, 0, 1]`.
 
 ## Configuration
 
@@ -315,15 +316,11 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.time` — The engine-owned script clock.
 - `efx.time.now: number` — Seconds elapsed since the script started, snapshotted at frame start so every read within one frame is identical.
 
-## Type Aliases
-
-- `type AmbientChannel`
-
 ## Video
 
-- `interface EfxVideo` — A playing MPEG-1 video (opaque native-backed class).
+- `efx.video` — The `efx.video` sub-namespace: MPEG-1 video playback.
 - `EfxVideo.destroy(): void` — Release the decoder, texture, and audio deterministically and idempotently.
 - `EfxVideo.pause(): void` — Hold the current time until `play()` is called again.
 - `EfxVideo.play(): void` — Start (or resume) playback; after `ended`, restarts from the beginning.
-- `efx.video` — The `efx.video` sub-namespace: MPEG-1 video playback.
 - `efx.video.openVideo(path: string, opts?: { … }): EfxVideo` — Open an MPEG-1 resource from the resource root.
+- `interface EfxVideo` — A playing MPEG-1 video (opaque native-backed class).

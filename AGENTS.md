@@ -61,7 +61,9 @@ is tracked (it ignores the rest), so a fresh clone has the directory.
    full four-target matrix still gates every change (ADR 0020). CI fires on
    `v*` tags and manual dispatch only, never per push (ADR 0023) — agents
    may therefore commit and push a branch solely to dispatch the gate.
-   Every run publishes archives; tag runs attach them to the release.
+   Every run publishes archives; tag runs attach them to the release. The
+   same gate includes a `docs` job (`docs:check` + `check:ts-samples`);
+   dispatch it for docs-pipeline changes even when no runtime target changed.
 5. **Merge on green** — merge the branch into `main` and push without
    waiting for a separate request, using `git merge --no-ff` with a
    `Merge <change>: <summary> (ADR NNNN)` message (the repo's history shape).
@@ -142,8 +144,9 @@ is tracked (it ignores the rest), so a fresh clone has the directory.
 - `docs/api/` is **auto-generated — never edit its files by hand**: rendered
   from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`
   (`docs:check` fails on drift). That run also emits the compact
-  `docs/api/cheatsheet.md`, the machine-readable `docs/api/index.json`, and the
-  root `llms.txt` / `llms-full.txt`. `docs/js-api.md` holds the API design
+  `docs/api/cheatsheet.md`, the machine-readable `docs/api/index.json` and
+  line-oriented `docs/api/index.jsonl`, and the root `llms.txt` /
+  `llms-full.txt`. `docs/js-api.md` holds the API design
   guidelines; `CONTRIBUTING.md` is the human build/test/CI guide.
 - `npx openspec <command>` (binary not on PATH; `npm install` once). Known
   CLI noise: every command prints `Rules for 'design' must be an array of
