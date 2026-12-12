@@ -169,18 +169,25 @@ script exit.
   check, and compares to the committed golden when one exists. It is
   registered in `tests/CMakeLists.txt` under `EFX_BUILD_GOLDEN_TESTS` for
   `text_basic`, `skin_pose`, `particles`, and the time-driven scene; the B1
-  scene is added conditionally when its files exist.
+  scene is added conditionally when its files exist. The golden runner and
+  registration gain an optional per-scene capture frame (default 2,
+  `capture_dt` 6), and the web bridge exposes the same choice through a
+  `?frame=` query so both suites capture the identical frame.
 - **Non-blank:** `tests/imgdiff.c` gains a two-argument
   `--nonblank <png>` mode that fails on a uniform image (the blank/cleared
   frame) while keeping the existing three-argument tolerance comparison. This
-  avoids a new binary and reuses the same stb decode.
+  avoids a new binary and reuses the same stb decode. Only the determinism
+  scene set runs it: some committed goldens (`clear`, the flat lighting/map
+  reference scenes) are intentionally uniform.
 - **Web:** the per-scene loop in `tools/run_web_goldens.mjs` is factored so a
   scene can be reloaded and captured repeatedly. The determinism list runs
   five times per scene, compares the base64 PNG bytes exactly, runs the
   non-blank check through `efx_imgdiff`, and fails with the offending run.
   The driver also skips a scene whose `golden.png` is not committed yet, so
   the time-driven scene can exist before its post-fix golden without breaking
-  the web gate (the native `foreach` already defers such scenes).
+  the web gate (the native `foreach` already defers such scenes). The pre-CI
+  web suite rebuilds `efx_imgdiff` unconditionally so a warm verification
+  server cannot run a stale comparator that lacks `--nonblank`.
 
 Partial content is caught by the golden comparison; a blank frame is caught
 by the non-blank check; run-to-run flakiness is caught by byte identity.
