@@ -398,6 +398,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 post_bloom_knee post_scale_2x
                 post_order_a post_order_b post_user_rt load_png gltf_import gltf_mipmaps
                 skin_import skin_pose mipmaps text_basic text_effects
+                render_order_glyph
                 particles noise quad_degenerate texture_update video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
@@ -405,6 +406,12 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                  ao_uv1 ao_direct f15_animation_library
                  fog_linear fog_exp2 shadow_directional shadow_skinned
                  shapes2d_fill shapes2d_stroke)
+        # B1: the interleaved 2D/3D scene runs five times per target; every
+        # capture must be non-blank and match the golden (repeated-run gate).
+        set(GOLDEN_REPEAT 1)
+        if(SCENE STREQUAL "render_order_glyph")
+            set(GOLDEN_REPEAT 5)
+        endif()
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}/golden.png)
             add_test(NAME golden_${SCENE}
                 COMMAND ${CMAKE_COMMAND}
@@ -412,6 +419,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                     -DGOLDEN_PLAYER=$<TARGET_FILE:player>
                     -DGOLDEN_IMGDIFF=$<TARGET_FILE:efx_imgdiff>
                     -DGOLDEN_SCENE=${CMAKE_CURRENT_SOURCE_DIR}/goldens/${SCENE}
+                    -DGOLDEN_REPEAT=${GOLDEN_REPEAT}
                     -DBINARY_DIR=${CMAKE_BINARY_DIR}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/run_golden.cmake)
         else()

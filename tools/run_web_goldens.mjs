@@ -65,32 +65,40 @@ async function beginFrame() {
 
 let failures = 0;
 for (const scene of scenes) {
-    process.stdout.write(`golden_web/${scene}: `);
-    await page.goto(`http://localhost:${PORT}/?scene=${scene}`, { waitUntil: 'load' });
-    // headless shell fires rAF only inside explicit BeginFrames, so the
-    // driver drives the frame loop until the capture appears (frame 2)
-    let b64 = null;
-    for (let i = 0; i < 60 && !b64; i++) {
-        b64 = await page.evaluate(() => window.Module?.['webGoldenCapture'] ?? null);
-        if (!b64) {
-            await beginFrame();
+    // B1 repeated-run gate: the interleaved 2D/3D scene captures five times
+    // per target; every run must match the committed golden.
+    const repeat = scene === 'render_order_glyph' ? 5 : 1;
+    for (let run = 1; run <= repeat; run++) {
+        const label = repeat > 1 ? ` run ${run}/${repeat}` : '';
+        process.stdout.write(`golden_web/${scene}${label}: `);
+        await page.goto(`http://localhost:${PORT}/?scene=${scene}`, { waitUntil: 'load' });
+        // headless shell fires rAF only inside explicit BeginFrames, so the
+        // driver drives the frame loop until the capture appears (frame 2)
+        let b64 = null;
+        for (let i = 0; i < 60 && !b64; i++) {
+            b64 = await page.evaluate(() => window.Module?.['webGoldenCapture'] ?? null);
+            if (!b64) {
+                await beginFrame();
+            }
         }
-    }
-    if (!b64) {
-        console.log('FAIL (capture timed out)');
-        failures++;
-        continue;
-    }
-    const actual = path.join(OUT_DIR, `${scene}-actual.png`);
-    const diff = path.join(OUT_DIR, `${scene}-diff.png`);
-    fs.writeFileSync(actual, Buffer.from(b64, 'base64'));
-    const imgdiff = path.join(NATIVE_BUILD, 'tests', 'efx_imgdiff');
-    try {
-        execFileSync(imgdiff, [actual, path.join(SCENES_DIR, scene, 'golden.png'), diff], { stdio: 'inherit' });
-        console.log('PASS');
-    } catch {
-        console.log('FAIL (mismatch; diff: ' + diff + ')');
-        failures++;
+        if (!b64) {
+            console.log('FAIL (capture timed out)');
+            failures++;
+            break;
+        }
+        const suffix = repeat > 1 ? `-run${run}` : '-actual';
+        const actual = path.join(OUT_DIR, `${scene}${suffix}.png`);
+        const diff = path.join(OUT_DIR, `${scene}${suffix}-diff.png`);
+        fs.writeFileSync(actual, Buffer.from(b64, 'base64'));
+        const imgdiff = path.join(NATIVE_BUILD, 'tests', 'efx_imgdiff');
+        try {
+            execFileSync(imgdiff, [actual, path.join(SCENES_DIR, scene, 'golden.png'), diff], { stdio: 'inherit' });
+            console.log('PASS');
+        } catch {
+            console.log('FAIL (mismatch; diff: ' + diff + ')');
+            failures++;
+            break;
+        }
     }
 }
 
