@@ -1162,6 +1162,12 @@ interface AmbientMapOptions {
   uvSet?: 0 | 1;
 }
 
+/**
+ * An ambient channel: a base color and/or a sampled map plus channel,
+ * strength, and UV controls. At least one of `color` or `map` is required.
+ *
+ * @group Values
+ */
 type AmbientChannel =
   | ({ color: Color; map?: EfxSample | null } & AmbientMapOptions)
   | ({ color?: Color; map: EfxSample } & AmbientMapOptions);

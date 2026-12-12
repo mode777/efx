@@ -18,7 +18,6 @@
     "Results",
     "Noise",
     "Runtime",
-    "Type Aliases",
     "Video"
   ],
   "symbols": [
@@ -108,20 +107,12 @@
       "doc": "variables/efx.md#registerupdatehook"
     },
     {
-      "name": "EfxAnimationLibrary",
-      "kind": "interface",
+      "name": "efx.graphics",
+      "kind": "namespace",
       "group": "Graphics",
-      "signature": "interface EfxAnimationLibrary",
-      "summary": "Skeleton-free animation clips keyed by target bone name (opaque native-backed class). Copy it into a mesh with `Mesh.setAnimationLibrary`.",
-      "fields": [
-        {
-          "name": "clipNames",
-          "type": "string[]",
-          "required": true,
-          "description": "Clip names in source order (`clipN` for unnamed animations)."
-        }
-      ],
-      "doc": "interfaces/EfxAnimationLibrary.md"
+      "signature": "efx.graphics",
+      "summary": "Graphics drawing, state, and resources.",
+      "doc": "interfaces/EfxGraphics.md"
     },
     {
       "name": "EfxAnimationLibrary.destroy",
@@ -130,40 +121,6 @@
       "signature": "EfxAnimationLibrary.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxAnimationLibrary.md#destroy"
-    },
-    {
-      "name": "EfxFont",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxFont",
-      "summary": "A baked glyph atlas plus layout metrics (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "ascent",
-          "type": "number",
-          "required": true,
-          "description": "Distance from the baseline to the top of the em box, in pixels."
-        },
-        {
-          "name": "descent",
-          "type": "number",
-          "required": true,
-          "description": "Distance from the baseline to the bottom of the em box, in pixels."
-        },
-        {
-          "name": "lineHeight",
-          "type": "number",
-          "required": true,
-          "description": "Line advance in pixels for the baked size."
-        },
-        {
-          "name": "size",
-          "type": "number",
-          "required": true,
-          "description": "Pixel size the atlas was baked at."
-        }
-      ],
-      "doc": "interfaces/EfxFont.md"
     },
     {
       "name": "EfxFont.destroy",
@@ -260,42 +217,12 @@
       "doc": "interfaces/EfxFont.md#measure"
     },
     {
-      "name": "EfxFontData",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxFontData",
-      "summary": "A parsed TrueType/OpenType font, CPU only (opaque native-backed class).",
-      "doc": "interfaces/EfxFontData.md"
-    },
-    {
       "name": "EfxFontData.destroy",
       "kind": "method",
       "group": "Graphics",
       "signature": "EfxFontData.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxFontData.md#destroy"
-    },
-    {
-      "name": "EfxGltfDocument",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxGltfDocument",
-      "summary": "A parsed glTF container for extracting multiple independent resources (opaque native-backed class). See EfxGraphics.loadGltf.",
-      "fields": [
-        {
-          "name": "animationNames",
-          "type": "string[]",
-          "required": true,
-          "description": "Animation names in source order (`clipN` for unnamed animations)."
-        },
-        {
-          "name": "meshNames",
-          "type": "string[]",
-          "required": true,
-          "description": "Mesh names in source order (`meshN` for unnamed meshes)."
-        }
-      ],
-      "doc": "interfaces/EfxGltfDocument.md"
     },
     {
       "name": "EfxGltfDocument.createAnimationLibrary",
@@ -339,74 +266,12 @@
       "doc": "interfaces/EfxGltfDocument.md#destroy"
     },
     {
-      "name": "EfxImageData",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxImageData",
-      "summary": "Raw CPU pixels plus size and format (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "height",
-          "type": "number",
-          "required": true,
-          "description": "Image height in pixels. Throws `TypeError` when destroyed."
-        },
-        {
-          "name": "width",
-          "type": "number",
-          "required": true,
-          "description": "Image width in pixels. Throws `TypeError` when destroyed."
-        }
-      ],
-      "doc": "interfaces/EfxImageData.md"
-    },
-    {
       "name": "EfxImageData.destroy",
       "kind": "method",
       "group": "Graphics",
       "signature": "EfxImageData.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxImageData.md#destroy"
-    },
-    {
-      "name": "EfxMesh",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxMesh",
-      "summary": "A GPU mesh uploaded from MeshData (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "animationLibraryNames",
-          "type": "string[]",
-          "required": true,
-          "description": "Populated animation-library slot names, including `''` for the default slot."
-        },
-        {
-          "name": "bounds",
-          "type": "MeshBounds",
-          "required": true,
-          "description": "Axis-aligned bounds of the mesh geometry (bind pose for skinned meshes), carried from the MeshData at upload: the box `min`/`max` and its derived `center` and bounding-sphere `radius`. Feeds the engine's frustum culling; read it to debug culled draws. Fresh plain data — mutating it does not affect the engine. Throws `TypeError` when destroyed."
-        },
-        {
-          "name": "jointCount",
-          "type": "number",
-          "required": true,
-          "description": "Number of joints carried by the imported skeleton (0 for a static mesh)."
-        },
-        {
-          "name": "jointNames",
-          "type": "string[]",
-          "required": true,
-          "description": "Joint names in joint order (`''` for an unnamed joint). Fresh plain data."
-        },
-        {
-          "name": "surfaceCount",
-          "type": "number",
-          "required": true,
-          "description": "Number of surfaces (1..16)."
-        }
-      ],
-      "doc": "interfaces/EfxMesh.md"
     },
     {
       "name": "EfxMesh.destroy",
@@ -524,50 +389,12 @@
       "doc": "interfaces/EfxMesh.md#skinmatrix"
     },
     {
-      "name": "EfxMeshData",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxMeshData",
-      "summary": "CPU mesh data holding 1..16 surfaces (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "surfaceCount",
-          "type": "number",
-          "required": true,
-          "description": "Number of surfaces (1..16)."
-        }
-      ],
-      "doc": "interfaces/EfxMeshData.md"
-    },
-    {
       "name": "EfxMeshData.destroy",
       "kind": "method",
       "group": "Graphics",
       "signature": "EfxMeshData.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxMeshData.md#destroy"
-    },
-    {
-      "name": "EfxParticleSystem",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxParticleSystem",
-      "summary": "A native-backed CPU particle system.",
-      "fields": [
-        {
-          "name": "count",
-          "type": "number",
-          "required": true,
-          "description": "Number of live particles."
-        },
-        {
-          "name": "speedScale",
-          "type": "number",
-          "required": true,
-          "description": "Read-write simulated-time factor."
-        }
-      ],
-      "doc": "interfaces/EfxParticleSystem.md"
     },
     {
       "name": "EfxParticleSystem.destroy",
@@ -642,65 +469,12 @@
       "doc": "interfaces/EfxParticleSystem.md#stop"
     },
     {
-      "name": "EfxRenderTarget",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxRenderTarget",
-      "summary": "A GPU render target with color and depth attachments (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "height",
-          "type": "number",
-          "required": true,
-          "description": "Target height in pixels. Throws `TypeError` when destroyed."
-        },
-        {
-          "name": "width",
-          "type": "number",
-          "required": true,
-          "description": "Target width in pixels. Throws `TypeError` when destroyed."
-        }
-      ],
-      "doc": "interfaces/EfxRenderTarget.md"
-    },
-    {
       "name": "EfxRenderTarget.destroy",
       "kind": "method",
       "group": "Graphics",
       "signature": "EfxRenderTarget.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxRenderTarget.md#destroy"
-    },
-    {
-      "name": "EfxSample",
-      "kind": "type",
-      "group": "Graphics",
-      "signature": "type EfxSample",
-      "summary": "A live Texture or RenderTarget — accepted anywhere a texture is sampled.",
-      "type": "EfxTexture | EfxRenderTarget",
-      "doc": "type-aliases/EfxSample.md"
-    },
-    {
-      "name": "EfxTexture",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface EfxTexture",
-      "summary": "A GPU texture (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "height",
-          "type": "number",
-          "required": true,
-          "description": "Texture height in pixels. Throws `TypeError` when destroyed."
-        },
-        {
-          "name": "width",
-          "type": "number",
-          "required": true,
-          "description": "Texture width in pixels. Throws `TypeError` when destroyed."
-        }
-      ],
-      "doc": "interfaces/EfxTexture.md"
     },
     {
       "name": "EfxTexture.destroy",
@@ -728,48 +502,6 @@
       ],
       "example": true,
       "doc": "interfaces/EfxTexture.md#update"
-    },
-    {
-      "name": "MeshBounds",
-      "kind": "interface",
-      "group": "Graphics",
-      "signature": "interface MeshBounds",
-      "summary": "Axis-aligned mesh bounds as returned by `EfxMesh.bounds`.",
-      "fields": [
-        {
-          "name": "center",
-          "type": "Vec3",
-          "required": true,
-          "description": "Box center `[x, y, z]`."
-        },
-        {
-          "name": "max",
-          "type": "Vec3",
-          "required": true,
-          "description": "Box maximum `[x, y, z]`."
-        },
-        {
-          "name": "min",
-          "type": "Vec3",
-          "required": true,
-          "description": "Box minimum `[x, y, z]`."
-        },
-        {
-          "name": "radius",
-          "type": "number",
-          "required": true,
-          "description": "Bounding-sphere radius of the box."
-        }
-      ],
-      "doc": "interfaces/MeshBounds.md"
-    },
-    {
-      "name": "efx.graphics",
-      "kind": "namespace",
-      "group": "Graphics",
-      "signature": "efx.graphics",
-      "summary": "Graphics drawing, state, and resources.",
-      "doc": "interfaces/EfxGraphics.md"
     },
     {
       "name": "efx.graphics.beginRenderTarget",
@@ -2196,12 +1928,279 @@
       "doc": "interfaces/EfxGraphics.md#whitetexture"
     },
     {
-      "name": "EfxMat4",
+      "name": "EfxAnimationLibrary",
       "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxAnimationLibrary",
+      "summary": "Skeleton-free animation clips keyed by target bone name (opaque native-backed class). Copy it into a mesh with `Mesh.setAnimationLibrary`.",
+      "fields": [
+        {
+          "name": "clipNames",
+          "type": "string[]",
+          "required": true,
+          "description": "Clip names in source order (`clipN` for unnamed animations)."
+        }
+      ],
+      "doc": "interfaces/EfxAnimationLibrary.md"
+    },
+    {
+      "name": "EfxFont",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxFont",
+      "summary": "A baked glyph atlas plus layout metrics (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "ascent",
+          "type": "number",
+          "required": true,
+          "description": "Distance from the baseline to the top of the em box, in pixels."
+        },
+        {
+          "name": "descent",
+          "type": "number",
+          "required": true,
+          "description": "Distance from the baseline to the bottom of the em box, in pixels."
+        },
+        {
+          "name": "lineHeight",
+          "type": "number",
+          "required": true,
+          "description": "Line advance in pixels for the baked size."
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "Pixel size the atlas was baked at."
+        }
+      ],
+      "doc": "interfaces/EfxFont.md"
+    },
+    {
+      "name": "EfxFontData",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxFontData",
+      "summary": "A parsed TrueType/OpenType font, CPU only (opaque native-backed class).",
+      "doc": "interfaces/EfxFontData.md"
+    },
+    {
+      "name": "EfxGltfDocument",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxGltfDocument",
+      "summary": "A parsed glTF container for extracting multiple independent resources (opaque native-backed class). See EfxGraphics.loadGltf.",
+      "fields": [
+        {
+          "name": "animationNames",
+          "type": "string[]",
+          "required": true,
+          "description": "Animation names in source order (`clipN` for unnamed animations)."
+        },
+        {
+          "name": "meshNames",
+          "type": "string[]",
+          "required": true,
+          "description": "Mesh names in source order (`meshN` for unnamed meshes)."
+        }
+      ],
+      "doc": "interfaces/EfxGltfDocument.md"
+    },
+    {
+      "name": "EfxImageData",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxImageData",
+      "summary": "Raw CPU pixels plus size and format (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "description": "Image height in pixels. Throws `TypeError` when destroyed."
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "description": "Image width in pixels. Throws `TypeError` when destroyed."
+        }
+      ],
+      "doc": "interfaces/EfxImageData.md"
+    },
+    {
+      "name": "EfxMesh",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxMesh",
+      "summary": "A GPU mesh uploaded from MeshData (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "animationLibraryNames",
+          "type": "string[]",
+          "required": true,
+          "description": "Populated animation-library slot names, including `''` for the default slot."
+        },
+        {
+          "name": "bounds",
+          "type": "MeshBounds",
+          "required": true,
+          "description": "Axis-aligned bounds of the mesh geometry (bind pose for skinned meshes), carried from the MeshData at upload: the box `min`/`max` and its derived `center` and bounding-sphere `radius`. Feeds the engine's frustum culling; read it to debug culled draws. Fresh plain data — mutating it does not affect the engine. Throws `TypeError` when destroyed."
+        },
+        {
+          "name": "jointCount",
+          "type": "number",
+          "required": true,
+          "description": "Number of joints carried by the imported skeleton (0 for a static mesh)."
+        },
+        {
+          "name": "jointNames",
+          "type": "string[]",
+          "required": true,
+          "description": "Joint names in joint order (`''` for an unnamed joint). Fresh plain data."
+        },
+        {
+          "name": "surfaceCount",
+          "type": "number",
+          "required": true,
+          "description": "Number of surfaces (1..16)."
+        }
+      ],
+      "doc": "interfaces/EfxMesh.md"
+    },
+    {
+      "name": "EfxMeshData",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxMeshData",
+      "summary": "CPU mesh data holding 1..16 surfaces (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "surfaceCount",
+          "type": "number",
+          "required": true,
+          "description": "Number of surfaces (1..16)."
+        }
+      ],
+      "doc": "interfaces/EfxMeshData.md"
+    },
+    {
+      "name": "EfxParticleSystem",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxParticleSystem",
+      "summary": "A native-backed CPU particle system.",
+      "fields": [
+        {
+          "name": "count",
+          "type": "number",
+          "required": true,
+          "description": "Number of live particles."
+        },
+        {
+          "name": "speedScale",
+          "type": "number",
+          "required": true,
+          "description": "Read-write simulated-time factor."
+        }
+      ],
+      "doc": "interfaces/EfxParticleSystem.md"
+    },
+    {
+      "name": "EfxRenderTarget",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxRenderTarget",
+      "summary": "A GPU render target with color and depth attachments (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "description": "Target height in pixels. Throws `TypeError` when destroyed."
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "description": "Target width in pixels. Throws `TypeError` when destroyed."
+        }
+      ],
+      "doc": "interfaces/EfxRenderTarget.md"
+    },
+    {
+      "name": "EfxSample",
+      "kind": "type",
+      "group": "Graphics",
+      "signature": "type EfxSample",
+      "summary": "A live Texture or RenderTarget — accepted anywhere a texture is sampled.",
+      "type": "EfxTexture | EfxRenderTarget",
+      "doc": "type-aliases/EfxSample.md"
+    },
+    {
+      "name": "EfxTexture",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface EfxTexture",
+      "summary": "A GPU texture (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "description": "Texture height in pixels. Throws `TypeError` when destroyed."
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "description": "Texture width in pixels. Throws `TypeError` when destroyed."
+        }
+      ],
+      "doc": "interfaces/EfxTexture.md"
+    },
+    {
+      "name": "MeshBounds",
+      "kind": "interface",
+      "group": "Graphics",
+      "signature": "interface MeshBounds",
+      "summary": "Axis-aligned mesh bounds as returned by `EfxMesh.bounds`.",
+      "fields": [
+        {
+          "name": "center",
+          "type": "Vec3",
+          "required": true,
+          "description": "Box center `[x, y, z]`."
+        },
+        {
+          "name": "max",
+          "type": "Vec3",
+          "required": true,
+          "description": "Box maximum `[x, y, z]`."
+        },
+        {
+          "name": "min",
+          "type": "Vec3",
+          "required": true,
+          "description": "Box minimum `[x, y, z]`."
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "required": true,
+          "description": "Bounding-sphere radius of the box."
+        }
+      ],
+      "doc": "interfaces/MeshBounds.md"
+    },
+    {
+      "name": "efx.math",
+      "kind": "namespace",
       "group": "Math",
-      "signature": "interface EfxMat4",
-      "summary": "Pure-JS 4×4 matrix helpers (inputs are never mutated).",
-      "doc": "interfaces/EfxMat4.md"
+      "signature": "efx.math",
+      "summary": "Pure-JS math helpers, reached as `efx.math`. Each helper is a pure function that never mutates its arguments and returns plain JS data (column-major `Mat4` arrays, `Vec3` arrays, `Quat` arrays).",
+      "doc": "interfaces/EfxMath.md"
     },
     {
       "name": "EfxMat4.identity",
@@ -2426,14 +2425,6 @@
       "doc": "interfaces/EfxMat4.md#translate"
     },
     {
-      "name": "EfxQuat",
-      "kind": "interface",
-      "group": "Math",
-      "signature": "interface EfxQuat",
-      "summary": "Pure-JS quaternion helpers (inputs are never mutated).",
-      "doc": "interfaces/EfxQuat.md"
-    },
-    {
       "name": "EfxQuat.fromAxisAngle",
       "kind": "method",
       "group": "Math",
@@ -2504,14 +2495,6 @@
       ],
       "returns": "Mat4",
       "doc": "interfaces/EfxQuat.md#tomat4"
-    },
-    {
-      "name": "EfxVec3",
-      "kind": "interface",
-      "group": "Math",
-      "signature": "interface EfxVec3",
-      "summary": "Pure-JS 3-component vector helpers (inputs are never mutated).",
-      "doc": "interfaces/EfxVec3.md"
     },
     {
       "name": "EfxVec3.add",
@@ -2646,14 +2629,6 @@
       "doc": "interfaces/EfxVec3.md#sub"
     },
     {
-      "name": "efx.math",
-      "kind": "namespace",
-      "group": "Math",
-      "signature": "efx.math",
-      "summary": "Pure-JS math helpers, reached as `efx.math`. Each helper is a pure function that never mutates its arguments and returns plain JS data (column-major `Mat4` arrays, `Vec3` arrays, `Quat` arrays).",
-      "doc": "interfaces/EfxMath.md"
-    },
-    {
       "name": "efx.math.clamp",
       "kind": "method",
       "group": "Math",
@@ -2736,38 +2711,60 @@
       "doc": "interfaces/EfxMath.md#vec3"
     },
     {
-      "name": "EfxGamepadView",
+      "name": "EfxMat4",
       "kind": "interface",
+      "group": "Math",
+      "signature": "interface EfxMat4",
+      "summary": "Pure-JS 4×4 matrix helpers (inputs are never mutated).",
+      "doc": "interfaces/EfxMat4.md"
+    },
+    {
+      "name": "EfxQuat",
+      "kind": "interface",
+      "group": "Math",
+      "signature": "interface EfxQuat",
+      "summary": "Pure-JS quaternion helpers (inputs are never mutated).",
+      "doc": "interfaces/EfxQuat.md"
+    },
+    {
+      "name": "EfxVec3",
+      "kind": "interface",
+      "group": "Math",
+      "signature": "interface EfxVec3",
+      "summary": "Pure-JS 3-component vector helpers (inputs are never mutated).",
+      "doc": "interfaces/EfxVec3.md"
+    },
+    {
+      "name": "efx.gamepad",
+      "kind": "namespace",
       "group": "Input",
-      "signature": "interface EfxGamepadView",
-      "summary": "A pad slot view: plain data plus query methods. Not a resource — there is nothing to create or destroy.",
-      "fields": [
-        {
-          "name": "connected",
-          "type": "boolean",
-          "required": true,
-          "description": "`true` while a pad occupies this slot."
-        },
-        {
-          "name": "index",
-          "type": "number",
-          "required": true,
-          "description": "Slot index this view reports (0-based)."
-        },
-        {
-          "name": "mapped",
-          "type": "boolean",
-          "required": true,
-          "description": "`true` when a semantic mapping was found (else only `rawButton`/`rawAxis`)."
-        },
-        {
-          "name": "name",
-          "type": "string",
-          "required": true,
-          "description": "Device name string reported by the platform."
-        }
-      ],
-      "doc": "interfaces/EfxGamepadView.md"
+      "signature": "efx.gamepad",
+      "summary": "Gamepad queries and connect/disconnect events over a fixed engine-owned bank of four pad slots, reported by index.",
+      "doc": "interfaces/EfxGamepad.md"
+    },
+    {
+      "name": "efx.keyboard",
+      "kind": "namespace",
+      "group": "Input",
+      "signature": "efx.keyboard",
+      "summary": "Keyboard queries and event subscriptions. Queries report current frame state; `isPressed`/`isReleased` are one-frame edges. Each event registration returns an idempotent unsubscribe function.",
+      "doc": "interfaces/EfxKeyboard.md"
+    },
+    {
+      "name": "efx.mouse",
+      "kind": "namespace",
+      "group": "Input",
+      "signature": "efx.mouse",
+      "summary": "Mouse queries and event subscriptions. Queries report current frame state; `isPressed`/`isReleased` are one-frame edges. Each event registration returns an idempotent unsubscribe function. All coordinates are surface (framebuffer) pixels with a top-left origin and y down — the same space as `drawQuad` and the 2D frame.",
+      "doc": "interfaces/EfxMouse.md"
+    },
+    {
+      "name": "efx.window",
+      "kind": "namespace",
+      "group": "Input",
+      "signature": "efx.window",
+      "summary": "Read-only window metrics, in surface (framebuffer) pixels. On high-DPI displays the surface is larger than the logical window; `dpiScale` is the surface-to-logical ratio.",
+      "doc": "interfaces/EfxWindow.md"
     },
     {
       "name": "EfxGamepadView.axis",
@@ -2872,14 +2869,6 @@
       "doc": "interfaces/EfxGamepadView.md#rawbutton"
     },
     {
-      "name": "efx.gamepad",
-      "kind": "namespace",
-      "group": "Input",
-      "signature": "efx.gamepad",
-      "summary": "Gamepad queries and connect/disconnect events over a fixed engine-owned bank of four pad slots, reported by index.",
-      "doc": "interfaces/EfxGamepad.md"
-    },
-    {
       "name": "efx.gamepad.count",
       "kind": "property",
       "group": "Input",
@@ -2937,14 +2926,6 @@
       ],
       "returns": "() => void",
       "doc": "interfaces/EfxGamepad.md#ondisconnect"
-    },
-    {
-      "name": "efx.keyboard",
-      "kind": "namespace",
-      "group": "Input",
-      "signature": "efx.keyboard",
-      "summary": "Keyboard queries and event subscriptions. Queries report current frame state; `isPressed`/`isReleased` are one-frame edges. Each event registration returns an idempotent unsubscribe function.",
-      "doc": "interfaces/EfxKeyboard.md"
     },
     {
       "name": "efx.keyboard.isDown",
@@ -3047,14 +3028,6 @@
       ],
       "returns": "() => void",
       "doc": "interfaces/EfxKeyboard.md#onup"
-    },
-    {
-      "name": "efx.mouse",
-      "kind": "namespace",
-      "group": "Input",
-      "signature": "efx.mouse",
-      "summary": "Mouse queries and event subscriptions. Queries report current frame state; `isPressed`/`isReleased` are one-frame edges. Each event registration returns an idempotent unsubscribe function. All coordinates are surface (framebuffer) pixels with a top-left origin and y down — the same space as `drawQuad` and the 2D frame.",
-      "doc": "interfaces/EfxMouse.md"
     },
     {
       "name": "efx.mouse.delta",
@@ -3216,14 +3189,6 @@
       "doc": "interfaces/EfxMouse.md#y"
     },
     {
-      "name": "efx.window",
-      "kind": "namespace",
-      "group": "Input",
-      "signature": "efx.window",
-      "summary": "Read-only window metrics, in surface (framebuffer) pixels. On high-DPI displays the surface is larger than the logical window; `dpiScale` is the surface-to-logical ratio.",
-      "doc": "interfaces/EfxWindow.md"
-    },
-    {
       "name": "efx.window.dpiScale",
       "kind": "property",
       "group": "Input",
@@ -3256,38 +3221,46 @@
       "doc": "interfaces/EfxWindow.md#width"
     },
     {
-      "name": "EfxBody",
+      "name": "EfxGamepadView",
       "kind": "interface",
-      "group": "Physics",
-      "signature": "interface EfxBody",
-      "summary": "A native-backed collider in the single physics world. The world holds it until `destroy()` or `physics.clear()`: dropping the last script reference does not remove it from the simulation.",
+      "group": "Input",
+      "signature": "interface EfxGamepadView",
+      "summary": "A pad slot view: plain data plus query methods. Not a resource — there is nothing to create or destroy.",
       "fields": [
         {
-          "name": "contacts",
-          "type": "PhysicsContact[]",
+          "name": "connected",
+          "type": "boolean",
           "required": true,
-          "description": "Read-only contacts from the last `step`; valid until the next `step`."
+          "description": "`true` while a pad occupies this slot."
         },
         {
-          "name": "position",
-          "type": "Vec3",
+          "name": "index",
+          "type": "number",
           "required": true,
-          "description": "Read-only world position (mutate `velocity` to move a dynamic body)."
+          "description": "Slot index this view reports (0-based)."
         },
         {
-          "name": "transform",
-          "type": "Mat4",
+          "name": "mapped",
+          "type": "boolean",
           "required": true,
-          "description": "Read-only column-major translation matrix, usable directly by `drawMesh`."
+          "description": "`true` when a semantic mapping was found (else only `rawButton`/`rawAxis`)."
         },
         {
-          "name": "velocity",
-          "type": "Vec3",
+          "name": "name",
+          "type": "string",
           "required": true,
-          "description": "Read-write linear velocity."
+          "description": "Device name string reported by the platform."
         }
       ],
-      "doc": "interfaces/EfxBody.md"
+      "doc": "interfaces/EfxGamepadView.md"
+    },
+    {
+      "name": "efx.physics",
+      "kind": "namespace",
+      "group": "Physics",
+      "signature": "efx.physics",
+      "summary": "The single physics world.",
+      "doc": "interfaces/EfxPhysics.md"
     },
     {
       "name": "EfxBody.applyForce",
@@ -3346,34 +3319,6 @@
       "doc": "interfaces/EfxBody.md#setposition"
     },
     {
-      "name": "EfxCharacter",
-      "kind": "interface",
-      "group": "Physics",
-      "signature": "interface EfxCharacter",
-      "summary": "A native-backed kinematic capsule character controller. The world holds it until `destroy()` or `physics.clear()`: dropping the last script reference does not remove it from the simulation.",
-      "fields": [
-        {
-          "name": "onFloor",
-          "type": "boolean",
-          "required": true,
-          "description": "Read-only: true when currently standing on a floor."
-        },
-        {
-          "name": "position",
-          "type": "Vec3",
-          "required": true,
-          "description": "Read-only world position."
-        },
-        {
-          "name": "velocity",
-          "type": "Vec3",
-          "required": true,
-          "description": "Read-write velocity (drives one-way pushes during `step`)."
-        }
-      ],
-      "doc": "interfaces/EfxCharacter.md"
-    },
-    {
       "name": "EfxCharacter.destroy",
       "kind": "method",
       "group": "Physics",
@@ -3413,14 +3358,6 @@
         }
       ],
       "doc": "interfaces/EfxCharacter.md#setposition"
-    },
-    {
-      "name": "efx.physics",
-      "kind": "namespace",
-      "group": "Physics",
-      "signature": "efx.physics",
-      "summary": "The single physics world.",
-      "doc": "interfaces/EfxPhysics.md"
     },
     {
       "name": "efx.physics.clear",
@@ -3870,12 +3807,74 @@
       "doc": "interfaces/EfxPhysics.md#step"
     },
     {
-      "name": "EfxAudioData",
+      "name": "EfxBody",
       "kind": "interface",
+      "group": "Physics",
+      "signature": "interface EfxBody",
+      "summary": "A native-backed collider in the single physics world. The world holds it until `destroy()` or `physics.clear()`: dropping the last script reference does not remove it from the simulation.",
+      "fields": [
+        {
+          "name": "contacts",
+          "type": "PhysicsContact[]",
+          "required": true,
+          "description": "Read-only contacts from the last `step`; valid until the next `step`."
+        },
+        {
+          "name": "position",
+          "type": "Vec3",
+          "required": true,
+          "description": "Read-only world position (mutate `velocity` to move a dynamic body)."
+        },
+        {
+          "name": "transform",
+          "type": "Mat4",
+          "required": true,
+          "description": "Read-only column-major translation matrix, usable directly by `drawMesh`."
+        },
+        {
+          "name": "velocity",
+          "type": "Vec3",
+          "required": true,
+          "description": "Read-write linear velocity."
+        }
+      ],
+      "doc": "interfaces/EfxBody.md"
+    },
+    {
+      "name": "EfxCharacter",
+      "kind": "interface",
+      "group": "Physics",
+      "signature": "interface EfxCharacter",
+      "summary": "A native-backed kinematic capsule character controller. The world holds it until `destroy()` or `physics.clear()`: dropping the last script reference does not remove it from the simulation.",
+      "fields": [
+        {
+          "name": "onFloor",
+          "type": "boolean",
+          "required": true,
+          "description": "Read-only: true when currently standing on a floor."
+        },
+        {
+          "name": "position",
+          "type": "Vec3",
+          "required": true,
+          "description": "Read-only world position."
+        },
+        {
+          "name": "velocity",
+          "type": "Vec3",
+          "required": true,
+          "description": "Read-write velocity (drives one-way pushes during `step`)."
+        }
+      ],
+      "doc": "interfaces/EfxCharacter.md"
+    },
+    {
+      "name": "efx.audio",
+      "kind": "namespace",
       "group": "Audio",
-      "signature": "interface EfxAudioData",
-      "summary": "Fully-decoded PCM loaded from the resource root (opaque native-backed class).",
-      "doc": "interfaces/EfxAudioData.md"
+      "signature": "efx.audio",
+      "summary": "Audio playback. The engine owns all mixing: scripts never see channels, buses, or buffers. Two source kinds are loaded separately from playback: `AudioData` holds fully-decoded PCM and can back many overlapping playheads; `AudioStream` decodes a long resource incrementally. WAV and MP3 resources are supported; only decoded PCM is played (no sequenced/modular formats). All volume control is per-handle plus the single master `volume`; fades are plain handle writes.",
+      "doc": "interfaces/EfxAudio.md"
     },
     {
       "name": "EfxAudioData.destroy",
@@ -3884,52 +3883,6 @@
       "signature": "EfxAudioData.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxAudioData.md#destroy"
-    },
-    {
-      "name": "EfxAudioHandle",
-      "kind": "interface",
-      "group": "Audio",
-      "signature": "interface EfxAudioHandle",
-      "summary": "One playing audio handle (opaque native-backed class).",
-      "fields": [
-        {
-          "name": "loop",
-          "type": "boolean",
-          "required": true,
-          "description": "Loop the source until stopped."
-        },
-        {
-          "name": "pan",
-          "type": "number",
-          "required": true,
-          "description": "Stereo pan in `[-1, 1]`; out-of-range values are clamped by the mixer."
-        },
-        {
-          "name": "paused",
-          "type": "boolean",
-          "required": true,
-          "description": "Whether this handle has been explicitly paused."
-        },
-        {
-          "name": "pitch",
-          "type": "number",
-          "required": true,
-          "description": "Playback-rate multiplier; setting a non-positive value throws `RangeError`."
-        },
-        {
-          "name": "playing",
-          "type": "boolean",
-          "required": true,
-          "description": "Whether this handle is currently audible (false when paused, ended, stolen, or before web unlock)."
-        },
-        {
-          "name": "volume",
-          "type": "number",
-          "required": true,
-          "description": "Linear gain. Setting a negative value throws `RangeError`."
-        }
-      ],
-      "doc": "interfaces/EfxAudioHandle.md"
     },
     {
       "name": "EfxAudioHandle.destroy",
@@ -3964,28 +3917,12 @@
       "doc": "interfaces/EfxAudioHandle.md#stop"
     },
     {
-      "name": "EfxAudioStream",
-      "kind": "interface",
-      "group": "Audio",
-      "signature": "interface EfxAudioStream",
-      "summary": "A streamed audio resource; each `playAudio` opens an independent decoder (opaque native-backed class).",
-      "doc": "interfaces/EfxAudioStream.md"
-    },
-    {
       "name": "EfxAudioStream.destroy",
       "kind": "method",
       "group": "Audio",
       "signature": "EfxAudioStream.destroy(): void",
       "summary": "Release the native storage deterministically and idempotently.",
       "doc": "interfaces/EfxAudioStream.md#destroy"
-    },
-    {
-      "name": "efx.audio",
-      "kind": "namespace",
-      "group": "Audio",
-      "signature": "efx.audio",
-      "summary": "Audio playback. The engine owns all mixing: scripts never see channels, buses, or buffers. Two source kinds are loaded separately from playback: `AudioData` holds fully-decoded PCM and can back many overlapping playheads; `AudioStream` decodes a long resource incrementally. WAV and MP3 resources are supported; only decoded PCM is played (no sequenced/modular formats). All volume control is per-handle plus the single master `volume`; fades are plain handle writes.",
-      "doc": "interfaces/EfxAudio.md"
     },
     {
       "name": "efx.audio.loadAudioData",
@@ -4085,6 +4022,68 @@
       "doc": "interfaces/EfxAudio.md#volume"
     },
     {
+      "name": "EfxAudioData",
+      "kind": "interface",
+      "group": "Audio",
+      "signature": "interface EfxAudioData",
+      "summary": "Fully-decoded PCM loaded from the resource root (opaque native-backed class).",
+      "doc": "interfaces/EfxAudioData.md"
+    },
+    {
+      "name": "EfxAudioHandle",
+      "kind": "interface",
+      "group": "Audio",
+      "signature": "interface EfxAudioHandle",
+      "summary": "One playing audio handle (opaque native-backed class).",
+      "fields": [
+        {
+          "name": "loop",
+          "type": "boolean",
+          "required": true,
+          "description": "Loop the source until stopped."
+        },
+        {
+          "name": "pan",
+          "type": "number",
+          "required": true,
+          "description": "Stereo pan in `[-1, 1]`; out-of-range values are clamped by the mixer."
+        },
+        {
+          "name": "paused",
+          "type": "boolean",
+          "required": true,
+          "description": "Whether this handle has been explicitly paused."
+        },
+        {
+          "name": "pitch",
+          "type": "number",
+          "required": true,
+          "description": "Playback-rate multiplier; setting a non-positive value throws `RangeError`."
+        },
+        {
+          "name": "playing",
+          "type": "boolean",
+          "required": true,
+          "description": "Whether this handle is currently audible (false when paused, ended, stolen, or before web unlock)."
+        },
+        {
+          "name": "volume",
+          "type": "number",
+          "required": true,
+          "description": "Linear gain. Setting a negative value throws `RangeError`."
+        }
+      ],
+      "doc": "interfaces/EfxAudioHandle.md"
+    },
+    {
+      "name": "EfxAudioStream",
+      "kind": "interface",
+      "group": "Audio",
+      "signature": "interface EfxAudioStream",
+      "summary": "A streamed audio resource; each `playAudio` opens an independent decoder (opaque native-backed class).",
+      "doc": "interfaces/EfxAudioStream.md"
+    },
+    {
       "name": "efx.io",
       "kind": "namespace",
       "group": "IO",
@@ -4125,6 +4124,159 @@
       ],
       "returns": "string",
       "doc": "interfaces/EfxIo.md#loadtext"
+    },
+    {
+      "name": "efx.color",
+      "kind": "namespace",
+      "group": "Values",
+      "signature": "efx.color",
+      "summary": "Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`. Each is a `Color` (`[r, g, b, a]`) frozen at runtime, so a script cannot mutate engine state through it. There are no functions here.",
+      "doc": "interfaces/EfxColor.md"
+    },
+    {
+      "name": "efx.color.aqua",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.aqua: Color",
+      "summary": "`[0, 1, 1, 1]`.",
+      "doc": "interfaces/EfxColor.md#aqua"
+    },
+    {
+      "name": "efx.color.black",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.black: Color",
+      "summary": "`[0, 0, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#black"
+    },
+    {
+      "name": "efx.color.blue",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.blue: Color",
+      "summary": "`[0, 0, 1, 1]`.",
+      "doc": "interfaces/EfxColor.md#blue"
+    },
+    {
+      "name": "efx.color.fuchsia",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.fuchsia: Color",
+      "summary": "`[1, 0, 1, 1]`.",
+      "doc": "interfaces/EfxColor.md#fuchsia"
+    },
+    {
+      "name": "efx.color.gray",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.gray: Color",
+      "summary": "`[0.5, 0.5, 0.5, 1]`.",
+      "doc": "interfaces/EfxColor.md#gray"
+    },
+    {
+      "name": "efx.color.green",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.green: Color",
+      "summary": "`[0, 0.5, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#green"
+    },
+    {
+      "name": "efx.color.lime",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.lime: Color",
+      "summary": "`[0, 1, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#lime"
+    },
+    {
+      "name": "efx.color.maroon",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.maroon: Color",
+      "summary": "`[0.5, 0, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#maroon"
+    },
+    {
+      "name": "efx.color.navy",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.navy: Color",
+      "summary": "`[0, 0, 0.5, 1]`.",
+      "doc": "interfaces/EfxColor.md#navy"
+    },
+    {
+      "name": "efx.color.olive",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.olive: Color",
+      "summary": "`[0.5, 0.5, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#olive"
+    },
+    {
+      "name": "efx.color.purple",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.purple: Color",
+      "summary": "`[0.5, 0, 0.5, 1]`.",
+      "doc": "interfaces/EfxColor.md#purple"
+    },
+    {
+      "name": "efx.color.red",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.red: Color",
+      "summary": "`[1, 0, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#red"
+    },
+    {
+      "name": "efx.color.silver",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.silver: Color",
+      "summary": "`[0.75, 0.75, 0.75, 1]`.",
+      "doc": "interfaces/EfxColor.md#silver"
+    },
+    {
+      "name": "efx.color.teal",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.teal: Color",
+      "summary": "`[0, 0.5, 0.5, 1]`.",
+      "doc": "interfaces/EfxColor.md#teal"
+    },
+    {
+      "name": "efx.color.transparent",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.transparent: Color",
+      "summary": "`[0, 0, 0, 0]`.",
+      "doc": "interfaces/EfxColor.md#transparent"
+    },
+    {
+      "name": "efx.color.white",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.white: Color",
+      "summary": "`[1, 1, 1, 1]`.",
+      "doc": "interfaces/EfxColor.md#white"
+    },
+    {
+      "name": "efx.color.yellow",
+      "kind": "property",
+      "group": "Values",
+      "signature": "efx.color.yellow: Color",
+      "summary": "`[1, 1, 0, 1]`.",
+      "doc": "interfaces/EfxColor.md#yellow"
+    },
+    {
+      "name": "AmbientChannel",
+      "kind": "type",
+      "group": "Values",
+      "signature": "type AmbientChannel",
+      "summary": "An ambient channel: a base color and/or a sampled map plus channel, strength, and UV controls. At least one of `color` or `map` is required.",
+      "type": "{ … } & AmbientMapOptions | { … } & AmbientMapOptions",
+      "doc": "type-aliases/AmbientChannel.md"
     },
     {
       "name": "AmbientMapOptions",
@@ -4632,150 +4784,6 @@
       "summary": "A 3-component vector `[x, y, z]` in world units.",
       "type": "[number, number, number]",
       "doc": "type-aliases/Vec3.md"
-    },
-    {
-      "name": "efx.color",
-      "kind": "namespace",
-      "group": "Values",
-      "signature": "efx.color",
-      "summary": "Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`. Each is a `Color` (`[r, g, b, a]`) frozen at runtime, so a script cannot mutate engine state through it. There are no functions here.",
-      "doc": "interfaces/EfxColor.md"
-    },
-    {
-      "name": "efx.color.aqua",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.aqua: Color",
-      "summary": "`[0, 1, 1, 1]`.",
-      "doc": "interfaces/EfxColor.md#aqua"
-    },
-    {
-      "name": "efx.color.black",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.black: Color",
-      "summary": "`[0, 0, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#black"
-    },
-    {
-      "name": "efx.color.blue",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.blue: Color",
-      "summary": "`[0, 0, 1, 1]`.",
-      "doc": "interfaces/EfxColor.md#blue"
-    },
-    {
-      "name": "efx.color.fuchsia",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.fuchsia: Color",
-      "summary": "`[1, 0, 1, 1]`.",
-      "doc": "interfaces/EfxColor.md#fuchsia"
-    },
-    {
-      "name": "efx.color.gray",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.gray: Color",
-      "summary": "`[0.5, 0.5, 0.5, 1]`.",
-      "doc": "interfaces/EfxColor.md#gray"
-    },
-    {
-      "name": "efx.color.green",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.green: Color",
-      "summary": "`[0, 0.5, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#green"
-    },
-    {
-      "name": "efx.color.lime",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.lime: Color",
-      "summary": "`[0, 1, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#lime"
-    },
-    {
-      "name": "efx.color.maroon",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.maroon: Color",
-      "summary": "`[0.5, 0, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#maroon"
-    },
-    {
-      "name": "efx.color.navy",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.navy: Color",
-      "summary": "`[0, 0, 0.5, 1]`.",
-      "doc": "interfaces/EfxColor.md#navy"
-    },
-    {
-      "name": "efx.color.olive",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.olive: Color",
-      "summary": "`[0.5, 0.5, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#olive"
-    },
-    {
-      "name": "efx.color.purple",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.purple: Color",
-      "summary": "`[0.5, 0, 0.5, 1]`.",
-      "doc": "interfaces/EfxColor.md#purple"
-    },
-    {
-      "name": "efx.color.red",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.red: Color",
-      "summary": "`[1, 0, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#red"
-    },
-    {
-      "name": "efx.color.silver",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.silver: Color",
-      "summary": "`[0.75, 0.75, 0.75, 1]`.",
-      "doc": "interfaces/EfxColor.md#silver"
-    },
-    {
-      "name": "efx.color.teal",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.teal: Color",
-      "summary": "`[0, 0.5, 0.5, 1]`.",
-      "doc": "interfaces/EfxColor.md#teal"
-    },
-    {
-      "name": "efx.color.transparent",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.transparent: Color",
-      "summary": "`[0, 0, 0, 0]`.",
-      "doc": "interfaces/EfxColor.md#transparent"
-    },
-    {
-      "name": "efx.color.white",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.white: Color",
-      "summary": "`[1, 1, 1, 1]`.",
-      "doc": "interfaces/EfxColor.md#white"
-    },
-    {
-      "name": "efx.color.yellow",
-      "kind": "property",
-      "group": "Values",
-      "signature": "efx.color.yellow: Color",
-      "summary": "`[1, 1, 0, 1]`.",
-      "doc": "interfaces/EfxColor.md#yellow"
     },
     {
       "name": "BloomPostEffect",
@@ -6485,13 +6493,78 @@
       "doc": "interfaces/EfxTime.md#now"
     },
     {
-      "name": "AmbientChannel",
-      "kind": "type",
-      "group": "Type Aliases",
-      "signature": "type AmbientChannel",
-      "summary": "",
-      "type": "{ … } & AmbientMapOptions | { … } & AmbientMapOptions",
-      "doc": "type-aliases/AmbientChannel.md"
+      "name": "efx.video",
+      "kind": "namespace",
+      "group": "Video",
+      "signature": "efx.video",
+      "summary": "The `efx.video` sub-namespace: MPEG-1 video playback.",
+      "doc": "interfaces/EfxVideoNamespace.md"
+    },
+    {
+      "name": "EfxVideo.destroy",
+      "kind": "method",
+      "group": "Video",
+      "signature": "EfxVideo.destroy(): void",
+      "summary": "Release the decoder, texture, and audio deterministically and idempotently.",
+      "doc": "interfaces/EfxVideo.md#destroy"
+    },
+    {
+      "name": "EfxVideo.pause",
+      "kind": "method",
+      "group": "Video",
+      "signature": "EfxVideo.pause(): void",
+      "summary": "Hold the current time until `play()` is called again.",
+      "doc": "interfaces/EfxVideo.md#pause"
+    },
+    {
+      "name": "EfxVideo.play",
+      "kind": "method",
+      "group": "Video",
+      "signature": "EfxVideo.play(): void",
+      "summary": "Start (or resume) playback; after `ended`, restarts from the beginning.",
+      "doc": "interfaces/EfxVideo.md#play"
+    },
+    {
+      "name": "efx.video.openVideo",
+      "kind": "method",
+      "group": "Video",
+      "signature": "efx.video.openVideo(path: string, opts?: { … }): EfxVideo",
+      "summary": "Open an MPEG-1 resource from the resource root.",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Resource path to a `.mpg` MPEG-1 program stream."
+        },
+        {
+          "name": "opts",
+          "type": "{ … }",
+          "required": false,
+          "description": "Optional initial `loop`/`muted` flags.",
+          "fields": [
+            {
+              "name": "loop",
+              "type": "boolean",
+              "required": false,
+              "description": "Loop at the end instead of stopping (default `false`).",
+              "default": "false"
+            },
+            {
+              "name": "muted",
+              "type": "boolean",
+              "required": false,
+              "description": "Start with audio muted (default `false`).",
+              "default": "false"
+            }
+          ]
+        }
+      ],
+      "returns": "EfxVideo",
+      "throws": [
+        "`Error` when the resource is missing or is not parseable MPEG-1; `TypeError` for a bad path or options."
+      ],
+      "doc": "interfaces/EfxVideoNamespace.md#openvideo"
     },
     {
       "name": "EfxVideo",
@@ -6551,80 +6624,6 @@
       ],
       "example": true,
       "doc": "interfaces/EfxVideo.md"
-    },
-    {
-      "name": "EfxVideo.destroy",
-      "kind": "method",
-      "group": "Video",
-      "signature": "EfxVideo.destroy(): void",
-      "summary": "Release the decoder, texture, and audio deterministically and idempotently.",
-      "doc": "interfaces/EfxVideo.md#destroy"
-    },
-    {
-      "name": "EfxVideo.pause",
-      "kind": "method",
-      "group": "Video",
-      "signature": "EfxVideo.pause(): void",
-      "summary": "Hold the current time until `play()` is called again.",
-      "doc": "interfaces/EfxVideo.md#pause"
-    },
-    {
-      "name": "EfxVideo.play",
-      "kind": "method",
-      "group": "Video",
-      "signature": "EfxVideo.play(): void",
-      "summary": "Start (or resume) playback; after `ended`, restarts from the beginning.",
-      "doc": "interfaces/EfxVideo.md#play"
-    },
-    {
-      "name": "efx.video",
-      "kind": "namespace",
-      "group": "Video",
-      "signature": "efx.video",
-      "summary": "The `efx.video` sub-namespace: MPEG-1 video playback.",
-      "doc": "interfaces/EfxVideoNamespace.md"
-    },
-    {
-      "name": "efx.video.openVideo",
-      "kind": "method",
-      "group": "Video",
-      "signature": "efx.video.openVideo(path: string, opts?: { … }): EfxVideo",
-      "summary": "Open an MPEG-1 resource from the resource root.",
-      "params": [
-        {
-          "name": "path",
-          "type": "string",
-          "required": true,
-          "description": "Resource path to a `.mpg` MPEG-1 program stream."
-        },
-        {
-          "name": "opts",
-          "type": "{ … }",
-          "required": false,
-          "description": "Optional initial `loop`/`muted` flags.",
-          "fields": [
-            {
-              "name": "loop",
-              "type": "boolean",
-              "required": false,
-              "description": "Loop at the end instead of stopping (default `false`).",
-              "default": "false"
-            },
-            {
-              "name": "muted",
-              "type": "boolean",
-              "required": false,
-              "description": "Start with audio muted (default `false`).",
-              "default": "false"
-            }
-          ]
-        }
-      ],
-      "returns": "EfxVideo",
-      "throws": [
-        "`Error` when the resource is missing or is not parseable MPEG-1; `TypeError` for a bad path or options."
-      ],
-      "doc": "interfaces/EfxVideoNamespace.md#openvideo"
     }
   ]
 }

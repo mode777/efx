@@ -4,6 +4,8 @@
   "out": "dist/api",
   "customCss": "./typedoc-ps2.css",
   "navigationLinks": {
-    "Gallery": ".."
+    "Gallery": "..",
+    "Cheatsheet": "../docs/api/cheatsheet.md",
+    "Agent map": "../llms.txt"
   }
 }

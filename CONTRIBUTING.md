@@ -167,6 +167,12 @@ additionally creates a GitHub Release for that tag with the same archives
 attached. Manual runs use a `dev-<sha>` version token in the archive names;
 tag runs use the tag name.
 
+The gate also includes a `docs` job that runs `docs:check` and
+`check:ts-samples`. It needs only Node and the gallery dependencies, builds no
+player, and publishes no archive. Dispatch the gate for changes that touch the
+API declaration, generated docs, or the docs scripts even when no target
+changed.
+
 The public sample gallery deploys separately, via
 `.github/workflows/pages.yml`, on pushes to `main` and on manual dispatch —
 not by the gate workflow. A manual gate run on any ref therefore contains no
@@ -208,7 +214,9 @@ drift (`gen_prelude.py --check`).
 - [`docs/api/`](docs/api/) — the per-symbol API reference. **Auto-generated;
   do not edit by hand.** It is rendered from
   [`gallery/src/api/efx.d.ts`](gallery/src/api/efx.d.ts) by
-  `npm --prefix gallery run docs:markdown`; `docs:check` fails on drift.
+  `npm --prefix gallery run docs:markdown`; `docs:check` fails on drift. The
+  same run emits the compact `cheatsheet.md`, the object `index.json`, the
+  line-oriented `index.jsonl`, and the root `llms*.txt` maps.
 
 Work flows through the OpenSpec SDD flow rather than ad-hoc coding. When a
 change settles a durable architecture decision, add a numbered ADR under

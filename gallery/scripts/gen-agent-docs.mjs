@@ -67,6 +67,16 @@ const KIND = {
     TypeAlias: 2097152,
 };
 
+// Cheatsheet ordering inside a domain group: namespaces, then callable /
+// property surface, then data shapes.
+const KIND_RANK = {
+    namespace: 0,
+    method: 1,
+    property: 1,
+    interface: 2,
+    type: 2,
+};
+
 function isHidden(reflection) {
     const tags = reflection?.comment?.modifierTags ?? [];
     return tags.includes('@hidden');
@@ -471,6 +481,8 @@ function buildModel(raw, { docsDir, groupOrder }) {
         const byGroup = rank(a) - rank(b);
         if (byGroup !== 0) return byGroup;
         if (a.group !== b.group) return a.group < b.group ? -1 : 1;
+        const byKind = KIND_RANK[a.kind] - KIND_RANK[b.kind];
+        if (byKind !== 0) return byKind;
         return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
     });
 
@@ -486,6 +498,10 @@ function buildModel(raw, { docsDir, groupOrder }) {
 
 function renderIndex(model) {
     return `${JSON.stringify(model, null, 2)}\n`;
+}
+
+function renderIndexLines(model) {
+    return `${model.symbols.map((symbol) => JSON.stringify(symbol)).join('\n')}\n`;
 }
 
 function renderCheatsheet(model) {
@@ -575,6 +591,7 @@ function renderLlmsFull(model, rootDir) {
 function renderFiles(model, { rootDir }) {
     return {
         'index.json': renderIndex(model),
+        'index.jsonl': renderIndexLines(model),
         'cheatsheet.md': renderCheatsheet(model),
         'llms.txt': renderLlms(model),
         'llms-full.txt': renderLlmsFull(model, rootDir),
@@ -590,6 +607,7 @@ export function generate({ rawJsonPath, docsDir, rootDir }) {
     const files = renderFiles(model, { rootDir });
     fs.mkdirSync(docsDir, { recursive: true });
     fs.writeFileSync(path.join(docsDir, 'index.json'), files['index.json']);
+    fs.writeFileSync(path.join(docsDir, 'index.jsonl'), files['index.jsonl']);
     fs.writeFileSync(path.join(docsDir, 'cheatsheet.md'), files['cheatsheet.md']);
     fs.writeFileSync(path.join(rootDir, 'llms.txt'), files['llms.txt']);
     fs.writeFileSync(path.join(rootDir, 'llms-full.txt'), files['llms-full.txt']);
@@ -597,17 +615,22 @@ export function generate({ rawJsonPath, docsDir, rootDir }) {
 }
 
 export function copyToSite({ rootDir = repoRoot, docsDir = path.join(repoRoot, 'docs', 'api') } = {}) {
-    const siteDir = path.join(galleryDir, 'public');
-    fs.mkdirSync(siteDir, { recursive: true });
-    for (const name of ['llms.txt', 'llms-full.txt']) {
-        fs.copyFileSync(path.join(rootDir, name), path.join(siteDir, name));
+    const targets = [
+        path.join(galleryDir, 'public'),
+        path.join(galleryDir, 'dist'),
+    ];
+    for (const target of targets) {
+        fs.mkdirSync(target, { recursive: true });
+        for (const name of ['llms.txt', 'llms-full.txt']) {
+            fs.copyFileSync(path.join(rootDir, name), path.join(target, name));
+        }
+        const docsTarget = path.join(target, 'docs', 'api');
+        fs.mkdirSync(docsTarget, { recursive: true });
+        for (const name of ['cheatsheet.md', 'index.json', 'index.jsonl']) {
+            fs.copyFileSync(path.join(docsDir, name), path.join(docsTarget, name));
+        }
     }
-    const siteDocsDir = path.join(siteDir, 'docs', 'api');
-    fs.mkdirSync(siteDocsDir, { recursive: true });
-    for (const name of ['cheatsheet.md', 'index.json']) {
-        fs.copyFileSync(path.join(docsDir, name), path.join(siteDocsDir, name));
-    }
-    return siteDir;
+    return path.join(galleryDir, 'public');
 }
 
 function parseArgs(argv) {

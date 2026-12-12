@@ -90,6 +90,40 @@ function structuralChecks(tmpDocs, tmpRoot, problems) {
         problems.push(
             `docs/api/index.json: symbolCount ${index.symbolCount} != ${index.symbols.length} entries`,
         );
+    } else {
+        for (const symbol of index.symbols) {
+            if (!symbol.summary || !symbol.summary.trim()) {
+                problems.push(`docs/api/index.json: empty summary for ${symbol.name}`);
+            }
+            if (symbol.doc) {
+                const page = symbol.doc.split('#')[0];
+                if (!fs.existsSync(path.join(tmpDocs, page))) {
+                    problems.push(
+                        `docs/api/index.json: doc link missing for ${symbol.name}: ${page}`,
+                    );
+                }
+            }
+        }
+    }
+
+    const jsonlPath = path.join(tmpDocs, 'index.jsonl');
+    if (!fs.existsSync(jsonlPath)) {
+        problems.push('missing generated docs/api/index.jsonl');
+    } else {
+        const lines = fs.readFileSync(jsonlPath, 'utf8').trimEnd().split('\n');
+        if (lines.length !== index.symbols.length) {
+            problems.push(
+                `docs/api/index.jsonl: ${lines.length} lines != ${index.symbols.length} symbols`,
+            );
+        }
+        for (const line of lines) {
+            try {
+                JSON.parse(line);
+            } catch {
+                problems.push('docs/api/index.jsonl: a line does not parse as JSON');
+                break;
+            }
+        }
     }
 
     const llmsPath = path.join(tmpRoot, 'llms.txt');
