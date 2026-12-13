@@ -124,7 +124,7 @@
   requirements
 - [x] 8.2 Run the headless unit suite and the portable script suite locally
   with `cmake -B build -DEFX_HEADLESS=ON` and verify the non-golden tests pass
-- [ ] 8.3 Commit, push the branch, and run
+- [x] 8.3 Commit, push the branch, and run
   `python3 tools/verify_remote.py all <branch>`; verify the native and web
   golden-bearing jobs pass before dispatching the gate
 - [ ] 8.4 Dispatch `gh workflow run ci.yml --ref <branch>` and iterate in order
