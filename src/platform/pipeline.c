@@ -1130,9 +1130,14 @@ static int trans_cmp(const void *a, const void *b) {
     return x->surface < y->surface ? -1 : (x->surface > y->surface ? 1 : 0);
 }
 
+static void reset_view(int w, int h);
+static int apply_viewport3d(const efx_viewport3d *vp, int pass_w, int pass_h,
+                            int flip);
+
 /* sort the deferred blend surfaces back-to-front and replay them; the
    [blend][0] pipeline row is forced (test-only, never writes depth) */
-static void flush_transparent(const efx_record *records, float aspect) {
+static void flush_transparent(const efx_record *records, int pass_w,
+                              int pass_h) {
     if (P.trans_n == 0) {
         return;
     }
@@ -1148,12 +1153,22 @@ static void flush_transparent(const efx_record *records, float aspect) {
     for (int e = 0; e < P.trans_n; e++) {
         const pipe_trans_entry *t = &P.trans[e];
         if (t->rec != cur_rec) {
+            if (mr) {
+                reset_view(pass_w, pass_h);
+            }
             cur_rec = t->rec;
             flip = t->flip;
             mr = &records[t->rec].u.mesh;
-            m = mesh_record_setup(mr, aspect, flip, &vs, &fs, &white_view);
+            if (!apply_viewport3d(&mr->viewport, pass_w, pass_h, flip)) {
+                m = NULL;
+                cur_key = -1;
+                continue;
+            }
+            m = mesh_record_setup(mr, mr->viewport.aspect, flip, &vs, &fs,
+                                  &white_view);
             cur_key = -1;
             if (!m) {
+                reset_view(pass_w, pass_h);
                 continue;
             }
         }
@@ -1162,6 +1177,9 @@ static void flush_transparent(const efx_record *records, float aspect) {
         }
         mesh_record_surface(mr, m, t->surface, &vs, &fs, white_view, flip, 0,
                             &cur_key);
+    }
+    if (mr) {
+        reset_view(pass_w, pass_h);
     }
     P.trans_n = 0;
 }
@@ -1418,9 +1436,9 @@ static void shadow_play(const efx_record *records, int count) {
         return; /* nothing casts, so the receiver stays unshadowed */
     }
 
-    int vw = 0, vh = 0;
-    efx_render_viewport(&vw, &vh);
-    float aspect = (vw > 0 && vh > 0) ? (float)vw / (float)vh : 4.0f / 3.0f;
+    float aspect = canon->viewport.aspect > 0.0f
+                       ? canon->viewport.aspect
+                       : 4.0f / 3.0f;
     efx_shadow_fit fit;
     if (!efx_shadow_fit_camera(&canon->camera, aspect,
                                canon->lights.directional.dir, P.casters,
@@ -1727,6 +1745,15 @@ static int scratch_reserve(int need) {
  * is active; a render-target record uses the target's extent) */
 static float rec_aspect(const efx_record *r, int use_post, int scene_w,
                         int scene_h, int vw, int vh) {
+    if (r->type == EFX_RECORD_MESH) {
+        return r->u.mesh.viewport.aspect;
+    }
+    if (r->type == EFX_RECORD_BILLBOARD) {
+        return r->u.billboard.viewport.aspect;
+    }
+    if (r->type == EFX_RECORD_PARTICLES) {
+        return r->u.particles.viewport.aspect;
+    }
     int w, h;
     if (r->target) {
         efx_render_target_size(r->target, &w, &h);
@@ -2306,6 +2333,51 @@ static int apply_run_scissor(const efx_draw_run *run, int pass_w, int pass_h,
     return 1;
 }
 
+/* F18: restore the full-pass viewport and scissor. */
+static void reset_view(int w, int h) {
+    if (w > 0 && h > 0) {
+        sg_apply_viewport(0, 0, w, h, true);
+        sg_apply_scissor_rect(0, 0, w, h, true);
+    }
+}
+
+/* F18: apply a 3D record's resolved viewport and matching scissor. The rect
+ * is in top-left surface coordinates; the GL render-target y-flip mirrors it
+ * exactly like the F17 scissor. Returns 0 for an empty viewport. */
+static int apply_viewport3d(const efx_viewport3d *vp, int pass_w, int pass_h,
+                            int flip) {
+    int x = vp->x;
+    int y = vp->y;
+    int w = vp->w;
+    int h = vp->h;
+    if (w <= 0 || h <= 0 || pass_w <= 0 || pass_h <= 0) {
+        return 0;
+    }
+    if (flip) {
+        y = pass_h - (y + h);
+    }
+    if (x < 0) {
+        w += x;
+        x = 0;
+    }
+    if (y < 0) {
+        h += y;
+        y = 0;
+    }
+    if (x + w > pass_w) {
+        w = pass_w - x;
+    }
+    if (y + h > pass_h) {
+        h = pass_h - y;
+    }
+    if (w <= 0 || h <= 0) {
+        return 0;
+    }
+    sg_apply_viewport(x, y, w, h, true);
+    sg_apply_scissor_rect(x, y, w, h, true);
+    return 1;
+}
+
 /* pass management (F5a/F5b): the default surface pass opens eagerly
  * (clear-only frames render exactly as before); BEGIN/END control records
  * switch between the default surface and render-target attachments. With post
@@ -2335,26 +2407,20 @@ static void play_records(const efx_record *records, int count,
         if (r->type == EFX_RECORD_BEGIN_TARGET) {
             /* a pass boundary ends the segment: composite its deferred
                blend surfaces before closing the pass */
-            reset_scissor(cur_w, cur_h);
-            flush_transparent(records, (cur_w > 0 && cur_h > 0)
-                                           ? (float)cur_w / (float)cur_h
-                                           : 4.0f / 3.0f);
+            reset_view(cur_w, cur_h);
+            flush_transparent(records, cur_w, cur_h);
             switch_to_target(r->u.begin_target.target, r->u.begin_target.clear,
                              &cur_w, &cur_h, default_surface, use_post,
                              scene_w, scene_h, vw, vh);
             continue;
         }
         if (r->type == EFX_RECORD_END_TARGET) {
-            reset_scissor(cur_w, cur_h);
-            flush_transparent(records, (cur_w > 0 && cur_h > 0)
-                                           ? (float)cur_w / (float)cur_h
-                                           : 4.0f / 3.0f);
+            reset_view(cur_w, cur_h);
+            flush_transparent(records, cur_w, cur_h);
             switch_to_default(frame_clear, &cur_w, &cur_h, default_surface,
                               use_post, scene_w, scene_h, vw, vh);
             continue;
         }
-        float aspect =
-            (cur_w > 0 && cur_h > 0) ? (float)cur_w / (float)cur_h : 4.0f / 3.0f;
         if (r->type == EFX_RECORD_QUAD || r->type == EFX_RECORD_TRIANGLES) {
             if (run_i < run_count && runs[run_i].start == i) {
                 const efx_draw_run *run = &runs[run_i];
@@ -2369,17 +2435,28 @@ static void play_records(const efx_record *records, int count,
             }
         } else if (r->type == EFX_RECORD_MESH) {
             int flip = P.rt_flip && (use_post || r->target != 0);
-            if (mrun_i < mrun_count && mruns[mrun_i].start == i) {
-                play_mesh_run(records, mruns[mrun_i].start,
-                              mruns[mrun_i].count, aspect, flip,
-                              P.mesh_run_first[mrun_i]);
+            const efx_mesh_record *mr = &r->u.mesh;
+            int shown = apply_viewport3d(&mr->viewport, cur_w, cur_h, flip);
+            if (shown) {
+                if (mrun_i < mrun_count && mruns[mrun_i].start == i) {
+                    play_mesh_run(records, mruns[mrun_i].start,
+                                  mruns[mrun_i].count, mr->viewport.aspect,
+                                  flip, P.mesh_run_first[mrun_i]);
+                    i += mruns[mrun_i].count - 1;
+                    mrun_i++;
+                } else {
+                    play_mesh_record(mr, mr->viewport.aspect, flip, i);
+                }
+            } else if (mrun_i < mrun_count && mruns[mrun_i].start == i) {
                 i += mruns[mrun_i].count - 1;
                 mrun_i++;
-            } else {
-                play_mesh_record(&r->u.mesh, aspect, flip, i);
             }
+            reset_view(cur_w, cur_h);
         } else if (r->type == EFX_RECORD_BILLBOARD) {
-            if (brun_i < brun_count && bruns[brun_i].start == i) {
+            int flip = P.rt_flip && (use_post || r->target != 0);
+            int shown = apply_viewport3d(&r->u.billboard.viewport, cur_w,
+                                         cur_h, flip);
+            if (shown && brun_i < brun_count && bruns[brun_i].start == i) {
                 /* playback-quick-wins D4: quad_pip is today the identical
                    pipeline with depth compare ALWAYS instead of LESS_EQUAL,
                    so it serves depthTest:false billboards; revisit the
@@ -2392,21 +2469,31 @@ static void play_records(const efx_record *records, int count,
                               brun_first[brun_i], brun_verts[brun_i]);
                 brun_i++;
                 i += bruns[brun_i - 1].count - 1;
+            } else if (brun_i < brun_count && bruns[brun_i].start == i) {
+                if (!shown) {
+                    i += bruns[brun_i].count - 1;
+                }
+                brun_i++;
             }
+            reset_view(cur_w, cur_h);
         } else if (r->type == EFX_RECORD_PARTICLES && bcnt[i] > 0) {
-            int space = efx_render_particles_space(r->u.particles.system);
-            int blend = r->u.particles.blend;
-            uint64_t tex = efx_render_particles_texture(r->u.particles.system);
-            draw_textured(space == EFX_SPACE_WORLD ? P.bill_pip[blend]
-                                                   : P.quad_pip[blend],
-                          tex, boff[i], bcnt[i]);
+            int flip = P.rt_flip && (use_post || r->target != 0);
+            if (apply_viewport3d(&r->u.particles.viewport, cur_w, cur_h,
+                                 flip)) {
+                int space = efx_render_particles_space(r->u.particles.system);
+                int blend = r->u.particles.blend;
+                uint64_t tex =
+                    efx_render_particles_texture(r->u.particles.system);
+                draw_textured(space == EFX_SPACE_WORLD ? P.bill_pip[blend]
+                                                       : P.quad_pip[blend],
+                              tex, boff[i], bcnt[i]);
+            }
+            reset_view(cur_w, cur_h);
         }
     }
     /* end of the final segment: composite any deferred blend surfaces */
-    reset_scissor(cur_w, cur_h);
-    flush_transparent(records, (cur_w > 0 && cur_h > 0)
-                                   ? (float)cur_w / (float)cur_h
-                                   : 4.0f / 3.0f);
+    reset_view(cur_w, cur_h);
+    flush_transparent(records, cur_w, cur_h);
     sg_end_pass();
     if (use_post) {
         run_post_chain(default_surface, scene_w, scene_h);

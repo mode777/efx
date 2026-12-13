@@ -54,6 +54,7 @@ static void apply_default_state(void) {
     R.clear_color[3] = 1.0f;
     R.blend = EFX_BLEND_ALPHA;
     R.clip_active = 0;
+    R.viewport3d_active = 0; /* persistent layout state, reset on game swap */
 }
 
 void ensure_state(void) {
@@ -300,10 +301,34 @@ int efx_render_screen_ray(double sx, double sy, double extent_w,
     double u[3] = {r[1] * f[2] - r[2] * f[1],
                    r[2] * f[0] - r[0] * f[2],
                    r[0] * f[1] - r[1] * f[0]};
-    /* NDC within the frame extent (frame pixels, y down) */
-    const double nx = (sx / extent_w) * 2.0 - 1.0;
-    const double ny = 1.0 - (sy / extent_h) * 2.0;
-    const double aspect = extent_w / extent_h;
+    /* Map the frame point to the active surface, then into the live 3D
+       viewport (or the full surface). The projection aspect is the resolved
+       viewport's surface aspect, matching the rendered 3D geometry. */
+    efx_viewport3d vp;
+    efx_render_viewport3d_at(&vp, (float)extent_w, (float)extent_h);
+    if (vp.w <= 0 || vp.h <= 0) {
+        return -3; /* empty viewport: no visible 3D region */
+    }
+    int sw = 0, sh = 0;
+    efx_render_surface_size(&sw, &sh);
+    if (sw <= 0 || sh <= 0) {
+        /* headless: the frame is the mapping space (same fallback as the
+           viewport resolver) */
+        sw = (int)extent_w;
+        sh = (int)extent_h;
+    }
+    if (sw <= 0 || sh <= 0) {
+        return -2;
+    }
+    const double surface_x = sx * (double)sw / extent_w;
+    const double surface_y = sy * (double)sh / extent_h;
+    const double nx = R.viewport3d_active
+                          ? (surface_x - (double)vp.x) / (double)vp.w * 2.0 - 1.0
+                          : (surface_x / (double)sw) * 2.0 - 1.0;
+    const double ny = R.viewport3d_active
+                          ? 1.0 - (surface_y - (double)vp.y) / (double)vp.h * 2.0
+                          : 1.0 - (surface_y / (double)sh) * 2.0;
+    const double aspect = vp.aspect;
     const double t = tan(R.camera3d.fov * (3.141592653589793 / 180.0) / 2.0);
     double d[3] = {f[0] + r[0] * nx * t * aspect + u[0] * ny * t,
                    f[1] + r[1] * nx * t * aspect + u[1] * ny * t,
@@ -426,6 +451,94 @@ int efx_render_set_clip_rect(int active, float x, float y, float w, float h) {
     R.clip_rect[2] = w;
     R.clip_rect[3] = h;
     return EFX_RENDER_OK;
+}
+
+/* F18: persistent 3D viewport. The prelude owns script validation. */
+int efx_render_set_viewport3d(int active, float x, float y, float w, float h) {
+    ensure_state();
+    if (!active) {
+        R.viewport3d_active = 0;
+        return EFX_RENDER_OK;
+    }
+    if (!isfinite(x) || !isfinite(y) || !isfinite(w) || !isfinite(h) ||
+        w < 0.0f || h < 0.0f) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    R.viewport3d_active = 1;
+    R.viewport3d_rect[0] = x;
+    R.viewport3d_rect[1] = y;
+    R.viewport3d_rect[2] = w;
+    R.viewport3d_rect[3] = h;
+    return EFX_RENDER_OK;
+}
+
+/* F18: map the frame-space viewport to the active surface with the same
+ * half-pixel/pixel-center rule as the F17 clip. The integer rect's aspect is
+ * what the 3D projection and culling use. */
+void efx_render_viewport3d_at(efx_viewport3d *out, float fw, float fh) {
+    ensure_state();
+    if (!out) {
+        return;
+    }
+    int sw = 0, sh = 0;
+    efx_render_surface_size(&sw, &sh);
+    if (!(fw > 0.0f) || !(fh > 0.0f)) {
+        memset(out, 0, sizeof(*out));
+        out->aspect = 0.0f;
+        return;
+    }
+    if (sw <= 0 || sh <= 0) {
+        /* headless run mode: no rendering surface; the frame is the mapping
+           space, so viewport-relative queries and record snapshots still have
+           a defined 1:1 interpretation */
+        sw = (int)fw;
+        sh = (int)fh;
+    }
+    if (!R.viewport3d_active) {
+        out->x = 0;
+        out->y = 0;
+        out->w = sw;
+        out->h = sh;
+        out->aspect = (float)sw / (float)sh;
+        return;
+    }
+    double sx = (double)sw / (double)fw;
+    double sy = (double)sh / (double)fh;
+    double x0 = ceil((double)R.viewport3d_rect[0] * sx - 0.5);
+    double x1 = ceil(((double)R.viewport3d_rect[0] +
+                      (double)R.viewport3d_rect[2]) * sx - 0.5);
+    double y0 = ceil((double)R.viewport3d_rect[1] * sy - 0.5);
+    double y1 = ceil(((double)R.viewport3d_rect[1] +
+                      (double)R.viewport3d_rect[3]) * sy - 0.5);
+    if (x0 < 0.0) x0 = 0.0;
+    if (y0 < 0.0) y0 = 0.0;
+    if (x0 > (double)sw) x0 = (double)sw;
+    if (y0 > (double)sh) y0 = (double)sh;
+    if (x1 < 0.0) x1 = 0.0;
+    if (y1 < 0.0) y1 = 0.0;
+    if (x1 > (double)sw) x1 = (double)sw;
+    if (y1 > (double)sh) y1 = (double)sh;
+    if (x1 < x0) x1 = x0;
+    if (y1 < y0) y1 = y0;
+    out->x = (int)x0;
+    out->y = (int)y0;
+    out->w = (int)(x1 - x0);
+    out->h = (int)(y1 - y0);
+    out->aspect = (out->w > 0 && out->h > 0)
+                      ? (float)out->w / (float)out->h
+                      : 0.0f;
+}
+
+void efx_render_viewport3d(efx_viewport3d *out) {
+    float fw = 0.0f, fh = 0.0f;
+    efx_render_frame_extent(&fw, &fh);
+    if (!(fw > 0.0f) || !(fh > 0.0f)) {
+        int sw = 0, sh = 0;
+        efx_render_surface_size(&sw, &sh);
+        fw = (float)sw;
+        fh = (float)sh;
+    }
+    efx_render_viewport3d_at(out, fw, fh);
 }
 
 efx_affine efx_affine_mul(efx_affine f, efx_affine g) {
@@ -755,6 +868,11 @@ int efx_render_mesh(uint64_t mesh, const float transform[16],
             }
         }
     }
+    efx_viewport3d viewport;
+    efx_render_viewport3d(&viewport);
+    if (R.viewport3d_active && (viewport.w <= 0 || viewport.h <= 0)) {
+        return EFX_RENDER_OK; /* empty viewport: no visible 3D draw */
+    }
     /* frustum culling (ADR 0065): skip the record entirely for a draw that
        is provably fully outside the active camera's view. Posed (skinned)
        draws bypass the test — bind-pose bounds do not describe posed
@@ -771,15 +889,12 @@ int efx_render_mesh(uint64_t mesh, const float transform[16],
                 inverted = 1;
             }
         }
-        int sw = 0, sh = 0;
-        float aspect = 0.0f;
-        efx_render_surface_size(&sw, &sh);
-        if (!inverted && sw > 0 && sh > 0) {
+        if (!inverted) {
             /* the draw's model matrix: the option transform, else identity
                (the record builds the same default below) */
             float ident[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
             const float *model = transform ? transform : ident;
-            aspect = (float)sw / (float)sh;
+            float aspect = viewport.aspect;
             if (aspect > 0.0f && isfinite(aspect)) {
                 float wmin[3], wmax[3];
                 if (mesh_world_box(
@@ -806,6 +921,7 @@ int efx_render_mesh(uint64_t mesh, const float transform[16],
     }
     color_or_white(mr->color, color);
     mr->camera = R.camera3d;
+    mr->viewport = viewport;
     mr->lights = R.lights;   /* value snapshot (ADR 0026) */
     mr->fog = R.fog;         /* value snapshot (ADR 0019) */
     mr->blend = (uint8_t)R.blend;
@@ -903,6 +1019,9 @@ const efx_billboard_run *efx_render_billboard_runs(int *count) {
         if (n > 0 && runs[n - 1].texture == r->u.billboard.texture &&
             runs[n - 1].blend == r->u.billboard.blend &&
             runs[n - 1].depth_test == r->u.billboard.depth_test &&
+            memcmp(&R.records[runs[n - 1].start].u.billboard.viewport,
+                   &r->u.billboard.viewport,
+                   sizeof(r->u.billboard.viewport)) == 0 &&
             runs[n - 1].start + runs[n - 1].count == i) {
             runs[n - 1].count++;
         } else {
@@ -936,6 +1055,7 @@ static int mesh_records_compatible(const efx_mesh_record *a,
                                    const efx_mesh_record *b) {
     return a->mesh == b->mesh && a->skinned == b->skinned &&
            a->depth_write == b->depth_write && a->blend == b->blend &&
+           memcmp(&a->viewport, &b->viewport, sizeof(a->viewport)) == 0 &&
            memcmp(&a->camera, &b->camera, sizeof(a->camera)) == 0 &&
            memcmp(&a->lights, &b->lights, sizeof(a->lights)) == 0 &&
            memcmp(&a->fog, &b->fog, sizeof(a->fog)) == 0 &&

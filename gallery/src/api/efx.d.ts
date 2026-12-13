@@ -1088,6 +1088,27 @@ interface ClipRect {
   h: number;
 }
 
+/**
+ * A `{ x, y, w, h }` rectangle in 2D frame pixels for `setViewport3D`.
+ *
+ * The rectangle is the 3D stage window: it maps to the active surface and its
+ * mapped surface aspect drives the 3D projection. `x`/`y` may be negative or
+ * place the rect outside the frame; `w` and `h` must be finite and
+ * non-negative, and `0` is a valid empty viewport.
+ *
+ * @group Values
+ */
+interface ViewportRect {
+  /** Left edge in frame pixels. */
+  x: number;
+  /** Top edge in frame pixels. */
+  y: number;
+  /** Width in frame pixels (finite; `0` is an empty viewport). */
+  w: number;
+  /** Height in frame pixels (finite; `0` is an empty viewport). */
+  h: number;
+}
+
 // ---------------------------------------------------------------------------
 // 3D core
 // ---------------------------------------------------------------------------
@@ -2683,6 +2704,30 @@ interface EfxGraphics {
    * @param rect - Axis-aligned rectangle in frame pixels, or `null` to clear.
    */
   setClipRect(rect: ClipRect | null): void;
+  /**
+   * Set the single 3D viewport, or restore the full surface with `null`.
+   *
+   * The rectangle is in 2D frame pixels. It maps to the active surface
+   * (window or RenderTarget, including render scale), and the mapped surface
+   * rect's width divided by its height is the 3D projection aspect. NDC maps
+   * into the sub-rectangle, so 3D stays round even when the 2D frame
+   * stretches non-uniformly.
+   *
+   * The viewport limits `drawMesh`, `drawBillboard`, `drawParticles`, and
+   * 3D physics debug lines. It does not affect 2D draws, the 2D clip, post
+   * effects, or clears. The pass still clears color and depth for the whole
+   * surface; depth is shared across overlapping viewports.
+   *
+   * Unlike `setClipRect`, the viewport is persistent state like
+   * `setCamera3D`: it does not reset each frame, and a game swap resets it to
+   * the full surface. Each call replaces the previous rectangle (no nesting),
+   * and the rect is snapshotted into each 3D record so sequential viewports
+   * are possible.
+   *
+   * @param rect - Axis-aligned rectangle in frame pixels, or `null` to restore
+   *               the full surface.
+   */
+  setViewport3D(rect: ViewportRect | null): void;
   /**
    * Build CPU pixels as an ImageData.
    *

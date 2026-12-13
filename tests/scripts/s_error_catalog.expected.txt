@@ -14,6 +14,14 @@
 2d.clip-nan: RangeError: setClipRect x must be finite
 2d.clip-inf: RangeError: setClipRect w must be finite
 2d.clip-negative: RangeError: setClipRect h must be >= 0
+3d.viewport-noargs: TypeError: setViewport3D requires a rect object or null
+3d.viewport-null-ok: none: 
+3d.viewport-missing: TypeError: setViewport3D requires h
+3d.viewport-unknown: TypeError: unknown setViewport3D option 'aspect'
+3d.viewport-string: TypeError: setViewport3D w must be a number
+3d.viewport-nan: RangeError: setViewport3D x must be finite
+3d.viewport-inf: RangeError: setViewport3D w must be finite
+3d.viewport-negative: RangeError: setViewport3D h must be >= 0
 2d.shape-rect-few: TypeError: drawRect requires (x, y, width, height, opts?)
 2d.shape-rect-type: TypeError: width and height must be finite numbers
 2d.shape-rect-inf: RangeError: width and height must be finite numbers

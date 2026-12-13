@@ -424,6 +424,21 @@ efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: 8, radius: 2 });
 efx.graphics.setClipRect({ x: 0, y: 0, w: '8', h: 8 });
 clip;
 
+// 3D viewport: one rect or null, in frame pixels.
+const viewport: ViewportRect = { x: 0, y: 0, w: 320, h: 180 };
+efx.graphics.setViewport3D(viewport);
+efx.graphics.setViewport3D({ x: -8, y: 4, w: 0, h: 200 });
+efx.graphics.setViewport3D(null);
+// @ts-expect-error — setViewport3D requires a rect or null
+efx.graphics.setViewport3D();
+// @ts-expect-error — a ViewportRect requires all four fields
+efx.graphics.setViewport3D({ x: 0, y: 0, w: 320 });
+// @ts-expect-error — unknown fields are rejected
+efx.graphics.setViewport3D({ x: 0, y: 0, w: 320, h: 180, aspect: 2 });
+// @ts-expect-error — h is a number
+efx.graphics.setViewport3D({ x: 0, y: 0, w: 320, h: '180' });
+viewport;
+
 // script-api-ergonomics surface: clock, one-call model matrix, scalar helpers,
 // screen picking, plane tiling, collider teleport + debug view.
 const nowSec: number = efx.time.now;

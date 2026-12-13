@@ -384,6 +384,69 @@ static int clip_rect_js(void) {
     return 0;
 }
 
+/* F18: setViewport3D validation, snapshots, clear, and screenRay mapping */
+static int viewport3d_js(void) {
+    const char *code =
+        T_HELPER
+        "t(()=>efx.graphics.setViewport3D(), TypeError);"
+        "t(()=>efx.graphics.setViewport3D(undefined), TypeError);"
+        "t(()=>efx.graphics.setViewport3D(5), TypeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: 0, y: 0, w: 8 }), TypeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: 0, y: 0, w: 8, h: 8, aspect: 2 }), TypeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: 0, y: 0, w: '8', h: 8 }), TypeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: NaN, y: 0, w: 8, h: 8 }), RangeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: 0, y: 0, w: Infinity, h: 8 }), RangeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: 0, y: 0, w: -1, h: 8 }), RangeError);"
+        "t(()=>efx.graphics.setViewport3D({ x: 0, y: 0, w: 8, h: -1 }), RangeError);"
+        "efx.graphics.setViewport3D({ x: 0, y: 0, w: 0, h: 8 });"
+        "efx.graphics.setViewport3D(null);";
+    REQUIRE(!ok_js(code), "viewport validation");
+    REQUIRE(rec_count() == 0, "viewport validation records nothing");
+
+    const char *snapshot =
+        T_HELPER
+        "const mesh = efx.graphics.createMesh(efx.graphics.createMeshData([{"
+        "  positions: [0,0,0, 1,0,0, 0,1,0], indices: [0,1,2] }]));"
+        "efx.graphics.setCamera3D([0,0,5], [0,0,0], 60);"
+        "const r = { x: 10, y: 20, w: 30, h: 40 };"
+        "efx.graphics.setViewport3D(r);"
+        "r.x = 1; r.w = 1;"
+        "efx.graphics.drawMesh(mesh, { cull: false });"
+        "efx.graphics.setViewport3D({ x: 100, y: 120, w: 70, h: 80 });"
+        "efx.graphics.drawMesh(mesh, { cull: false });"
+        "efx.graphics.setViewport3D(null);"
+        "efx.graphics.drawMesh(mesh, { cull: false });"
+        "efx.graphics.setViewport3D({ x: 0, y: 0, w: 512, h: 300 });"
+        "const c = efx.graphics.screenRay(256, 150);"
+        "if (Math.abs(c.direction[0]) > 1e-5 || Math.abs(c.direction[1]) > 1e-5 ||"
+        "    c.direction[2] >= 0) throw new Error('viewport center ray');"
+        "let emptyThrew = false;"
+        "try { efx.graphics.setViewport3D({ x: 0, y: 0, w: 0, h: 10 });"
+        "      efx.graphics.screenRay(1, 1); }"
+        "catch (e) { if (!(e instanceof Error) || e instanceof TypeError ||"
+        "                   e instanceof RangeError) throw e; emptyThrew = true; }"
+        "if (!emptyThrew) throw new Error('empty viewport did not throw');"
+        "efx.graphics.setViewport3D(null);"
+        "mesh.destroy();";
+    REQUIRE(!ok_js(snapshot), "viewport snapshot");
+    REQUIRE(rec_count() == 3, "viewport record count");
+    const efx_record *recs = efx_render_records(NULL);
+    REQUIRE(recs[0].u.mesh.viewport.x == 10 &&
+            recs[0].u.mesh.viewport.y == 20 &&
+            recs[0].u.mesh.viewport.w == 30 &&
+            recs[0].u.mesh.viewport.h == 40, "first viewport snapshot");
+    REQUIRE(recs[1].u.mesh.viewport.x == 100 &&
+            recs[1].u.mesh.viewport.y == 120 &&
+            recs[1].u.mesh.viewport.w == 70 &&
+            recs[1].u.mesh.viewport.h == 80, "second viewport snapshot");
+    REQUIRE(recs[2].u.mesh.viewport.x == 0 &&
+            recs[2].u.mesh.viewport.y == 0 &&
+            recs[2].u.mesh.viewport.w == 1024 &&
+            recs[2].u.mesh.viewport.h == 600, "null restores full viewport");
+    end_js();
+    return 0;
+}
+
 /* validation matrix for size/origin/zero-extent sourceRect */
 static int quad_validation(void) {
     const char *code =
@@ -2385,7 +2448,8 @@ static int graphics_ns_js(void) {
         "  'screenRay',"
         "  'setAmbientLight', 'setBlendMode', 'setCamera2D', 'setCamera3D',"
         "  'setClearColor', 'setClipRect', 'setDirectionalLight', 'setFog',"
-        "  'setLight', 'setPostEffects', 'setRenderScale', 'setShadows'];"
+        "  'setLight', 'setPostEffects', 'setRenderScale', 'setShadows',"
+        "  'setViewport3D'];"
         "for (var i = 0; i < names.length; i++) {"
         "  if (typeof g[names[i]] !== 'function')"
         "    throw new Error('efx.graphics missing ' + names[i]);"
@@ -2865,6 +2929,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(origin_pivot),
     EFX_CASE(quad_validation),
     EFX_CASE(clip_rect_js),
+    EFX_CASE(viewport3d_js),
     EFX_CASE(texture_size_getters),
     EFX_CASE(camera_snapshot),
     EFX_CASE(src_oob),

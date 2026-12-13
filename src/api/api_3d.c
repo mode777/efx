@@ -649,6 +649,33 @@ JSValue efx_js_set_camera3d_wire(JSContext *ctx, JSValueConst this_val,
 /* efx.graphics.screenRay(x, y): world-space ray through a frame-space screen
  * point under the current 3D camera. Returns { origin, direction }; pure
  * query over live camera state, records nothing. */
+/* (active, x, y, w, h); the shared prelude validated the script values and
+ * passes normalized numbers, so this wire only marshals. */
+JSValue efx_js_set_viewport3d_wire(JSContext *ctx, JSValueConst this_val,
+                                   int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 5) {
+        return efx_api_type_error(ctx,
+                                  "setViewport3D wire native requires 5 arguments");
+    }
+    int32_t active = 0;
+    if (JS_ToInt32(ctx, &active, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    double d[4];
+    for (int i = 0; i < 4; i++) {
+        if (JS_ToFloat64(ctx, &d[i], argv[i + 1]) < 0) {
+            return JS_EXCEPTION;
+        }
+    }
+    int rc = efx_render_set_viewport3d(active, (float)d[0], (float)d[1],
+                                       (float)d[2], (float)d[3]);
+    if (rc != EFX_RENDER_OK) {
+        return efx_api_range_error(ctx, "invalid viewport rect");
+    }
+    return JS_UNDEFINED;
+}
+
 JSValue efx_js_screenRay(JSContext *ctx, JSValueConst this_val, int argc,
                          JSValueConst *argv) {
     (void)this_val;
@@ -667,6 +694,11 @@ JSValue efx_js_screenRay(JSContext *ctx, JSValueConst this_val, int argc,
     float fw = 0, fh = 0;
     efx_input_frame_extent(&fw, &fh);
     if (!(fw > 0) || !(fh > 0)) {
+        /* headless/--script before the frame driver publishes input state:
+           use the explicit setCamera2D frame when one is set */
+        efx_render_frame_extent(&fw, &fh);
+    }
+    if (!(fw > 0) || !(fh > 0)) {
         int sw = 0, sh = 0;
         efx_render_viewport_size(&sw, &sh);
         fw = (float)sw;
@@ -676,6 +708,10 @@ JSValue efx_js_screenRay(JSContext *ctx, JSValueConst this_val, int argc,
     int rc = efx_render_screen_ray(x, y, fw, fh, origin, dir);
     if (rc == -1) {
         return efx_api_plain_error(ctx, "screenRay requires a 3D camera");
+    }
+    if (rc == -3) {
+        return efx_api_plain_error(ctx,
+                                   "screenRay requires a non-empty 3D viewport");
     }
     if (rc != 0) {
         return efx_api_plain_error(ctx, "screenRay: degenerate 3D camera");

@@ -275,7 +275,7 @@ Here are some properties I want in unspecified order:
 
 Generated from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`. Do not edit.
 One line per public symbol; full prose lives in `docs/api/`.
-278 symbols.
+280 symbols.
 
 ## Start Here
 
@@ -357,6 +357,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.setPostEffects(list: EfxPostEffect[] | null): void` — Set the declarative post-effect chain.
 - `efx.graphics.setRenderScale(scale: number, opts?: { … }): void` — Set the scene-resolution scale and final blit filter.
 - `efx.graphics.setShadows(enabled: boolean): void` — Enable or disable the directional-light shadow map.
+- `efx.graphics.setViewport3D(rect: ViewportRect | null): void` — Set the single 3D viewport, or restore the full surface with `null`.
 - `efx.graphics.whiteTexture: EfxTexture` — Engine-owned 1×1 opaque-white texture usable in any draw (read-only; `destroy()` on it throws).
 - `interface EfxAnimationLibrary` — Skeleton-free animation clips keyed by target bone name (opaque native-backed class).
 - `interface EfxFont` — A baked glyph atlas plus layout metrics (opaque native-backed class).
@@ -532,6 +533,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `interface ToonShading` — A two-tone diffuse ramp for a lit material.
 - `type Vec2` — A 2-component vector `[x, y]` (frame pixels for 2D APIs, world units for 3D).
 - `type Vec3` — A 3-component vector `[x, y, z]` in world units.
+- `interface ViewportRect` — A `{ x, y, w, h }` rectangle in 2D frame pixels for `setViewport3D`.
 
 ## Configuration
 
@@ -774,6 +776,7 @@ Shared value records, primitive aliases, and descriptors.
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |
 | [ToonShading](interfaces/ToonShading.md) | A two-tone diffuse ramp for a lit material. When `Material.toon` is present, each light's geometric `max(N·L, 0)` factor is replaced by a smoothstep between `threshold - softness` and `threshold + softness` (clamped to `0..1`), or a hard step when `softness` is `0`. The lit tone remains the `diffuse` channel and the shadow tone remains the effective ambient; `specular` stays smooth Blinn-Phong. |
+| [ViewportRect](interfaces/ViewportRect.md) | A `{ x, y, w, h }` rectangle in 2D frame pixels for `setViewport3D`. |
 | [AmbientChannel](type-aliases/AmbientChannel.md) | An ambient channel: a base color and/or a sampled map plus channel, strength, and UV controls. At least one of `color` or `map` is required. |
 | [Color](type-aliases/Color.md) | An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`. Most lighting and material channels ignore the alpha component. |
 | [FlatIndices](type-aliases/FlatIndices.md) | Flat index arrays: a plain array or a typed array of unsigned integers. |
@@ -1012,10 +1015,23 @@ behavior.
   the blend state. Each call replaces the previous rect; there is no nesting,
   push/pop, or `getClipRect`, so callers that need composed clips intersect and
   restore their own values. A finite `w` or `h` of 0 is a valid empty clip;
-  negative or non-finite extents and wrong/unknown fields throw. F18's future
-  3D viewport/scissor is a separate state slot and API (it also changes 3D
-  aspect/projection and clear/depth behavior); the two share only the rectangle
-  value shape.
+  negative or non-finite extents and wrong/unknown fields throw.
+- **3D viewport.** `setViewport3D(rect | null)` is the single persistent 3D
+  stage rect, also in 2D **frame pixels**. It maps to the active surface
+  (window, RenderTarget, and render scale included) and the mapped surface
+  rect's `w/h` is the 3D projection aspect; NDC maps into that rect. A
+  frame-space square is therefore not necessarily a surface square, and 3D
+  stays round when the 2D frame stretches non-uniformly. It limits `drawMesh`,
+  `drawBillboard`, `drawParticles` (both spaces), and 3D physics debug lines;
+  2D draws, the 2D clip, post effects, and clears are untouched. The pass still
+  clears color and depth for the whole surface, and depth is shared across
+  viewports (overlapping stages may occlude each other). Unlike the 2D clip,
+  the viewport persists across frames like `setCamera3D`; a game swap resets it
+  to the full surface. Each call replaces the previous rect, `null` restores
+  the full surface, and the rect is snapshotted into every 3D record so
+  sequential viewports are valid. `screenRay` maps frame points through the
+  live viewport (or the full surface when none is set) and throws `Error` for
+  an empty viewport.
 - **2D shapes and strokes.** `drawRect`, `drawCircle`, and `drawPolygon` are
   mid-level draws over the same 2D frame, camera, blend state, and
   display-list order as `drawQuad`; every coordinate is in frame pixels.
@@ -1786,6 +1802,7 @@ directory holds only what stays true after a change is archived.
 | [0080](0080-2d-3d-playback-interleaving.md) | Accepted | 2D/3D playback is order-independent: record order is playback order, 2D runs split at every non-2D record, mesh coalescing may not consume or cross 2D records, and skin pose evaluation ignores clip channels outside the joint set (bounded node→joint lookup), so a text batch after a skinned mesh cannot corrupt glyph data or drop a frame |
 | [0081](0081-deterministic-headless-capture.md) | Accepted | Headless capture is deterministic and fails loudly: readback is ordered on the rendering queue (Metal uses `sg_mtl_command_queue`) and independent of presentation, capture mode uses a fixed frame clock (`dt = 0` then `1/60`), PNG output is complete-or-absent via a sibling temp file and atomic replace, and capture setup/readback/encode/write failures exit non-zero; the repeat gate requires byte-identical, non-blank captures on all four targets and never retries |
 | [0082](0082-2d-clip-rect.md) | Accepted | The 2D clip is one frame-space (`setClipRect(rect \| null)`) single-slot scissor: camera-independent, 2D-only, snapshot into each record at record time with the CPU pixel-center rule, GL render-target y-flip mirrored into the scissor, no nesting or resource, and F18's 3D viewport remains a separate state slot |
+| [0083](0083-3d-viewport.md) | Accepted | The 3D viewport is one persistent frame-space (`setViewport3D(rect \| null)`) rect: mapped to the surface with a surface-derived aspect, applied as a true viewport + scissor to all 3D scene draws, snapshot per 3D record, full-surface clear with shared depth, viewport-aware culling/shadows/screenRay, and independent of the 2D clip |
 
 ## Adding a decision
 

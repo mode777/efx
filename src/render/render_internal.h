@@ -127,6 +127,8 @@ typedef struct {
     int blend;
     int clip_active;          /* F17: 2D frame-space clip set by setClipRect */
     float clip_rect[4];       /* x, y, w, h in 2D frame pixels */
+    int viewport3d_active;    /* F18: persistent 3D viewport */
+    float viewport3d_rect[4]; /* x, y, w, h in 2D frame pixels */
     uint64_t active_target;   /* F5a: rendering surface for new records */
     tex_slot *slots;
     int slot_count, slot_cap;

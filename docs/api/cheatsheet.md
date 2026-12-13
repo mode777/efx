@@ -2,7 +2,7 @@
 
 Generated from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`. Do not edit.
 One line per public symbol; full prose lives in `docs/api/`.
-278 symbols.
+280 symbols.
 
 ## Start Here
 
@@ -84,6 +84,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.setPostEffects(list: EfxPostEffect[] | null): void` — Set the declarative post-effect chain.
 - `efx.graphics.setRenderScale(scale: number, opts?: { … }): void` — Set the scene-resolution scale and final blit filter.
 - `efx.graphics.setShadows(enabled: boolean): void` — Enable or disable the directional-light shadow map.
+- `efx.graphics.setViewport3D(rect: ViewportRect | null): void` — Set the single 3D viewport, or restore the full surface with `null`.
 - `efx.graphics.whiteTexture: EfxTexture` — Engine-owned 1×1 opaque-white texture usable in any draw (read-only; `destroy()` on it throws).
 - `interface EfxAnimationLibrary` — Skeleton-free animation clips keyed by target bone name (opaque native-backed class).
 - `interface EfxFont` — A baked glyph atlas plus layout metrics (opaque native-backed class).
@@ -259,6 +260,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `interface ToonShading` — A two-tone diffuse ramp for a lit material.
 - `type Vec2` — A 2-component vector `[x, y]` (frame pixels for 2D APIs, world units for 3D).
 - `type Vec3` — A 3-component vector `[x, y, z]` in world units.
+- `interface ViewportRect` — A `{ x, y, w, h }` rectangle in 2D frame pixels for `setViewport3D`.
 
 ## Configuration
 

@@ -637,6 +637,11 @@ int efx_render_billboard(uint64_t texture, const float pos[3], float w, float h,
         b->sh = (float)th;
     }
     b->camera = R.camera3d;
+    efx_render_viewport3d(&b->viewport);
+    if (R.viewport3d_active &&
+        (b->viewport.w <= 0 || b->viewport.h <= 0)) {
+        return EFX_RENDER_OK; /* empty 3D viewport */
+    }
     return record_push(&rec);
 }
 
@@ -662,6 +667,11 @@ int efx_render_particles_draw(uint64_t h) {
         efx_render_surface_size(&sw, &sh);
         pr->frame_w = R.camera.frame_w > 0.0f ? R.camera.frame_w : (float)sw;
         pr->frame_h = R.camera.frame_h > 0.0f ? R.camera.frame_h : (float)sh;
+    }
+    efx_render_viewport3d(&pr->viewport);
+    if (R.viewport3d_active &&
+        (pr->viewport.w <= 0 || pr->viewport.h <= 0)) {
+        return EFX_RENDER_OK; /* empty 3D viewport */
     }
     return record_push(&rec);
 }
