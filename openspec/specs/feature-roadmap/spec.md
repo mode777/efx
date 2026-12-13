@@ -344,14 +344,17 @@ non-blank assertions, and the full four-target gate.
 
 **F17 — 2D clipping/scissor.** There is no 2D clip or scissor rectangle;
 consumers use painter-order clipping and text ellipsis for scrolling lists.
-The feature SHALL provide a script-facing 2D clipping API (nested/push-pop or
-an equivalent supported mechanism) that clips quads, text, shapes, sprites,
-and render-target draws, with defined interaction with the 2D camera and
-defined error and restore semantics. Affected capability specs: `2d-layer` and
-`js-api`. Follow-up change: `add-2d-clip-rect`. Required verification: script
-and type tests, generated `gallery/src/api/efx.d.ts` and `docs/api/` updates,
-`docs/js-api.md` updates where a design rule changes, and golden coverage on
-all four targets.
+The feature SHALL provide a script-facing single-active-rectangle 2D clip API
+(`setClipRect(rect | null)` in 2D frame pixels, with `null` clearing it) that
+clips quads, text, shapes, sprites, and render-target draws, with defined
+interaction with the 2D camera and defined error and reset semantics.
+Nested/push-pop clipping is explicitly out of scope; callers compose or
+restore clips with their own saved values. F18's 3D viewport/scissor remains a
+separate state slot and API, sharing only the rectangle value shape. Affected
+capability specs: `2d-layer` and `js-api`. Follow-up change:
+`add-2d-clip-rect`. Required verification: script and type tests, generated
+`gallery/src/api/efx.d.ts` and `docs/api/` updates, `docs/js-api.md` updates
+where a design rule changes, and golden coverage on all four targets.
 
 **F18 — 3D viewport/scissor.** 3D always renders the full surface; consumers
 approximate a stage with a full-window pass plus an off-axis camera and opaque

@@ -73,13 +73,19 @@ error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `drawText`, `endRenderTarget`, `loadAnimationLibrary`, `loadFontData`,
 `loadGltf`, `loadImage`, `loadMeshData`, `makeCapsule`, `makeCube`,
 `makeHeightfield`, `makePlane`, `makeSphere`, `screenRay`, `setAmbientLight`,
-`setBlendMode`, `setCamera2D`, `setCamera3D`, `setClearColor`,
+`setBlendMode`, `setCamera2D`, `setCamera3D`, `setClearColor`, `setClipRect`,
 `setDirectionalLight`, `setFog`, `setLight`, `setPostEffects`, `setRenderScale`,
-and `setShadows` —
+`setShadows`, and `setViewport3D` —
 plus the engine-owned read-only `whiteTexture` Texture property.
 `setAmbientLight` SHALL take a `Color` or `null` and configure the scene
 ambient defined by the `lighting` capability; it adds no resource, class, or
-slot bank. The operations on a native-backed class instance SHALL be methods on
+slot bank. `setClipRect` SHALL take a `ClipRect` value or `null` and configure
+the single 2D clip defined by the `2d-layer` capability; it adds no resource,
+class, or slot bank, and it SHALL NOT clip 3D, billboard, particle, post-effect,
+or clear output. `setViewport3D` SHALL take a `ViewportRect` value or `null`
+and configure the single 3D viewport defined by the `3d-core` capability; it
+adds no resource, class, or slot bank, and it SHALL NOT clip 2D output, post
+effects, or clears. The operations on a native-backed class instance SHALL be methods on
 that class, not free functions: `poseMesh`, `setMeshSurfaceMaterial`,
 `setAnimationLibrary`, and `measureText` SHALL NOT be members of
 `efx.graphics` (see the Resource operation methods requirement). None of these
@@ -163,6 +169,19 @@ capability's sibling requirements SHALL use the `efx.graphics.*` paths.
 - **WHEN** a script calls `efx.graphics.drawLine([[0, 0], [8, 8]])` and reads
   `efx.drawLine`
 - **THEN** the call succeeds, the root name is absent, and no line or shape
+  resource or class is exposed
+
+#### Scenario: Clip setter is a graphics member
+- **WHEN** a script calls `efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: 8 })`
+  and `efx.graphics.setClipRect(null)` and reads `efx.setClipRect`
+- **THEN** both calls succeed, the root name is absent, and no clip resource or
+  class is exposed
+
+#### Scenario: Viewport setter is a graphics member
+- **WHEN** a script calls
+  `efx.graphics.setViewport3D({ x: 0, y: 0, w: 320, h: 180 })` and
+  `efx.graphics.setViewport3D(null)` and reads `efx.setViewport3D`
+- **THEN** both calls succeed, the root name is absent, and no viewport
   resource or class is exposed
 
 ### Requirement: Two-layer API with strict layering
