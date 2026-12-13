@@ -71,6 +71,20 @@ const sparks = efx.graphics.createParticleSystem(glow, 32, 1000, {
 sparks.emit(24);
 
 function render() {
+    // Render the target first: beginRenderTarget/endRenderTarget opens a new
+    // default pass with the frame clear, so no default-surface draw may come
+    // before the target segment in this scene.
+    const rt = efx.graphics.createRenderTarget(128, 128);
+    efx.graphics.beginRenderTarget(rt);
+    efx.graphics.setCamera2D({ frame: [128, 128] });
+    efx.graphics.setClipRect({ x: 8, y: 8, w: 96, h: 112 });
+    efx.graphics.drawQuad(checker, 0, 0, { size: [128, 128] });
+    efx.graphics.drawText('RT', font, 18, 20, { color: [0.05, 0.06, 0.1, 1] });
+    efx.graphics.drawCircle(64, 76, 38, { color: [0.95, 0.3, 0.45, 0.95] });
+    efx.graphics.setClipRect(null);
+    efx.graphics.endRenderTarget();
+    efx.graphics.setCamera2D({ frame: [640, 360] });
+
     // Left panel: one clip cuts a stretched quad, text, a shape pair, a
     // sprite batch, and an open polyline.
     efx.graphics.setClipRect({ x: 24, y: 32, w: 280, h: 164 });
@@ -94,17 +108,7 @@ function render() {
     efx.graphics.setClipRect(null);
 
     // Right panel: a render-target sample drawn under a different clip. The
-    // target's own content was also recorded under a clip.
-    const rt = efx.graphics.createRenderTarget(128, 128);
-    efx.graphics.beginRenderTarget(rt);
-    efx.graphics.setCamera2D({ frame: [128, 128] });
-    efx.graphics.setClipRect({ x: 8, y: 8, w: 96, h: 112 });
-    efx.graphics.drawQuad(checker, 0, 0, { size: [128, 128] });
-    efx.graphics.drawText('RT', font, 18, 20, { color: [0.05, 0.06, 0.1, 1] });
-    efx.graphics.drawCircle(64, 76, 38, { color: [0.95, 0.3, 0.45, 0.95] });
-    efx.graphics.setClipRect(null);
-    efx.graphics.endRenderTarget();
-    efx.graphics.setCamera2D({ frame: [640, 360] });
+    // target's own content was recorded under its own clip.
     efx.graphics.setClipRect({ x: 336, y: 32, w: 280, h: 164 });
     efx.graphics.drawQuad(rt, 336, 32, { size: [280, 164] });
     efx.graphics.setClipRect(null);
