@@ -125,6 +125,8 @@ typedef struct {
     int shadows_enabled;      /* frame-global directional shadow state */
     float clear_color[4];
     int blend;
+    int clip_active;          /* F17: 2D frame-space clip set by setClipRect */
+    float clip_rect[4];       /* x, y, w, h in 2D frame pixels */
     uint64_t active_target;   /* F5a: rendering surface for new records */
     tex_slot *slots;
     int slot_count, slot_cap;

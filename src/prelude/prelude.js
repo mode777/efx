@@ -2608,6 +2608,45 @@ function __efxPreludeInstall(efx, natives) {
             natives.setShadows(enabled ? 1 : 0);
         };
     }
+    if (natives && natives.setClipRect) {
+        /* F17: one frame-local 2D clip rect in frame pixels, or null to clear.
+         * The rectangle is copied by value into the native state. */
+        g.setClipRect = function (rect) {
+            if (rect === null) {
+                natives.setClipRect(0, 0, 0, 0, 0);
+                return;
+            }
+            if (arguments.length < 1 || !__efxIsObject(rect)) {
+                throw new TypeError('setClipRect requires a rect object or null');
+            }
+            __efxCheckKnown(rect, { x: 1, y: 1, w: 1, h: 1 }, 'setClipRect',
+                            true);
+            var names = ['x', 'y', 'w', 'h'];
+            var out = [];
+            for (var i = 0; i < names.length; i++) {
+                var v = rect[names[i]];
+                if (v === undefined) {
+                    throw new TypeError('setClipRect requires ' + names[i]);
+                }
+                if (typeof v !== 'number') {
+                    throw new TypeError('setClipRect ' + names[i] +
+                                        ' must be a number');
+                }
+                if (!isFinite(v)) {
+                    throw new RangeError('setClipRect ' + names[i] +
+                                         ' must be finite');
+                }
+                out.push(v);
+            }
+            if (out[2] < 0) {
+                throw new RangeError('setClipRect w must be >= 0');
+            }
+            if (out[3] < 0) {
+                throw new RangeError('setClipRect h must be >= 0');
+            }
+            natives.setClipRect(1, out[0], out[1], out[2], out[3]);
+        };
+    }
     if (natives && natives.setCamera2D) {
         g.setCamera2D = function (opts) {
             if (arguments.length < 1 || !__efxIsObject(opts)) {

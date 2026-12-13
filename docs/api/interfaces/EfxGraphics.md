@@ -1422,6 +1422,38 @@ Clear color `[r, g, b, a]` (default black).
 
 ***
 
+### setClipRect()
+
+> **setClipRect**(`rect`): `void`
+
+Set the single 2D rectangular clip, or clear it with `null`.
+
+The rectangle is in 2D frame pixels (screen space): the 2D camera's pan,
+zoom, and rotation move the drawn content under a fixed clip window. It
+clips `drawQuad`, `drawSprites`, `drawText`, and the shape/line verbs,
+including draws into an active RenderTarget and a RenderTarget sampled as
+a texture. It does not clip meshes, billboards, particles, post effects,
+or clears.
+
+The clip is frame-local state reset to "no clip" at the start of every
+frame, and each call replaces the previous rectangle (there is no nesting
+or restore). The rectangle is snapshotted into each draw record, so a
+later call never changes an earlier draw.
+
+#### Parameters
+
+##### rect
+
+[`ClipRect`](ClipRect.md) \| `null`
+
+Axis-aligned rectangle in frame pixels, or `null` to clear.
+
+#### Returns
+
+`void`
+
+***
+
 ### setDirectionalLight()
 
 > **setDirectionalLight**(`opts`): `void`

@@ -2,7 +2,7 @@
 
 Generated from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`. Do not edit.
 One line per public symbol; full prose lives in `docs/api/`.
-276 symbols.
+278 symbols.
 
 ## Start Here
 
@@ -77,6 +77,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.setCamera2D(opts: { … }): void` — Set the 2D virtual pixel frame and its projection state.
 - `efx.graphics.setCamera3D(pos: Vec3, target: Vec3, fov: number, opts?: { … }): void` — Set the single 3D camera (separate from the 2D frame).
 - `efx.graphics.setClearColor(color: Color): void` — Set the frame clear color.
+- `efx.graphics.setClipRect(rect: ClipRect | null): void` — Set the single 2D rectangular clip, or clear it with `null`.
 - `efx.graphics.setDirectionalLight(opts: { … } | null): void` — Set the single directional light.
 - `efx.graphics.setFog(opts: { … } | null): void` — Set the engine-wide fog (mesh draws only; unlit materials are unaffected).
 - `efx.graphics.setLight(slot: number, opts: { … } | null): void` — Set a point-light slot.
@@ -238,6 +239,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `interface AmbientMapOptions` — The ambient material channel.
 - `interface BoxShape` — An axis-aligned box collider.
 - `interface CapsuleShape` — A vertical capsule collider.
+- `interface ClipRect` — A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`.
 - `type Color` — An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`.
 - `type FlatIndices` — Flat index arrays: a plain array or a typed array of unsigned integers.
 - `type FlatNumbers` — Flat floating-point attribute arrays: a plain array or a typed array.

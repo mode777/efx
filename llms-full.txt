@@ -275,7 +275,7 @@ Here are some properties I want in unspecified order:
 
 Generated from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`. Do not edit.
 One line per public symbol; full prose lives in `docs/api/`.
-276 symbols.
+278 symbols.
 
 ## Start Here
 
@@ -350,6 +350,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.setCamera2D(opts: { … }): void` — Set the 2D virtual pixel frame and its projection state.
 - `efx.graphics.setCamera3D(pos: Vec3, target: Vec3, fov: number, opts?: { … }): void` — Set the single 3D camera (separate from the 2D frame).
 - `efx.graphics.setClearColor(color: Color): void` — Set the frame clear color.
+- `efx.graphics.setClipRect(rect: ClipRect | null): void` — Set the single 2D rectangular clip, or clear it with `null`.
 - `efx.graphics.setDirectionalLight(opts: { … } | null): void` — Set the single directional light.
 - `efx.graphics.setFog(opts: { … } | null): void` — Set the engine-wide fog (mesh draws only; unlit materials are unaffected).
 - `efx.graphics.setLight(slot: number, opts: { … } | null): void` — Set a point-light slot.
@@ -511,6 +512,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `interface AmbientMapOptions` — The ambient material channel.
 - `interface BoxShape` — An axis-aligned box collider.
 - `interface CapsuleShape` — A vertical capsule collider.
+- `interface ClipRect` — A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`.
 - `type Color` — An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`.
 - `type FlatIndices` — Flat index arrays: a plain array or a typed array of unsigned integers.
 - `type FlatNumbers` — Flat floating-point attribute arrays: a plain array or a typed array.
@@ -759,6 +761,7 @@ Shared value records, primitive aliases, and descriptors.
 | [AmbientMapOptions](interfaces/AmbientMapOptions.md) | The ambient material channel. Its colour is optional: when omitted, the surface inherits the scene ambient (`efx.graphics.setAmbientLight`), and a supplied map still modulates that inherited colour. A supplied colour replaces the scene ambient for that surface, including black as an explicit opt-out. |
 | [BoxShape](interfaces/BoxShape.md) | An axis-aligned box collider. |
 | [CapsuleShape](interfaces/CapsuleShape.md) | A vertical capsule collider. |
+| [ClipRect](interfaces/ClipRect.md) | A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`. |
 | [EfxColor](interfaces/EfxColor.md) | Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`. Each is a `Color` (`[r, g, b, a]`) frozen at runtime, so a script cannot mutate engine state through it. There are no functions here. |
 | [FontOutline](interfaces/FontOutline.md) | A baked outline ring around glyphs. |
 | [FontShadow](interfaces/FontShadow.md) | A baked blurred shadow behind glyphs. |
@@ -997,6 +1000,22 @@ behavior.
   chain), not per-draw state: one shadow map is generated per frame over a
   fixed near range (30 world units) of the view, receivers beyond that range
   stay lit, and the toggle persists until changed or a game swap resets it off.
+- **2D clipping.** `setClipRect(rect | null)` is the single frame-local 2D
+  clip: `rect` is `{ x, y, w, h }` in 2D **frame pixels** (the virtual screen
+  `setCamera2D` establishes), and `null` clears it. The rectangle is
+  axis-aligned in frame space, so the camera's pan, zoom, and rotation move
+  the drawn content under a fixed clip window; it is not a world/draw-space
+  clip. It cuts `drawQuad`, `drawSprites`, `drawText`, the shape verbs, and
+  draws into or sampled from a RenderTarget. It does **not** cut meshes,
+  billboards, particles, post effects, or clears. The rect is snapshotted into
+  each 2D record at record time and reset at the start of every frame, like
+  the blend state. Each call replaces the previous rect; there is no nesting,
+  push/pop, or `getClipRect`, so callers that need composed clips intersect and
+  restore their own values. A finite `w` or `h` of 0 is a valid empty clip;
+  negative or non-finite extents and wrong/unknown fields throw. F18's future
+  3D viewport/scissor is a separate state slot and API (it also changes 3D
+  aspect/projection and clear/depth behavior); the two share only the rectangle
+  value shape.
 - **2D shapes and strokes.** `drawRect`, `drawCircle`, and `drawPolygon` are
   mid-level draws over the same 2D frame, camera, blend state, and
   display-list order as `drawQuad`; every coordinate is in frame pixels.
@@ -1766,6 +1785,7 @@ directory holds only what stays true after a change is archived.
 | [0079](0079-bug-first-roadmap-governance.md) | Accepted | The post-F14 roadmap is bug-first: B1 (2D/3D draw-order and glyph atlas) and B2 (`--capture-frame` determinism) are P0 blockers and every remaining feature (F17–F20 and later) depends on both; new correctness bugs jump the queue, each bug keeps its own failing gate, and a consumer-side workaround never closes a bug |
 | [0080](0080-2d-3d-playback-interleaving.md) | Accepted | 2D/3D playback is order-independent: record order is playback order, 2D runs split at every non-2D record, mesh coalescing may not consume or cross 2D records, and skin pose evaluation ignores clip channels outside the joint set (bounded node→joint lookup), so a text batch after a skinned mesh cannot corrupt glyph data or drop a frame |
 | [0081](0081-deterministic-headless-capture.md) | Accepted | Headless capture is deterministic and fails loudly: readback is ordered on the rendering queue (Metal uses `sg_mtl_command_queue`) and independent of presentation, capture mode uses a fixed frame clock (`dt = 0` then `1/60`), PNG output is complete-or-absent via a sibling temp file and atomic replace, and capture setup/readback/encode/write failures exit non-zero; the repeat gate requires byte-identical, non-blank captures on all four targets and never retries |
+| [0082](0082-2d-clip-rect.md) | Accepted | The 2D clip is one frame-space (`setClipRect(rect \| null)`) single-slot scissor: camera-independent, 2D-only, snapshot into each record at record time with the CPU pixel-center rule, GL render-target y-flip mirrored into the scissor, no nesting or resource, and F18's 3D viewport remains a separate state slot |
 
 ## Adding a decision
 

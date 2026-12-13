@@ -19,6 +19,13 @@ EMSCRIPTEN_KEEPALIVE void efx_bridge_set_camera(float fw, float fh, float x, flo
     efx_render_set_camera(&cam);
 }
 
+/* F17: normalized values arrive from the shared prelude; returns an
+ * EFX_RENDER_* code the JS wrapper maps to an exception. */
+EMSCRIPTEN_KEEPALIVE int efx_bridge_set_clip_rect(int active, float x, float y,
+                                                  float w, float h) {
+    return efx_render_set_clip_rect(active, x, y, w, h);
+}
+
 typedef struct {
     uint8_t *pixels;
     int w, h;

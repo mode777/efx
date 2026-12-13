@@ -185,6 +185,7 @@ typedef struct efx_quad_record {
     float color[4];
     uint64_t texture;      /* texture handle; 0 = white texture */
     uint8_t blend;
+    int clip_x, clip_y, clip_w, clip_h; /* resolved surface scissor (F17) */
 } efx_quad_record;
 
 /* one whole-mesh draw: every surface plays back in surface
@@ -254,6 +255,7 @@ typedef struct efx_triangles_record {
     float frame_w, frame_h;
     uint64_t texture; /* resolved white texture (future shapes may vary) */
     uint8_t blend;
+    int clip_x, clip_y, clip_w, clip_h; /* resolved surface scissor (F17) */
 } efx_triangles_record;
 
 #define EFX_RECORD_QUAD 0
@@ -290,6 +292,7 @@ typedef struct efx_draw_run {
     int count;      /* number of records in the run */
     uint64_t texture;
     uint8_t blend;
+    int clip_x, clip_y, clip_w, clip_h; /* resolved surface scissor (F17) */
 } efx_draw_run;
 
 /* one batched billboard playback run: record-adjacent billboard records
@@ -509,6 +512,10 @@ void efx_render_set_camera(const efx_camera2d *cam);
 void efx_render_set_camera3d(const efx_camera3d *cam);
 void efx_render_set_clear_color(const float rgba[4]);
 int efx_render_set_blend(int mode);
+/* F17: set (active != 0) or clear (active == 0) the frame-local 2D clip.
+ * The rectangle is in 2D frame pixels; the prelude validates the script
+ * values, so this is a defensive guard for the native wire. */
+int efx_render_set_clip_rect(int active, float x, float y, float w, float h);
 void efx_render_clear_color(float out_rgba[4]);
 void efx_render_camera3d(float out_pos[3], float out_target[3], float *out_fov,
                          float *out_near, float *out_far);

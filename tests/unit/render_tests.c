@@ -2510,6 +2510,149 @@ static int segmentation(void) {
     return 0;
 }
 
+static int clip_rect(void) {
+    install_mock_sink();
+    efx_render_set_viewport(100, 100);
+    efx_render_begin_frame();
+    int count = 0;
+    const efx_record *recs;
+
+    /* 1:1 surface mapping and the record snapshot */
+    if (efx_render_set_clip_rect(1, 10, 20, 30, 40) != EFX_RENDER_OK)
+        return fail("set clip");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (count != 1) return fail("quad count");
+    if (recs[0].u.quad.clip_x != 10 || recs[0].u.quad.clip_y != 20 ||
+        recs[0].u.quad.clip_w != 30 || recs[0].u.quad.clip_h != 40)
+        return fail("1:1 clip bounds");
+
+    /* camera state does not move the frame-space clip */
+    efx_camera2d cam = {100, 100, 25, 35, 2, 30};
+    efx_render_set_camera(&cam);
+    efx_render_quad(20, 20, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[1].u.quad.clip_x != 10 || recs[1].u.quad.clip_y != 20 ||
+        recs[1].u.quad.clip_w != 30 || recs[1].u.quad.clip_h != 40)
+        return fail("camera moved clip");
+
+    /* replacement, not intersection */
+    if (efx_render_set_clip_rect(1, 0, 0, 50, 50) != EFX_RENDER_OK)
+        return fail("replace clip");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[2].u.quad.clip_w != 50 || recs[2].u.quad.clip_h != 50)
+        return fail("replace clip bounds");
+
+    /* shape triangle records carry the same resolved clip */
+    float tri[6] = {0, 0, 10, 0, 0, 10};
+    if (efx_render_shape_triangles(tri, 3, NULL, 0, EFX_BLEND_INHERIT) !=
+        EFX_RENDER_OK)
+        return fail("shape clip record");
+    recs = efx_render_records(&count);
+    if (recs[3].u.triangles.clip_x != 0 || recs[3].u.triangles.clip_y != 0 ||
+        recs[3].u.triangles.clip_w != 50 || recs[3].u.triangles.clip_h != 50)
+        return fail("triangle clip bounds");
+
+    /* null clears */
+    if (efx_render_set_clip_rect(0, 0, 0, 0, 0) != EFX_RENDER_OK)
+        return fail("clear clip");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[4].u.quad.clip_w != 100 || recs[4].u.quad.clip_h != 100)
+        return fail("clear clip bounds");
+
+    /* a failed set preserves the previous clip */
+    if (efx_render_set_clip_rect(1, 10, 10, 20, 20) != EFX_RENDER_OK)
+        return fail("reset clip");
+    if (efx_render_set_clip_rect(1, 0, 0, -1, 10) != EFX_RENDER_ERR_ARG)
+        return fail("negative clip accepted");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[5].u.quad.clip_w != 20 || recs[5].u.quad.clip_h != 20)
+        return fail("failed set changed clip");
+
+    /* fractional frame-to-surface scaling uses the pixel-center rule */
+    efx_camera2d scaled = {100, 100, 50, 50, 1, 0};
+    efx_render_set_camera(&scaled);
+    efx_render_set_viewport(200, 100);
+    if (efx_render_set_clip_rect(1, 0.25f, 0.25f, 10, 10) != EFX_RENDER_OK)
+        return fail("fractional clip");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[6].u.quad.clip_x != 0 || recs[6].u.quad.clip_y != 0 ||
+        recs[6].u.quad.clip_w != 20 || recs[6].u.quad.clip_h != 10)
+        return fail("fractional clip bounds");
+
+    /* partly outside and empty clips clamp to a zero-extent scissor */
+    if (efx_render_set_clip_rect(1, 90, 90, 20, 20) != EFX_RENDER_OK)
+        return fail("outside clip");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[7].u.quad.clip_w != 20 || recs[7].u.quad.clip_h != 10)
+        return fail("outside clip bounds");
+    if (efx_render_set_clip_rect(1, 0, 0, 0, 10) != EFX_RENDER_OK)
+        return fail("empty clip");
+    efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[8].u.quad.clip_w != 0 || recs[8].u.quad.clip_h != 10)
+        return fail("empty clip bounds");
+
+    /* a clip change splits an otherwise identical run */
+    efx_render_set_viewport(100, 100);
+    efx_render_begin_frame();
+    efx_render_set_clip_rect(1, 0, 0, 10, 10);
+    efx_render_quad(0, 0, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
+                    EFX_BLEND_INHERIT);
+    efx_render_set_clip_rect(1, 20, 20, 10, 10);
+    efx_render_quad(0, 0, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
+                    EFX_BLEND_INHERIT);
+    int run_count = 0;
+    const efx_draw_run *runs = efx_render_runs(&run_count);
+    if (run_count != 2) return fail("clip did not split runs");
+    if (runs[0].clip_x != 0 || runs[1].clip_x != 20)
+        return fail("run clip bounds");
+
+    /* frame reset: no clip leaks into the next frame */
+    efx_render_begin_frame();
+    efx_render_quad(0, 0, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
+                    EFX_BLEND_INHERIT);
+    recs = efx_render_records(&count);
+    if (recs[0].u.quad.clip_x != 0 || recs[0].u.quad.clip_y != 0 ||
+        recs[0].u.quad.clip_w != 100 || recs[0].u.quad.clip_h != 100)
+        return fail("frame reset clip bounds");
+
+    /* render target: the default frame follows the target extent */
+    efx_camera2d defcam = {0, 0, 0, 0, 1, 0};
+    efx_render_set_camera(&defcam);
+    uint64_t rt = efx_render_target_create(50, 50);
+    if (!rt) return fail("rt create");
+    if (efx_render_begin_target(rt) != EFX_RENDER_OK) return fail("rt begin");
+    if (efx_render_set_clip_rect(1, 5, 6, 10, 11) != EFX_RENDER_OK)
+        return fail("rt clip");
+    efx_render_quad(0, 0, 50, 50, 0, NULL, 0, 1, NULL, 0, 25, 25,
+                    EFX_BLEND_INHERIT);
+    if (efx_render_end_target() != EFX_RENDER_OK) return fail("rt end");
+    recs = efx_render_records(&count);
+    if (recs[count - 2].u.quad.clip_x != 5 ||
+        recs[count - 2].u.quad.clip_y != 6 ||
+        recs[count - 2].u.quad.clip_w != 10 ||
+        recs[count - 2].u.quad.clip_h != 11)
+        return fail("target clip bounds");
+
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
 static int target_redirection(void) {
     install_mock_sink();
     efx_render_set_viewport(1024, 600);
@@ -4897,6 +5040,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(render_target_lifecycle),
     EFX_CASE(target_deferred_release),
     EFX_CASE(segmentation),
+    EFX_CASE(clip_rect),
     EFX_CASE(target_redirection),
     EFX_CASE(feedback_guard),
     EFX_CASE(post_registry),

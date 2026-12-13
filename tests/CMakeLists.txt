@@ -281,6 +281,7 @@ efx_portable_case(args "${S}/s_args.js" ARGS one two EXPECT 0)
 efx_portable_case(portable "${S}/s_portable.js" EXPECT 0)
 efx_portable_case(throw "${S}/s_throw.js" EXPECT nonzero EXPECT_ERR "intentional-smoke-throw")
 efx_portable_case(2d_validation "${S}/s_2d_validation.js" EXPECT 0)
+efx_portable_case(17_clip "${S}/s_17_clip.js" EXPECT 0 EXPECT_OUT "s-17-clip-ok")
 efx_portable_case(resource_lifecycle "${S}/s_resource_lifecycle.js" EXPECT 0)
 efx_portable_case(6a_loaddata "${F}/loaddata" ROOT EXPECT 0 EXPECT_OUT "s-6a-loaddata-ok")
 efx_portable_case(3d_validation "${S}/s_3d_validation.js" EXPECT 0 EXPECT_OUT "s-3d-validation-ok")
@@ -398,7 +399,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 post_bloom_knee post_scale_2x
                 post_order_a post_order_b post_user_rt load_png gltf_import gltf_mipmaps
                 skin_import skin_pose mipmaps text_basic text_effects
-                render_order_glyph capture_dt
+                render_order_glyph clip_rect capture_dt
                 particles noise quad_degenerate texture_update video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend

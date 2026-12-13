@@ -58,6 +58,24 @@ C('2d.camera-frame2', function () { efx.graphics.setCamera2D({ frame: [0, 0] });
 C('2d.camera-frame3', function () { efx.graphics.setCamera2D({ frame: [10, 10, 10] }); });
 C('2d.blend-unknown', function () { efx.graphics.setBlendMode('nope'); });
 C('2d.blend-missing', function () { efx.graphics.setBlendMode(); });
+C('2d.clip-noargs', function () { efx.graphics.setClipRect(); });
+C('2d.clip-null-ok', function () { efx.graphics.setClipRect(null); });
+C('2d.clip-missing', function () { efx.graphics.setClipRect({ x: 0, y: 0, w: 8 }); });
+C('2d.clip-unknown', function () {
+    efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: 8, radius: 2 });
+});
+C('2d.clip-string', function () {
+    efx.graphics.setClipRect({ x: 0, y: 0, w: '8', h: 8 });
+});
+C('2d.clip-nan', function () {
+    efx.graphics.setClipRect({ x: NaN, y: 0, w: 8, h: 8 });
+});
+C('2d.clip-inf', function () {
+    efx.graphics.setClipRect({ x: 0, y: 0, w: Infinity, h: 8 });
+});
+C('2d.clip-negative', function () {
+    efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: -1 });
+});
 C('2d.shape-rect-few', function () { efx.graphics.drawRect(0, 0, 10); });
 C('2d.shape-rect-type', function () { efx.graphics.drawRect(0, 0, 'x', 10); });
 C('2d.shape-rect-inf', function () { efx.graphics.drawRect(0, 0, Infinity, 10); });

@@ -1067,6 +1067,27 @@ interface SourceRect {
   h: number;
 }
 
+/**
+ * A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`.
+ *
+ * The rectangle is axis-aligned in the 2D frame (screen) space, so the 2D
+ * camera's pan, zoom, and rotation move the drawn content under a fixed clip
+ * window. `x`/`y` may be negative or place the rect outside the frame; `w`
+ * and `h` must be finite and non-negative, and `0` is a valid empty clip.
+ *
+ * @group Values
+ */
+interface ClipRect {
+  /** Left edge in frame pixels. */
+  x: number;
+  /** Top edge in frame pixels. */
+  y: number;
+  /** Width in frame pixels (finite; `0` is an empty clip). */
+  w: number;
+  /** Height in frame pixels (finite; `0` is an empty clip). */
+  h: number;
+}
+
 // ---------------------------------------------------------------------------
 // 3D core
 // ---------------------------------------------------------------------------
@@ -2644,6 +2665,24 @@ interface EfxGraphics {
    * @param opts - Frame, center, zoom, and rotation.
    */
   setCamera2D(opts: Camera2DOptions): void;
+  /**
+   * Set the single 2D rectangular clip, or clear it with `null`.
+   *
+   * The rectangle is in 2D frame pixels (screen space): the 2D camera's pan,
+   * zoom, and rotation move the drawn content under a fixed clip window. It
+   * clips `drawQuad`, `drawSprites`, `drawText`, and the shape/line verbs,
+   * including draws into an active RenderTarget and a RenderTarget sampled as
+   * a texture. It does not clip meshes, billboards, particles, post effects,
+   * or clears.
+   *
+   * The clip is frame-local state reset to "no clip" at the start of every
+   * frame, and each call replaces the previous rectangle (there is no nesting
+   * or restore). The rectangle is snapshotted into each draw record, so a
+   * later call never changes an earlier draw.
+   *
+   * @param rect - Axis-aligned rectangle in frame pixels, or `null` to clear.
+   */
+  setClipRect(rect: ClipRect | null): void;
   /**
    * Build CPU pixels as an ImageData.
    *
