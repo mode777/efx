@@ -1130,6 +1130,10 @@ static int trans_cmp(const void *a, const void *b) {
     return x->surface < y->surface ? -1 : (x->surface > y->surface ? 1 : 0);
 }
 
+static void reset_view(int w, int h);
+static int apply_viewport3d(const efx_viewport3d *vp, int pass_w, int pass_h,
+                            int flip);
+
 /* sort the deferred blend surfaces back-to-front and replay them; the
    [blend][0] pipeline row is forced (test-only, never writes depth) */
 static void flush_transparent(const efx_record *records, int pass_w,
