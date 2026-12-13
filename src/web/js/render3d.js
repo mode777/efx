@@ -49,6 +49,10 @@
             var fw = HEAPF64[(buf >> 3) + 9];
             var fh = HEAPF64[(buf >> 3) + 10];
             if (!(fw > 0) || !(fh > 0)) {
+                fw = bridge['_efx_bridge_render_frame_w']();
+                fh = bridge['_efx_bridge_render_frame_h']();
+            }
+            if (!(fw > 0) || !(fh > 0)) {
                 fw = HEAPF64[(buf >> 3) + 6];
                 fh = HEAPF64[(buf >> 3) + 7];
             }

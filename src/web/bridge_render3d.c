@@ -15,6 +15,20 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_set_viewport_3d(int active, float x,
     return efx_render_set_viewport3d(active, x, y, w, h);
 }
 
+/* Headless/Node harness: the explicit 2D frame is engine state even before
+ * the input module publishes a frame extent. */
+EMSCRIPTEN_KEEPALIVE float efx_bridge_render_frame_w(void) {
+    float w = 0.0f, h = 0.0f;
+    efx_render_frame_extent(&w, &h);
+    return w;
+}
+
+EMSCRIPTEN_KEEPALIVE float efx_bridge_render_frame_h(void) {
+    float w = 0.0f, h = 0.0f;
+    efx_render_frame_extent(&w, &h);
+    return h;
+}
+
 EMSCRIPTEN_KEEPALIVE void efx_bridge_set_camera3d(float px, float py, float pz,
                                                   float tx, float ty, float tz,
                                                   float fov, float near_z,
