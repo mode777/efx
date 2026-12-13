@@ -476,10 +476,17 @@ void efx_render_viewport3d_at(efx_viewport3d *out, float fw, float fh) {
     }
     int sw = 0, sh = 0;
     efx_render_surface_size(&sw, &sh);
-    if (sw <= 0 || sh <= 0 || !(fw > 0.0f) || !(fh > 0.0f)) {
+    if (!(fw > 0.0f) || !(fh > 0.0f)) {
         memset(out, 0, sizeof(*out));
         out->aspect = 0.0f;
         return;
+    }
+    if (sw <= 0 || sh <= 0) {
+        /* headless run mode: no rendering surface; the frame is the mapping
+           space, so viewport-relative queries and record snapshots still have
+           a defined 1:1 interpretation */
+        sw = (int)fw;
+        sh = (int)fh;
     }
     if (!R.viewport3d_active) {
         out->x = 0;
