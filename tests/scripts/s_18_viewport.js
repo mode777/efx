@@ -78,15 +78,12 @@ efx.graphics.drawQuad(rt, 0, 0, { size: [128, 128] });
 
 // screenRay maps through the viewport; an empty viewport has no pick
 efx.graphics.setViewport3D({ x: 0, y: 0, w: 320, h: 240 });
-efx.log('ray1-start');
 const center = efx.graphics.screenRay(160, 120);
-efx.log('ray1-ok ' + center.direction.join(','));
 if (Math.abs(center.direction[0]) > 1e-5 ||
     Math.abs(center.direction[1]) > 1e-5 || center.direction[2] >= 0) {
     efx.log('FAIL viewport screenRay center');
     efx.quit(3);
 }
-efx.log('ray2-start');
 let emptyThrew = false;
 try {
     efx.graphics.setViewport3D({ x: 0, y: 0, w: 0, h: 10 });
@@ -95,7 +92,6 @@ try {
     if (!(e instanceof Error) || e instanceof TypeError || e instanceof RangeError) throw e;
     emptyThrew = true;
 }
-efx.log('ray2-done ' + emptyThrew);
 if (!emptyThrew) { efx.log('FAIL empty viewport screenRay'); efx.quit(4); }
 efx.graphics.setViewport3D(null);
 
