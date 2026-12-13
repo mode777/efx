@@ -26,7 +26,7 @@
   `efx_js_set_clip_rect_wire` in `src/api/api_2d.c` and register it on
   `build_prelude_natives` in `src/runtime/runtime.c`; verify a headless script
   call reaches the render state and returns no JS exception
-- [ ] 2.3 Add the web `natives.setClipRect` entry and
+- [x] 2.3 Add the web `natives.setClipRect` entry and
   `_efx_bridge_set_clip_rect` in `src/web/bridge_render2d.c`; verify the
   Emscripten build and the cross-runtime script comparison produce the same
   results and errors as desktop
@@ -47,7 +47,7 @@
 - [x] 3.3 Add the resolved clip bounds to `efx_draw_run` and the
   `efx_render_runs` key so a clip change splits a run; verify a unit test shows
   same-texture/same-blend records with different clips form separate runs
-- [ ] 3.4 Apply each 2D run's scissor with
+- [x] 3.4 Apply each 2D run's scissor with
   `sg_apply_scissor_rect(..., true)` in `src/platform/pipeline.c`, mirroring the
   GL render-target y-flip (`surface_h - (y + h)` when `P.rt_flip`/`flip` is
   active and using the pass attachment's height), and restore the full-surface
@@ -62,17 +62,17 @@
   wrong-typed, `NaN`/`Infinity`, negative extents, zero extents, `null`) and
   assert a failed call preserves the previous clip; verify the C unit test
   suite passes
-- [ ] 4.2 Add portable script cases for snapshot ordering, frame reset,
+- [x] 4.2 Add portable script cases for snapshot ordering, frame reset,
   camera pan/zoom/rotation independence, `null` clearing, replacement without
   intersection, caller-object mutation, and the 3D/billboard/particle/clear
   exclusions; verify desktop and web produce identical results
-- [ ] 4.3 Add the new error cases to `tests/scripts/s_error_catalog.js` and its
+- [x] 4.3 Add the new error cases to `tests/scripts/s_error_catalog.js` and its
   expected output, then verify the desktop and web error-catalog tests pass
   with byte-identical output
 
 ## 5. Golden scene
 
-- [ ] 5.1 Add `tests/goldens/clip_rect/main.js` covering clipped quads, text,
+- [x] 5.1 Add `tests/goldens/clip_rect/main.js` covering clipped quads, text,
   shapes, sprites, a render-target draw, a fractional frame-to-surface scale,
   a partially off-screen rect, and an interleaved unclipped 3D/billboard/particle
   draw; verify the scene runs with `--capture-frame` and the expected clipped
@@ -80,7 +80,7 @@
 - [x] 5.2 Register `clip_rect` in the golden scene list in
   `tests/CMakeLists.txt`; verify `golden_clip_rect` is created when the golden
   image exists and is skipped cleanly before capture
-- [ ] 5.3 Capture and commit `tests/goldens/clip_rect/golden.png` on the
+- [x] 5.3 Capture and commit `tests/goldens/clip_rect/golden.png` on the
   verification server with the pinned headless Chrome/llvmpipe setup; verify
   `golden_clip_rect` passes on Linux against the committed image
 
@@ -104,7 +104,7 @@
   all deltas validate, including the modified `feature-roadmap` wording
 - [x] 7.2 Run the headless unit suite and the portable script suite locally
   with `cmake -B build -DEFX_HEADLESS=ON` and verify the non-golden tests pass
-- [ ] 7.3 Commit, push the branch, and run
+- [x] 7.3 Commit, push the branch, and run
   `python3 tools/verify_remote.py all <branch>`; verify the native and web
   golden-bearing jobs pass before dispatching the gate
 - [ ] 7.4 Dispatch `gh workflow run ci.yml --ref <branch>` and iterate in order
