@@ -72,9 +72,9 @@
 - [x] 6.2 Run the headless unit suite and the portable script suite locally
   with `cmake -B build -DEFX_HEADLESS=ON` and verify the non-golden tests and
   the new `s_f19` case pass
-- [ ] 6.3 Commit, push the branch, and run
+- [x] 6.3 Commit, push the branch, and run
   `python3 tools/verify_remote.py all <branch>`; verify the native and web
   golden-bearing jobs pass before dispatching the gate
-- [ ] 6.4 Dispatch `gh workflow run ci.yml --ref <branch>` and iterate in order
+- [x] 6.4 Dispatch `gh workflow run ci.yml --ref <branch>` and iterate in order
   Linux → Windows → macOS until the full four-target gate is green; verify the
   `docs` job (`docs:check` plus `check:ts-samples`) also passes
