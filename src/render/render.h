@@ -389,6 +389,11 @@ typedef struct efx_animation_library {
 
 void efx_animation_library_free(efx_animation_library *lib);
 
+/* clip length in seconds: the latest sample time across the clip's channels,
+ * or 0 for an out-of-range clip or one with no keyframes (F19) */
+float efx_animation_library_clip_duration(const efx_animation_library *lib,
+                                          int clip_index);
+
 /* opaque rig payload: the skin's joint hierarchy + inverse bind matrices and
  * the asset's animation clips, carried MeshData -> Mesh (ADR 0033). */
 typedef struct efx_rig {

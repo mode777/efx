@@ -2,7 +2,7 @@
 
 Generated from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`. Do not edit.
 One line per public symbol; full prose lives in `docs/api/`.
-280 symbols.
+281 symbols.
 
 ## Start Here
 
@@ -238,6 +238,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.color.yellow: Color` — `[1, 1, 0, 1]`.
 - `type AmbientChannel` — An ambient channel: a base color and/or a sampled map plus channel, strength, and UV controls.
 - `interface AmbientMapOptions` — The ambient material channel.
+- `interface AnimationClipInfo` — Read-only metadata for one clip in an EfxAnimationLibrary.
 - `interface BoxShape` — An axis-aligned box collider.
 - `interface CapsuleShape` — A vertical capsule collider.
 - `interface ClipRect` — A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`.

@@ -23,6 +23,14 @@ Release the native storage deterministically and idempotently.
 
 ## Properties
 
+### clipInfo
+
+> `readonly` **clipInfo**: [`AnimationClipInfo`](AnimationClipInfo.md)[]
+
+Per-clip metadata in source order, parallel to `clipNames`.
+
+***
+
 ### clipNames
 
 > `readonly` **clipNames**: `string`[]

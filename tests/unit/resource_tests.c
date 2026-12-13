@@ -675,6 +675,45 @@ static int gltf_document_library(void) {
     return 0;
 }
 
+/* F19: per-clip duration and surviving track count */
+static int gltf_clip_metadata(void) {
+    int err = 0;
+    efx_resource *r = gltf_root(&err);
+    if (!r) return fail("open gltf dir");
+    efx_gltf_document *doc =
+        efx_gltf_document_open(r, "animation_meta.gltf", &err);
+    REQUIRE(doc && err == EFX_GLTF_OK, "open metadata document");
+    efx_animation_library *lib =
+        efx_gltf_document_animation_library(doc, &err);
+    REQUIRE(lib && err == EFX_GLTF_OK, "extract metadata library");
+    REQUIRE(lib->clip_count == 3, "metadata clip count");
+    REQUIRE(strcmp(lib->clips[0].name, "mixed") == 0, "clip 0 name");
+    REQUIRE(feq(efx_animation_library_clip_duration(lib, 0), 1.5f),
+            "clip 0 duration ignores dropped unnamed track");
+    REQUIRE(lib->clips[0].channel_count == 1, "unnamed channel dropped");
+    REQUIRE(strcmp(lib->clips[0].channels[0].target_name, "BoneA") == 0,
+            "clip 0 surviving target");
+    REQUIRE(strcmp(lib->clips[1].name, "two") == 0, "clip 1 name");
+    REQUIRE(feq(efx_animation_library_clip_duration(lib, 1), 2.5f),
+            "clip 1 duration is the latest track end");
+    REQUIRE(lib->clips[1].channel_count == 2, "clip 1 track count");
+    REQUIRE(strcmp(lib->clips[2].name, "empty") == 0, "clip 2 name");
+    REQUIRE(feq(efx_animation_library_clip_duration(lib, 2), 0.0f),
+            "empty clip duration");
+    REQUIRE(lib->clips[2].channel_count == 0, "empty clip track count");
+    REQUIRE(feq(efx_animation_library_clip_duration(lib, 3), 0.0f),
+            "out-of-range duration");
+    REQUIRE(feq(efx_animation_library_clip_duration(NULL, 0), 0.0f),
+            "null library duration");
+
+    efx_gltf_document_destroy(doc);
+    REQUIRE(feq(efx_animation_library_clip_duration(lib, 1), 2.5f),
+            "metadata survives the document");
+    efx_animation_library_free(lib);
+    efx_resource_close(r);
+    return 0;
+}
+
 static int gltf_document_generation(void) {
     int err = EFX_RESOURCE_OK;
     efx_resource *r = efx_resource_open(EFX_RES_FIXTURES "/gltf", &err);
@@ -755,6 +794,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(gltf_skin_u8),
     EFX_CASE(gltf_skin_errors),
     EFX_CASE(gltf_document_library),
+    EFX_CASE(gltf_clip_metadata),
     EFX_CASE(gltf_document_generation),
     EFX_CASE(gltf_uv1_only),
     EFX_CASE(gltf_uv1_occlusion),

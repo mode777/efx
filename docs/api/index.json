@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "gallery/src/api/efx.d.ts",
   "generator": "npm --prefix gallery run docs:markdown",
-  "symbolCount": 280,
+  "symbolCount": 281,
   "groups": [
     "Start Here",
     "Graphics",
@@ -1966,6 +1966,12 @@
       "signature": "interface EfxAnimationLibrary",
       "summary": "Skeleton-free animation clips keyed by target bone name (opaque native-backed class). Copy it into a mesh with `Mesh.setAnimationLibrary`.",
       "fields": [
+        {
+          "name": "clipInfo",
+          "type": "AnimationClipInfo[]",
+          "required": true,
+          "description": "Per-clip metadata in source order, parallel to `clipNames`."
+        },
         {
           "name": "clipNames",
           "type": "string[]",
@@ -4338,6 +4344,34 @@
         }
       ],
       "doc": "interfaces/AmbientMapOptions.md"
+    },
+    {
+      "name": "AnimationClipInfo",
+      "kind": "interface",
+      "group": "Values",
+      "signature": "interface AnimationClipInfo",
+      "summary": "Read-only metadata for one clip in an EfxAnimationLibrary. `duration` is the clip length in seconds — the latest sample time across the clip's tracks, and `0` when the clip has no tracks or keyframes. `trackCount` is the number of tracks in the library clip after extraction drops channels whose target node has no name; it is not the number of tracks that bind to a particular mesh.",
+      "fields": [
+        {
+          "name": "duration",
+          "type": "number",
+          "required": true,
+          "description": "Length in seconds: the latest sample time across the clip's tracks."
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Clip name; equals the same index in `clipNames`."
+        },
+        {
+          "name": "trackCount",
+          "type": "number",
+          "required": true,
+          "description": "Surviving track count before bone-name binding."
+        }
+      ],
+      "doc": "interfaces/AnimationClipInfo.md"
     },
     {
       "name": "BoxShape",

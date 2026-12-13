@@ -557,6 +557,22 @@ EMSCRIPTEN_KEEPALIVE const char *efx_bridge_library_clip_name(int id, int i) {
     return s->lib->clips[i].name;
 }
 
+EMSCRIPTEN_KEEPALIVE double efx_bridge_library_clip_duration(int id, int i) {
+    wlib_slot *s = wlib_get(id);
+    if (!s || !s->alive || i < 0 || i >= s->lib->clip_count) {
+        return -1.0;
+    }
+    return (double)efx_animation_library_clip_duration(s->lib, i);
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_library_clip_track_count(int id, int i) {
+    wlib_slot *s = wlib_get(id);
+    if (!s || !s->alive || i < 0 || i >= s->lib->clip_count) {
+        return -1;
+    }
+    return s->lib->clips[i].channel_count;
+}
+
 EMSCRIPTEN_KEEPALIVE double efx_bridge_mesh_create(int id) {
 
 

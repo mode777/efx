@@ -268,6 +268,24 @@ const docAnims: string[] = doc.animationNames;
 const docMesh: EfxMeshData = doc.createMeshData({ mesh: 0 });
 const animLib: EfxAnimationLibrary = doc.createAnimationLibrary();
 const libNames: string[] = animLib.clipNames;
+const libInfo: AnimationClipInfo[] = animLib.clipInfo;
+const firstClip: AnimationClipInfo | undefined = libInfo[0];
+if (firstClip) {
+  const clipName: string = firstClip.name;
+  const clipDuration: number = firstClip.duration;
+  const clipTracks: number = firstClip.trackCount;
+  void clipName;
+  void clipDuration;
+  void clipTracks;
+}
+// @ts-expect-error — clip metadata is read-only
+animLib.clipInfo = [];
+// @ts-expect-error — a clip record requires all three fields
+const badClipInfo: AnimationClipInfo = { name: 'Run', duration: 1 };
+// @ts-expect-error — duration is a number
+const badClipDuration: AnimationClipInfo = { name: 'Run', duration: '1', trackCount: 1 };
+// @ts-expect-error — unknown clip metadata fields are rejected
+const badClipField: AnimationClipInfo = { name: 'Run', duration: 1, trackCount: 1, loop: true };
 doc.destroy();
 docMesh.destroy();
 const oneShotLib: EfxAnimationLibrary = efx.graphics.loadAnimationLibrary('models/quad.glb');

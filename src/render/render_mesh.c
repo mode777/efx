@@ -233,6 +233,25 @@ void efx_animation_library_free(efx_animation_library *lib) {
     free(lib);
 }
 
+float efx_animation_library_clip_duration(const efx_animation_library *lib,
+                                          int clip_index) {
+    if (!lib || clip_index < 0 || clip_index >= lib->clip_count) {
+        return 0.0f;
+    }
+    const efx_anim_lib_clip *clip = &lib->clips[clip_index];
+    float duration = 0.0f;
+    for (int i = 0; i < clip->channel_count; i++) {
+        const efx_anim_lib_channel *ch = &clip->channels[i];
+        if (ch->times && ch->times_len > 0) {
+            float last = ch->times[ch->times_len - 1];
+            if (last > duration) {
+                duration = last;
+            }
+        }
+    }
+    return duration;
+}
+
 static float *clone_floats(const float *src, int n) {
     if (!src || n <= 0) {
         return NULL;

@@ -340,7 +340,7 @@ fixed light bank is slot-based.
 |---|---|---|---|---|
 | MeshData | 1..16 surfaces, each with its own attribute arrays + optional indices (Godot surface / glTF primitive); skinned meshes add `joints`/`weights` per surface | Native class | CPU | `createMeshData` / `loadMeshData` / `GltfDocument.createMeshData`; read-only `surfaceCount` |
 | GltfDocument | A parsed glTF/GLB container that extracts independent resources | Native class | CPU | `loadGltf(path)`; read-only `meshNames` / `animationNames`; `createMeshData(opts?)` / `createAnimationLibrary()` |
-| AnimationLibrary | Skeleton-free clips keyed by target bone name | Native class | CPU | `loadAnimationLibrary(path)` / `GltfDocument.createAnimationLibrary`; read-only `clipNames`; copied into a mesh by `Mesh.setAnimationLibrary` |
+| AnimationLibrary | Skeleton-free clips keyed by target bone name | Native class | CPU | `loadAnimationLibrary(path)` / `GltfDocument.createAnimationLibrary`; read-only `clipNames` / `clipInfo`; copied into a mesh by `Mesh.setAnimationLibrary` |
 | ImageData | Raw pixels + size + format | Native class | CPU | `createImageData` / `loadImage`; read-only `width` / `height` (throw `TypeError` when destroyed) |
 | Mesh | GPU mesh (all surfaces uploaded); skinned meshes carry the skeleton and clips internally; per-surface material binding slot | Native class | GPU | `createMesh(meshData)`; read-only `surfaceCount`, `jointCount`, `jointNames`, `animationLibraryNames`, `bounds`; `pose(pose)`, `setSurfaceMaterial`, `setAnimationLibrary`, `removeAnimationLibrary`, `jointMatrix`, `skinMatrix` methods |
 | Texture | GPU texture | Native class | GPU | `createTexture(imageData, opts?)` (`wrap`/`filter`/`mipmaps`); read-only `width` / `height`; `efx.graphics.whiteTexture` is an engine-owned instance (destroy throws) |
@@ -391,6 +391,15 @@ receiver by exact name (`name` defaults to `''`, the default library); the
 library may then be destroyed. Setting the default library replaces the mesh's
 imported clips; named slots preserve it. `mesh.removeAnimationLibrary(name?)`
 drops a slot, and `mesh.animationLibraryNames` lists the populated slots.
+
+`lib.clipInfo` mirrors `lib.clipNames` with read-only per-clip metadata:
+`{ name, duration, trackCount }`. `duration` is the clip length in seconds —
+the latest sample time across its tracks, and `0` for a clip with no tracks or
+keyframes — which is also the period `PoseSample.time` wraps at. `trackCount`
+is the number of tracks in the **library clip** after extraction drops
+channels whose target node has no name; it is not the number of tracks that
+bind to a particular mesh. Every read returns fresh records, so mutating them
+does not change the library.
 
 `PoseSample.clip` uses Godot-style addressing:
 
