@@ -157,6 +157,7 @@ Shared value records, primitive aliases, and descriptors.
 | [AmbientMapOptions](interfaces/AmbientMapOptions.md) | The ambient material channel. Its colour is optional: when omitted, the surface inherits the scene ambient (`efx.graphics.setAmbientLight`), and a supplied map still modulates that inherited colour. A supplied colour replaces the scene ambient for that surface, including black as an explicit opt-out. |
 | [BoxShape](interfaces/BoxShape.md) | An axis-aligned box collider. |
 | [CapsuleShape](interfaces/CapsuleShape.md) | A vertical capsule collider. |
+| [ClipRect](interfaces/ClipRect.md) | A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`. |
 | [EfxColor](interfaces/EfxColor.md) | Named color constants, reached as `efx.color`: the CSS basic 16 plus `transparent`. Each is a `Color` (`[r, g, b, a]`) frozen at runtime, so a script cannot mutate engine state through it. There are no functions here. |
 | [FontOutline](interfaces/FontOutline.md) | A baked outline ring around glyphs. |
 | [FontShadow](interfaces/FontShadow.md) | A baked blurred shadow behind glyphs. |

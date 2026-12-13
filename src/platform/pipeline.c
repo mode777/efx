@@ -2261,6 +2261,51 @@ static void switch_to_default(const float clear[4], int *cur_w, int *cur_h,
     *cur_h = use_post ? scene_h : vh;
 }
 
+/* F17: restore the full-surface scissor after a clipped 2D run. */
+static void reset_scissor(int w, int h) {
+    if (w > 0 && h > 0) {
+        sg_apply_scissor_rect(0, 0, w, h, true);
+    }
+}
+
+/* F17: apply a run's resolved surface-pixel scissor. The rect was computed
+ * in top-left surface coordinates; a GL-family render target renders through
+ * a y-flipped projection (`flip`), so its scissor y is mirrored too. Sokol's
+ * origin_top_left=true handles the backend's framebuffer origin. Returns 0
+ * for an empty clip (the caller skips the draw). */
+static int apply_run_scissor(const efx_draw_run *run, int pass_w, int pass_h,
+                             int flip) {
+    int x = run->clip_x;
+    int y = run->clip_y;
+    int w = run->clip_w;
+    int h = run->clip_h;
+    if (w <= 0 || h <= 0 || pass_w <= 0 || pass_h <= 0) {
+        return 0;
+    }
+    if (flip) {
+        y = pass_h - (y + h);
+    }
+    if (x < 0) {
+        w += x;
+        x = 0;
+    }
+    if (y < 0) {
+        h += y;
+        y = 0;
+    }
+    if (x + w > pass_w) {
+        w = pass_w - x;
+    }
+    if (y + h > pass_h) {
+        h = pass_h - y;
+    }
+    if (w <= 0 || h <= 0) {
+        return 0;
+    }
+    sg_apply_scissor_rect(x, y, w, h, true);
+    return 1;
+}
+
 /* pass management (F5a/F5b): the default surface pass opens eagerly
  * (clear-only frames render exactly as before); BEGIN/END control records
  * switch between the default surface and render-target attachments. With post
@@ -2290,6 +2335,7 @@ static void play_records(const efx_record *records, int count,
         if (r->type == EFX_RECORD_BEGIN_TARGET) {
             /* a pass boundary ends the segment: composite its deferred
                blend surfaces before closing the pass */
+            reset_scissor(cur_w, cur_h);
             flush_transparent(records, (cur_w > 0 && cur_h > 0)
                                            ? (float)cur_w / (float)cur_h
                                            : 4.0f / 3.0f);
@@ -2299,6 +2345,7 @@ static void play_records(const efx_record *records, int count,
             continue;
         }
         if (r->type == EFX_RECORD_END_TARGET) {
+            reset_scissor(cur_w, cur_h);
             flush_transparent(records, (cur_w > 0 && cur_h > 0)
                                            ? (float)cur_w / (float)cur_h
                                            : 4.0f / 3.0f);
@@ -2310,11 +2357,15 @@ static void play_records(const efx_record *records, int count,
             (cur_w > 0 && cur_h > 0) ? (float)cur_w / (float)cur_h : 4.0f / 3.0f;
         if (r->type == EFX_RECORD_QUAD || r->type == EFX_RECORD_TRIANGLES) {
             if (run_i < run_count && runs[run_i].start == i) {
-                draw_textured(P.quad_pip[runs[run_i].blend],
-                              runs[run_i].texture, run_first[run_i],
-                              run_verts[run_i]);
+                const efx_draw_run *run = &runs[run_i];
+                int flip = P.rt_flip && (use_post || r->target != 0);
+                if (apply_run_scissor(run, cur_w, cur_h, flip)) {
+                    draw_textured(P.quad_pip[run->blend], run->texture,
+                                  run_first[run_i], run_verts[run_i]);
+                }
+                reset_scissor(cur_w, cur_h);
                 run_i++;
-                i += runs[run_i - 1].count - 1;
+                i += run->count - 1;
             }
         } else if (r->type == EFX_RECORD_MESH) {
             int flip = P.rt_flip && (use_post || r->target != 0);
@@ -2352,6 +2403,7 @@ static void play_records(const efx_record *records, int count,
         }
     }
     /* end of the final segment: composite any deferred blend surfaces */
+    reset_scissor(cur_w, cur_h);
     flush_transparent(records, (cur_w > 0 && cur_h > 0)
                                    ? (float)cur_w / (float)cur_h
                                    : 4.0f / 3.0f);

@@ -68,6 +68,34 @@ JSValue efx_js_set_camera2d_wire(JSContext *ctx, JSValueConst this_val,
 }
 
 
+/* (active, x, y, w, h); the shared prelude validated the script values and
+ * passes normalized numbers, so this wire only marshals. */
+JSValue efx_js_set_clip_rect_wire(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 5) {
+        return efx_api_type_error(ctx,
+                                  "setClipRect wire native requires 5 arguments");
+    }
+    int32_t active = 0;
+    if (JS_ToInt32(ctx, &active, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    double d[4];
+    for (int i = 0; i < 4; i++) {
+        if (JS_ToFloat64(ctx, &d[i], argv[i + 1]) < 0) {
+            return JS_EXCEPTION;
+        }
+    }
+    int rc = efx_render_set_clip_rect(active, (float)d[0], (float)d[1],
+                                      (float)d[2], (float)d[3]);
+    if (rc != EFX_RENDER_OK) {
+        return efx_api_range_error(ctx, "invalid clip rect");
+    }
+    return JS_UNDEFINED;
+}
+
+
 /* ---- natives for the shared prelude validators (ADR 0049) ---- */
 
 JSValue efx_js_check_image_data(JSContext *ctx, JSValueConst this_val,

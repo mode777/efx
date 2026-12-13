@@ -361,6 +361,8 @@ static JSValue build_prelude_natives(efx_runtime *rt) {
     JS_SetPropertyStr(rt->ctx, natives, "setShadows", n);
     n = JS_NewCFunction(rt->ctx, efx_js_set_camera2d_wire, "setCamera2D", 6);
     JS_SetPropertyStr(rt->ctx, natives, "setCamera2D", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_set_clip_rect_wire, "setClipRect", 5);
+    JS_SetPropertyStr(rt->ctx, natives, "setClipRect", n);
     n = JS_NewCFunction(rt->ctx, efx_js_draw_shape_rect_wire, "drawShapeRect",
                         18);
     JS_SetPropertyStr(rt->ctx, natives, "drawShapeRect", n);

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "gallery/src/api/efx.d.ts",
   "generator": "npm --prefix gallery run docs:markdown",
-  "symbolCount": 276,
+  "symbolCount": 278,
   "groups": [
     "Start Here",
     "Graphics",
@@ -1796,6 +1796,22 @@
         }
       ],
       "doc": "interfaces/EfxGraphics.md#setclearcolor"
+    },
+    {
+      "name": "efx.graphics.setClipRect",
+      "kind": "method",
+      "group": "Graphics",
+      "signature": "efx.graphics.setClipRect(rect: ClipRect | null): void",
+      "summary": "Set the single 2D rectangular clip, or clear it with `null`. The rectangle is in 2D frame pixels (screen space): the 2D camera's pan, zoom, and rotation move the drawn content under a fixed clip window. It clips `drawQuad`, `drawSprites`, `drawText`, and the shape/line verbs, including draws into an active RenderTarget and a RenderTarget sampled as a texture. It does not clip meshes, billboards, particles, post effects, or clears. The clip is frame-local state reset to \"no clip\" at the start of every frame, and each call replaces the previous rectangle (there is no nesting or restore). The rectangle is snapshotted into each draw record, so a later call never changes an earlier draw.",
+      "params": [
+        {
+          "name": "rect",
+          "type": "ClipRect | null",
+          "required": true,
+          "description": "Axis-aligned rectangle in frame pixels, or `null` to clear."
+        }
+      ],
+      "doc": "interfaces/EfxGraphics.md#setcliprect"
     },
     {
       "name": "efx.graphics.setDirectionalLight",
@@ -4356,6 +4372,40 @@
         }
       ],
       "doc": "interfaces/CapsuleShape.md"
+    },
+    {
+      "name": "ClipRect",
+      "kind": "interface",
+      "group": "Values",
+      "signature": "interface ClipRect",
+      "summary": "A `{ x, y, w, h }` rectangle in 2D frame pixels for `setClipRect`. The rectangle is axis-aligned in the 2D frame (screen) space, so the 2D camera's pan, zoom, and rotation move the drawn content under a fixed clip window. `x`/`y` may be negative or place the rect outside the frame; `w` and `h` must be finite and non-negative, and `0` is a valid empty clip.",
+      "fields": [
+        {
+          "name": "h",
+          "type": "number",
+          "required": true,
+          "description": "Height in frame pixels (finite; `0` is an empty clip)."
+        },
+        {
+          "name": "w",
+          "type": "number",
+          "required": true,
+          "description": "Width in frame pixels (finite; `0` is an empty clip)."
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "Left edge in frame pixels."
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Top edge in frame pixels."
+        }
+      ],
+      "doc": "interfaces/ClipRect.md"
     },
     {
       "name": "Color",

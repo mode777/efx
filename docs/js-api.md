@@ -122,6 +122,22 @@ behavior.
   chain), not per-draw state: one shadow map is generated per frame over a
   fixed near range (30 world units) of the view, receivers beyond that range
   stay lit, and the toggle persists until changed or a game swap resets it off.
+- **2D clipping.** `setClipRect(rect | null)` is the single frame-local 2D
+  clip: `rect` is `{ x, y, w, h }` in 2D **frame pixels** (the virtual screen
+  `setCamera2D` establishes), and `null` clears it. The rectangle is
+  axis-aligned in frame space, so the camera's pan, zoom, and rotation move
+  the drawn content under a fixed clip window; it is not a world/draw-space
+  clip. It cuts `drawQuad`, `drawSprites`, `drawText`, the shape verbs, and
+  draws into or sampled from a RenderTarget. It does **not** cut meshes,
+  billboards, particles, post effects, or clears. The rect is snapshotted into
+  each 2D record at record time and reset at the start of every frame, like
+  the blend state. Each call replaces the previous rect; there is no nesting,
+  push/pop, or `getClipRect`, so callers that need composed clips intersect and
+  restore their own values. A finite `w` or `h` of 0 is a valid empty clip;
+  negative or non-finite extents and wrong/unknown fields throw. F18's future
+  3D viewport/scissor is a separate state slot and API (it also changes 3D
+  aspect/projection and clear/depth behavior); the two share only the rectangle
+  value shape.
 - **2D shapes and strokes.** `drawRect`, `drawCircle`, and `drawPolygon` are
   mid-level draws over the same 2D frame, camera, blend state, and
   display-list order as `drawQuad`; every coordinate is in frame pixels.

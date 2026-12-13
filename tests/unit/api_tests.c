@@ -340,6 +340,50 @@ static int origin_pivot(void) {
     return 0;
 }
 
+/* F17: setClipRect validation, snapshot ordering, copy, and clear */
+static int clip_rect_js(void) {
+    const char *code =
+        T_HELPER
+        "t(()=>efx.graphics.setClipRect(), TypeError);"
+        "t(()=>efx.graphics.setClipRect(undefined), TypeError);"
+        "t(()=>efx.graphics.setClipRect(5), TypeError);"
+        "t(()=>efx.graphics.setClipRect({ x: 0, y: 0, w: 8 }), TypeError);"
+        "t(()=>efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: 8, radius: 2 }), TypeError);"
+        "t(()=>efx.graphics.setClipRect({ x: 0, y: 0, w: '8', h: 8 }), TypeError);"
+        "t(()=>efx.graphics.setClipRect({ x: NaN, y: 0, w: 8, h: 8 }), RangeError);"
+        "t(()=>efx.graphics.setClipRect({ x: 0, y: 0, w: Infinity, h: 8 }), RangeError);"
+        "t(()=>efx.graphics.setClipRect({ x: 0, y: 0, w: -1, h: 8 }), RangeError);"
+        "t(()=>efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: -1 }), RangeError);"
+        "efx.graphics.setClipRect({ x: 0, y: 0, w: 0, h: 8 });"
+        "efx.graphics.setClipRect(null);";
+    REQUIRE(!ok_js(code), "clip validation");
+    REQUIRE(rec_count() == 0, "clip validation records nothing");
+
+    const char *snapshot =
+        "const r = { x: 10, y: 20, w: 30, h: 40 };"
+        "efx.graphics.setClipRect(r);"
+        "efx.graphics.drawQuad(efx.graphics.whiteTexture, 0, 0, { size: [100, 100] });"
+        "r.x = 1; r.w = 1;" /* the engine copied the rect */
+        "efx.graphics.setClipRect({ x: 50, y: 60, w: 7, h: 8 });"
+        "efx.graphics.drawQuad(efx.graphics.whiteTexture, 0, 0, { size: [100, 100] });"
+        "efx.graphics.setClipRect(null);"
+        "efx.graphics.drawQuad(efx.graphics.whiteTexture, 0, 0, { size: [100, 100] });";
+    REQUIRE(!ok_js(snapshot), "clip snapshot");
+    REQUIRE(rec_count() == 3, "clip record count");
+    const efx_record *recs = efx_render_records(NULL);
+    REQUIRE(recs[0].u.quad.clip_x == 10 && recs[0].u.quad.clip_y == 20 &&
+            recs[0].u.quad.clip_w == 30 && recs[0].u.quad.clip_h == 40,
+            "first clip snapshot");
+    REQUIRE(recs[1].u.quad.clip_x == 50 && recs[1].u.quad.clip_y == 60 &&
+            recs[1].u.quad.clip_w == 7 && recs[1].u.quad.clip_h == 8,
+            "second clip snapshot");
+    REQUIRE(recs[2].u.quad.clip_x == 0 && recs[2].u.quad.clip_y == 0 &&
+            recs[2].u.quad.clip_w == 1024 && recs[2].u.quad.clip_h == 600,
+            "null clears the clip");
+    end_js();
+    return 0;
+}
+
 /* validation matrix for size/origin/zero-extent sourceRect */
 static int quad_validation(void) {
     const char *code =
@@ -2340,8 +2384,8 @@ static int graphics_ns_js(void) {
         "  'makeSphere',"
         "  'screenRay',"
         "  'setAmbientLight', 'setBlendMode', 'setCamera2D', 'setCamera3D',"
-         "  'setClearColor', 'setDirectionalLight', 'setFog', 'setLight',"
-        "  'setPostEffects', 'setRenderScale', 'setShadows'];"
+        "  'setClearColor', 'setClipRect', 'setDirectionalLight', 'setFog',"
+        "  'setLight', 'setPostEffects', 'setRenderScale', 'setShadows'];"
         "for (var i = 0; i < names.length; i++) {"
         "  if (typeof g[names[i]] !== 'function')"
         "    throw new Error('efx.graphics missing ' + names[i]);"
@@ -2820,6 +2864,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(size_derivation),
     EFX_CASE(origin_pivot),
     EFX_CASE(quad_validation),
+    EFX_CASE(clip_rect_js),
     EFX_CASE(texture_size_getters),
     EFX_CASE(camera_snapshot),
     EFX_CASE(src_oob),

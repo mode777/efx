@@ -409,6 +409,21 @@ efx.graphics.setClearColor([0, 0]);
 // @ts-expect-error — a transform is a fixed-length 16-number matrix
 efx.graphics.drawMesh(cube, { transform: [1, 0, 0] });
 
+// 2D clipping: one rect or null, in frame pixels.
+const clip: ClipRect = { x: 0, y: 0, w: 32, h: 16 };
+efx.graphics.setClipRect(clip);
+efx.graphics.setClipRect({ x: -4, y: 8, w: 0, h: 12 });
+efx.graphics.setClipRect(null);
+// @ts-expect-error — setClipRect requires a rect or null
+efx.graphics.setClipRect();
+// @ts-expect-error — a ClipRect requires all four fields
+efx.graphics.setClipRect({ x: 0, y: 0, w: 8 });
+// @ts-expect-error — unknown fields are rejected
+efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: 8, radius: 2 });
+// @ts-expect-error — w is a number
+efx.graphics.setClipRect({ x: 0, y: 0, w: '8', h: 8 });
+clip;
+
 // script-api-ergonomics surface: clock, one-call model matrix, scalar helpers,
 // screen picking, plane tiling, collider teleport + debug view.
 const nowSec: number = efx.time.now;

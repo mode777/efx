@@ -53,6 +53,7 @@ static void apply_default_state(void) {
     R.clear_color[2] = 0.0f;
     R.clear_color[3] = 1.0f;
     R.blend = EFX_BLEND_ALPHA;
+    R.clip_active = 0;
 }
 
 void ensure_state(void) {
@@ -407,6 +408,26 @@ int efx_render_set_blend(int mode) {
     return 0;
 }
 
+/* F17: the prelude owns the script-visible validation; this is the
+ * marshal-only guard shared by the desktop and web wires. */
+int efx_render_set_clip_rect(int active, float x, float y, float w, float h) {
+    ensure_state();
+    if (!active) {
+        R.clip_active = 0;
+        return EFX_RENDER_OK;
+    }
+    if (!isfinite(x) || !isfinite(y) || !isfinite(w) || !isfinite(h) ||
+        w < 0.0f || h < 0.0f) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    R.clip_active = 1;
+    R.clip_rect[0] = x;
+    R.clip_rect[1] = y;
+    R.clip_rect[2] = w;
+    R.clip_rect[3] = h;
+    return EFX_RENDER_OK;
+}
+
 efx_affine efx_affine_mul(efx_affine f, efx_affine g) {
     efx_affine r;
     r.a = f.a * g.a + f.c * g.b;
@@ -511,6 +532,45 @@ static void current_2d_view(efx_affine *view, float *out_fw, float *out_fh) {
     }
 }
 
+/* F17: resolve the frame-space clip to the surface-pixel scissor for one
+ * record. A surface pixel is kept when its center maps inside the half-open
+ * frame-space rectangle, hence the -0.5 in the ceil() bounds. The active
+ * rendering surface (window, implicit post target, or user render target)
+ * supplies the scale. With no clip the bounds are the full surface. */
+static void resolve_clip(int out[4], float fw, float fh) {
+    int sw = 0, sh = 0;
+    efx_render_surface_size(&sw, &sh);
+    int x = 0, y = 0, w = sw > 0 ? sw : 0, h = sh > 0 ? sh : 0;
+    if (R.clip_active && fw > 0.0f && fh > 0.0f && sw > 0 && sh > 0) {
+        double sx = (double)sw / (double)fw;
+        double sy = (double)sh / (double)fh;
+        double x0 = ceil((double)R.clip_rect[0] * sx - 0.5);
+        double x1 = ceil(((double)R.clip_rect[0] + (double)R.clip_rect[2]) *
+                             sx - 0.5);
+        double y0 = ceil((double)R.clip_rect[1] * sy - 0.5);
+        double y1 = ceil(((double)R.clip_rect[1] + (double)R.clip_rect[3]) *
+                             sy - 0.5);
+        if (x0 < 0.0) x0 = 0.0;
+        if (y0 < 0.0) y0 = 0.0;
+        if (x0 > (double)sw) x0 = (double)sw;
+        if (y0 > (double)sh) y0 = (double)sh;
+        if (x1 < 0.0) x1 = 0.0;
+        if (y1 < 0.0) y1 = 0.0;
+        if (x1 > (double)sw) x1 = (double)sw;
+        if (y1 > (double)sh) y1 = (double)sh;
+        if (x1 < x0) x1 = x0;
+        if (y1 < y0) y1 = y0;
+        x = (int)x0;
+        y = (int)y0;
+        w = (int)(x1 - x0);
+        h = (int)(y1 - y0);
+    }
+    out[0] = x;
+    out[1] = y;
+    out[2] = w;
+    out[3] = h;
+}
+
 static uint32_t pack_rgba(const float c[4]) {
     uint32_t r = (uint32_t)(c[0] * 255.0f + 0.5f);
     uint32_t g = (uint32_t)(c[1] * 255.0f + 0.5f);
@@ -545,6 +605,12 @@ int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
     q->frame_h = fh;
     q->w = w;
     q->h = h;
+    int clip[4];
+    resolve_clip(clip, fw, fh);
+    q->clip_x = clip[0];
+    q->clip_y = clip[1];
+    q->clip_w = clip[2];
+    q->clip_h = clip[3];
 
     if (!texture) {
         texture = efx_render_white_texture();
@@ -640,6 +706,12 @@ int efx_render_shape_triangles(const float *xy, int vertex_count,
     t->frame_h = fh;
     t->texture = texture;
     t->blend = (uint8_t)(blend_override < 0 ? R.blend : blend_override);
+    int clip[4];
+    resolve_clip(clip, fw, fh);
+    t->clip_x = clip[0];
+    t->clip_y = clip[1];
+    t->clip_w = clip[2];
+    t->clip_h = clip[3];
     int rc = record_push(&rec);
     if (rc != EFX_RENDER_OK) {
         return rc;
@@ -781,8 +853,14 @@ const efx_draw_run *efx_render_runs(int *count) {
         }
         uint64_t texture = is_quad ? r->u.quad.texture : r->u.triangles.texture;
         uint8_t blend = is_quad ? r->u.quad.blend : r->u.triangles.blend;
+        int cx = is_quad ? r->u.quad.clip_x : r->u.triangles.clip_x;
+        int cy = is_quad ? r->u.quad.clip_y : r->u.triangles.clip_y;
+        int cw = is_quad ? r->u.quad.clip_w : r->u.triangles.clip_w;
+        int ch = is_quad ? r->u.quad.clip_h : r->u.triangles.clip_h;
         if (n > 0 && runs[n - 1].texture == texture &&
             runs[n - 1].blend == blend &&
+            runs[n - 1].clip_x == cx && runs[n - 1].clip_y == cy &&
+            runs[n - 1].clip_w == cw && runs[n - 1].clip_h == ch &&
             runs[n - 1].start + runs[n - 1].count == i) {
             runs[n - 1].count++;
         } else {
@@ -797,6 +875,10 @@ const efx_draw_run *efx_render_runs(int *count) {
             runs[n].count = 1;
             runs[n].texture = texture;
             runs[n].blend = blend;
+            runs[n].clip_x = cx;
+            runs[n].clip_y = cy;
+            runs[n].clip_w = cw;
+            runs[n].clip_h = ch;
             n++;
         }
     }
@@ -910,9 +992,10 @@ void efx_render_begin_frame(void) {
     R.budget_used = 0;
     R.shape_vertex_count = 0;
     R.active_target = 0; /* a new frame never inherits an open segment */
-    /* blend is frame-local render state: a mode set at load time must not
-       leak into later frames (per-object overrides still win per draw) */
+    /* blend and the 2D clip are frame-local render state: values set at load
+       time must not leak into later frames (per-object overrides still win) */
     R.blend = EFX_BLEND_ALPHA;
+    R.clip_active = 0;
 }
 
 void efx_render_end_frame(void) {
