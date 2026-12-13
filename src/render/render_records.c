@@ -312,6 +312,12 @@ int efx_render_screen_ray(double sx, double sy, double extent_w,
     int sw = 0, sh = 0;
     efx_render_surface_size(&sw, &sh);
     if (sw <= 0 || sh <= 0) {
+        /* headless: the frame is the mapping space (same fallback as the
+           viewport resolver) */
+        sw = (int)extent_w;
+        sh = (int)extent_h;
+    }
+    if (sw <= 0 || sh <= 0) {
         return -2;
     }
     const double surface_x = sx * (double)sw / extent_w;
