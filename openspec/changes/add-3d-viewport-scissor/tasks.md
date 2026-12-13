@@ -27,7 +27,7 @@
   `efx_js_set_viewport3d_wire` in `src/api/api_3d.c` or `api_2d.c` and register
   it on `build_prelude_natives` in `src/runtime/runtime.c`; verify a headless
   script call reaches the render state and returns no JS exception
-- [ ] 2.3 Add the web `natives.setViewport3D` entry and
+- [x] 2.3 Add the web `natives.setViewport3D` entry and
   `_efx_bridge_set_viewport_3d` in `src/web/bridge_render3d.c` or
   `bridge_render2d.c`; verify the Emscripten build and the cross-runtime script
   comparison produce the same results and errors as desktop
@@ -51,7 +51,7 @@
   before every 2D run, non-3D record, target boundary, and post chain; verify
   unit tests show viewport changes split runs and a golden scene interleaving
   3D stages with 2D HUD shows no leakage
-- [ ] 3.4 Mirror the GL render-target y-flip in the viewport/scissor y
+- [x] 3.4 Mirror the GL render-target y-flip in the viewport/scissor y
   (`surface_h - (y + h)`) using the active pass attachment's height; verify a
   golden scene with a viewport inside a RenderTarget renders upright and
   correctly cut on all targets
@@ -78,17 +78,17 @@
   wrong-typed, `NaN`/`Infinity`, negative extents, zero extents, `null`),
   persistence, game-swap reset, record snapshots, mapped aspect, culling, and
   `screenRay`; verify the C unit test suite passes
-- [ ] 5.2 Add a portable `s_18_viewport.js` for set/replace/clear, sequential
+- [x] 5.2 Add a portable `s_18_viewport.js` for set/replace/clear, sequential
   viewports, all 3D draw types versus 2D unaffected, render-target mapping,
   empty-viewport behavior, and `screenRay`; verify desktop and web produce
   identical results
-- [ ] 5.3 Add the new error cases to `tests/scripts/s_error_catalog.js` and its
+- [x] 5.3 Add the new error cases to `tests/scripts/s_error_catalog.js` and its
   expected output, then verify the desktop and web error-catalog tests pass
   with byte-identical output
 
 ## 6. Golden scene
 
-- [ ] 6.1 Add `tests/goldens/viewport3d/main.js` with a 3D stage in a
+- [x] 6.1 Add `tests/goldens/viewport3d/main.js` with a 3D stage in a
   sub-rect (round sphere/cube proving the surface-derived aspect), a 2D HUD
   around it, a sequential second viewport, a viewport inside a RenderTarget,
   an empty/partially outside viewport, and 3D/2D interleaving; verify the
@@ -97,7 +97,7 @@
 - [x] 6.2 Register `viewport3d` in the golden scene list in
   `tests/CMakeLists.txt`; verify `golden_viewport3d` is created when the
   golden image exists and is skipped cleanly before capture
-- [ ] 6.3 Capture and commit `tests/goldens/viewport3d/golden.png` on the
+- [x] 6.3 Capture and commit `tests/goldens/viewport3d/golden.png` on the
   verification server with the pinned headless Chrome/llvmpipe setup; verify
   `golden_viewport3d` passes on Linux against the committed image
 
