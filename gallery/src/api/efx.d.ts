@@ -677,6 +677,26 @@ interface EfxGltfDocument {
 }
 
 /**
+ * Read-only metadata for one clip in an {@link EfxAnimationLibrary}.
+ *
+ * `duration` is the clip length in seconds — the latest sample time across the
+ * clip's tracks, and `0` when the clip has no tracks or keyframes.
+ * `trackCount` is the number of tracks in the library clip after extraction
+ * drops channels whose target node has no name; it is not the number of tracks
+ * that bind to a particular mesh.
+ *
+ * @group Values
+ */
+interface AnimationClipInfo {
+  /** Clip name; equals the same index in `clipNames`. */
+  name: string;
+  /** Length in seconds: the latest sample time across the clip's tracks. */
+  duration: number;
+  /** Surviving track count before bone-name binding. */
+  trackCount: number;
+}
+
+/**
  * Skeleton-free animation clips keyed by target bone name (opaque
  * native-backed class). Copy it into a mesh with `Mesh.setAnimationLibrary`.
  *
@@ -685,6 +705,8 @@ interface EfxGltfDocument {
 interface EfxAnimationLibrary {
   /** Clip names in source order (`clipN` for unnamed animations). */
   readonly clipNames: string[];
+  /** Per-clip metadata in source order, parallel to `clipNames`. */
+  readonly clipInfo: AnimationClipInfo[];
   /** Release the native storage deterministically and idempotently. */
   destroy(): void;
 }

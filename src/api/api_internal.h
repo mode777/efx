@@ -220,7 +220,7 @@ extern const JSCFunctionListEntry particlesystem_proto_funcs[7];
 extern const JSCFunctionListEntry audio_proto_funcs[9];
 extern const JSCFunctionListEntry video_proto_funcs[10];
 #define GLTF_DOCUMENT_PROTO_COUNT 4
-#define ANIMATION_LIBRARY_PROTO_COUNT 1
+#define ANIMATION_LIBRARY_PROTO_COUNT 2
 extern const JSCFunctionListEntry
     gltfdocument_proto_funcs[GLTF_DOCUMENT_PROTO_COUNT];
 extern const JSCFunctionListEntry

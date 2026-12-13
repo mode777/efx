@@ -328,6 +328,30 @@ static JSValue efx_js_lib_getClipNames(JSContext *ctx, JSValueConst this_val) {
     return arr;
 }
 
+static JSValue efx_js_lib_getClipInfo(JSContext *ctx,
+                                      JSValueConst this_val) {
+    efxjs_animationlibrary *l =
+        efx_api_get_live_animationlibrary(ctx, this_val);
+    if (!l) {
+        return JS_EXCEPTION;
+    }
+    JSValue arr = JS_NewArray(ctx);
+    for (int i = 0; i < l->lib->clip_count; i++) {
+        JSValue info = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, info, "name",
+                          JS_NewString(ctx, l->lib->clips[i].name ?
+                                             l->lib->clips[i].name : ""));
+        JS_SetPropertyStr(ctx, info, "duration",
+                          JS_NewFloat64(ctx,
+                                        (double)efx_animation_library_clip_duration(
+                                            l->lib, i)));
+        JS_SetPropertyStr(ctx, info, "trackCount",
+                          JS_NewInt32(ctx, l->lib->clips[i].channel_count));
+        JS_SetPropertyUint32(ctx, arr, (uint32_t)i, info);
+    }
+    return arr;
+}
+
 JSValue efx_api_animationlibrary_destroy(JSContext *ctx, void *p) {
     (void)ctx;
     efxjs_animationlibrary *l = (efxjs_animationlibrary *)p;
@@ -351,6 +375,7 @@ void efx_api_animationlibrary_release(void *p) {
 const JSCFunctionListEntry
     animationlibrary_proto_funcs[ANIMATION_LIBRARY_PROTO_COUNT] = {
     JS_CGETSET_DEF("clipNames", efx_js_lib_getClipNames, NULL),
+    JS_CGETSET_DEF("clipInfo", efx_js_lib_getClipInfo, NULL),
 };
 
 /* --------------------------------------------------------- Mesh slots */

@@ -667,6 +667,29 @@ function __efxEnsureApi() {
                         bridge['_efx_bridge_library_clip_name'], this.__id);
                 },
             },
+            clipInfo: {
+                get: function () {
+                    var n = bridge['_efx_bridge_library_clip_count'](this.__id);
+                    if (n < 0) {
+                        throw new TypeError('using a destroyed resource');
+                    }
+                    var out = new Array(n);
+                    for (var i = 0; i < n; i++) {
+                        var p = bridge['_efx_bridge_library_clip_name'](
+                            this.__id, i);
+                        out[i] = {
+                            name: p ? UTF8ToString(p) : '',
+                            duration: bridge[
+                                '_efx_bridge_library_clip_duration'](
+                                    this.__id, i),
+                            trackCount: bridge[
+                                '_efx_bridge_library_clip_track_count'](
+                                    this.__id, i),
+                        };
+                    }
+                    return out;
+                },
+            },
         },
     });
 
