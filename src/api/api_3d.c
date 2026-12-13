@@ -694,6 +694,11 @@ JSValue efx_js_screenRay(JSContext *ctx, JSValueConst this_val, int argc,
     float fw = 0, fh = 0;
     efx_input_frame_extent(&fw, &fh);
     if (!(fw > 0) || !(fh > 0)) {
+        /* headless/--script before the frame driver publishes input state:
+           use the explicit setCamera2D frame when one is set */
+        efx_render_frame_extent(&fw, &fh);
+    }
+    if (!(fw > 0) || !(fh > 0)) {
         int sw = 0, sh = 0;
         efx_render_viewport_size(&sw, &sh);
         fw = (float)sw;
