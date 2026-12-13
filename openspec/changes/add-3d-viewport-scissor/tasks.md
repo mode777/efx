@@ -127,6 +127,6 @@
 - [x] 8.3 Commit, push the branch, and run
   `python3 tools/verify_remote.py all <branch>`; verify the native and web
   golden-bearing jobs pass before dispatching the gate
-- [ ] 8.4 Dispatch `gh workflow run ci.yml --ref <branch>` and iterate in order
+- [x] 8.4 Dispatch `gh workflow run ci.yml --ref <branch>` and iterate in order
   Linux → Windows → macOS until the full four-target gate is green; verify the
   `docs` job (`docs:check` plus `check:ts-samples`) also passes
