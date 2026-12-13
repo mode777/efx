@@ -58,7 +58,9 @@
                 bridge['_free'](obuf);
                 throw new Error(rc === -1
                     ? 'screenRay requires a 3D camera'
-                    : 'screenRay: degenerate 3D camera');
+                    : rc === -3
+                        ? 'screenRay requires a non-empty 3D viewport'
+                        : 'screenRay: degenerate 3D camera');
             }
             var base = obuf >> 3;
             var out = {

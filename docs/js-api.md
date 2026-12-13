@@ -134,10 +134,23 @@ behavior.
   the blend state. Each call replaces the previous rect; there is no nesting,
   push/pop, or `getClipRect`, so callers that need composed clips intersect and
   restore their own values. A finite `w` or `h` of 0 is a valid empty clip;
-  negative or non-finite extents and wrong/unknown fields throw. F18's future
-  3D viewport/scissor is a separate state slot and API (it also changes 3D
-  aspect/projection and clear/depth behavior); the two share only the rectangle
-  value shape.
+  negative or non-finite extents and wrong/unknown fields throw.
+- **3D viewport.** `setViewport3D(rect | null)` is the single persistent 3D
+  stage rect, also in 2D **frame pixels**. It maps to the active surface
+  (window, RenderTarget, and render scale included) and the mapped surface
+  rect's `w/h` is the 3D projection aspect; NDC maps into that rect. A
+  frame-space square is therefore not necessarily a surface square, and 3D
+  stays round when the 2D frame stretches non-uniformly. It limits `drawMesh`,
+  `drawBillboard`, `drawParticles` (both spaces), and 3D physics debug lines;
+  2D draws, the 2D clip, post effects, and clears are untouched. The pass still
+  clears color and depth for the whole surface, and depth is shared across
+  viewports (overlapping stages may occlude each other). Unlike the 2D clip,
+  the viewport persists across frames like `setCamera3D`; a game swap resets it
+  to the full surface. Each call replaces the previous rect, `null` restores
+  the full surface, and the rect is snapshotted into every 3D record so
+  sequential viewports are valid. `screenRay` maps frame points through the
+  live viewport (or the full surface when none is set) and throws `Error` for
+  an empty viewport.
 - **2D shapes and strokes.** `drawRect`, `drawCircle`, and `drawPolygon` are
   mid-level draws over the same 2D frame, camera, blend state, and
   display-list order as `drawQuad`; every coordinate is in frame pixels.

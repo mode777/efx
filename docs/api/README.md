@@ -170,6 +170,7 @@ Shared value records, primitive aliases, and descriptors.
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |
 | [ToonShading](interfaces/ToonShading.md) | A two-tone diffuse ramp for a lit material. When `Material.toon` is present, each light's geometric `max(N·L, 0)` factor is replaced by a smoothstep between `threshold - softness` and `threshold + softness` (clamped to `0..1`), or a hard step when `softness` is `0`. The lit tone remains the `diffuse` channel and the shadow tone remains the effective ambient; `specular` stays smooth Blinn-Phong. |
+| [ViewportRect](interfaces/ViewportRect.md) | A `{ x, y, w, h }` rectangle in 2D frame pixels for `setViewport3D`. |
 | [AmbientChannel](type-aliases/AmbientChannel.md) | An ambient channel: a base color and/or a sampled map plus channel, strength, and UV controls. At least one of `color` or `map` is required. |
 | [Color](type-aliases/Color.md) | An RGBA color: four normalized floats in `0..1`, ordered `[r, g, b, a]`. Most lighting and material channels ignore the alpha component. |
 | [FlatIndices](type-aliases/FlatIndices.md) | Flat index arrays: a plain array or a typed array of unsigned integers. |

@@ -76,6 +76,26 @@ C('2d.clip-inf', function () {
 C('2d.clip-negative', function () {
     efx.graphics.setClipRect({ x: 0, y: 0, w: 8, h: -1 });
 });
+C('3d.viewport-noargs', function () { efx.graphics.setViewport3D(); });
+C('3d.viewport-null-ok', function () { efx.graphics.setViewport3D(null); });
+C('3d.viewport-missing', function () {
+    efx.graphics.setViewport3D({ x: 0, y: 0, w: 8 });
+});
+C('3d.viewport-unknown', function () {
+    efx.graphics.setViewport3D({ x: 0, y: 0, w: 8, h: 8, aspect: 2 });
+});
+C('3d.viewport-string', function () {
+    efx.graphics.setViewport3D({ x: 0, y: 0, w: '8', h: 8 });
+});
+C('3d.viewport-nan', function () {
+    efx.graphics.setViewport3D({ x: NaN, y: 0, w: 8, h: 8 });
+});
+C('3d.viewport-inf', function () {
+    efx.graphics.setViewport3D({ x: 0, y: 0, w: Infinity, h: 8 });
+});
+C('3d.viewport-negative', function () {
+    efx.graphics.setViewport3D({ x: 0, y: 0, w: 8, h: -1 });
+});
 C('2d.shape-rect-few', function () { efx.graphics.drawRect(0, 0, 10); });
 C('2d.shape-rect-type', function () { efx.graphics.drawRect(0, 0, 'x', 10); });
 C('2d.shape-rect-inf', function () { efx.graphics.drawRect(0, 0, Infinity, 10); });

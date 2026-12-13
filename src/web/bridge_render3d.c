@@ -7,6 +7,14 @@ EMSCRIPTEN_KEEPALIVE const char *efx_bridge_js_prelude(void) {
     return EFX_JS_PRELUDE; /* NUL-terminated; EFX_JS_PRELUDE_LEN bytes */
 }
 
+/* F18: normalized values arrive from the shared prelude; returns an
+ * EFX_RENDER_* code the JS wrapper maps to an exception. */
+EMSCRIPTEN_KEEPALIVE int efx_bridge_set_viewport_3d(int active, float x,
+                                                    float y, float w,
+                                                    float h) {
+    return efx_render_set_viewport3d(active, x, y, w, h);
+}
+
 EMSCRIPTEN_KEEPALIVE void efx_bridge_set_camera3d(float px, float py, float pz,
                                                   float tx, float ty, float tz,
                                                   float fov, float near_z,

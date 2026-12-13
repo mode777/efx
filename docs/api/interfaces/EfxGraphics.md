@@ -1709,6 +1709,44 @@ Whether directional shadows are enabled.
 
 `void`
 
+***
+
+### setViewport3D()
+
+> **setViewport3D**(`rect`): `void`
+
+Set the single 3D viewport, or restore the full surface with `null`.
+
+The rectangle is in 2D frame pixels. It maps to the active surface
+(window or RenderTarget, including render scale), and the mapped surface
+rect's width divided by its height is the 3D projection aspect. NDC maps
+into the sub-rectangle, so 3D stays round even when the 2D frame
+stretches non-uniformly.
+
+The viewport limits `drawMesh`, `drawBillboard`, `drawParticles`, and
+3D physics debug lines. It does not affect 2D draws, the 2D clip, post
+effects, or clears. The pass still clears color and depth for the whole
+surface; depth is shared across overlapping viewports.
+
+Unlike `setClipRect`, the viewport is persistent state like
+`setCamera3D`: it does not reset each frame, and a game swap resets it to
+the full surface. Each call replaces the previous rectangle (no nesting),
+and the rect is snapshotted into each 3D record so sequential viewports
+are possible.
+
+#### Parameters
+
+##### rect
+
+[`ViewportRect`](ViewportRect.md) \| `null`
+
+Axis-aligned rectangle in frame pixels, or `null` to restore
+              the full surface.
+
+#### Returns
+
+`void`
+
 ## Properties
 
 ### whiteTexture

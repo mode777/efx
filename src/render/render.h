@@ -190,6 +190,11 @@ typedef struct efx_quad_record {
 
 /* one whole-mesh draw: every surface plays back in surface
  * order, depth-tested; the camera is value-snapshotted at record time */
+typedef struct efx_viewport3d {
+    int x, y, w, h;   /* resolved surface-pixel rect (F18) */
+    float aspect;     /* w / h, or the full-surface aspect */
+} efx_viewport3d;
+
 typedef struct efx_mesh_record {
     uint64_t mesh;
     float transform[16];   /* column-major model matrix */
@@ -197,6 +202,7 @@ typedef struct efx_mesh_record {
     efx_camera3d camera;
     efx_light_set lights;  /* value snapshot at record time (ADR 0026) */
     efx_fog fog;           /* value snapshot at record time (ADR 0019) */
+    efx_viewport3d viewport; /* F18: 3D stage rect snapshot */
     uint8_t blend;         /* frame-state fallback for surfaces without one */
     uint8_t surface_blend[EFX_MESH_MAX_SURFACES]; /* per-surface resolved */
     uint8_t surface_alpha[EFX_MESH_MAX_SURFACES]; /* per-surface resolved
@@ -228,6 +234,7 @@ typedef struct efx_billboard_record {
     uint8_t depth_test;
     uint8_t blend;
     efx_camera3d camera;   /* value snapshot at record time */
+    efx_viewport3d viewport; /* F18: 3D stage rect snapshot */
 } efx_billboard_record;
 
 /* one particle batch (F11): references a live system at playback, which
@@ -238,6 +245,7 @@ typedef struct efx_particle_record {
     efx_camera3d camera;    /* world-space systems */
     efx_camera2d camera2d;  /* screen-space systems */
     float frame_w, frame_h; /* screen-space frame */
+    efx_viewport3d viewport; /* F18: 3D stage rect snapshot */
 } efx_particle_record;
 
 /* one frame-transient 2D shape vertex: frame-space position + packed RGBA
@@ -516,6 +524,14 @@ int efx_render_set_blend(int mode);
  * The rectangle is in 2D frame pixels; the prelude validates the script
  * values, so this is a defensive guard for the native wire. */
 int efx_render_set_clip_rect(int active, float x, float y, float w, float h);
+/* F18: set (active != 0) or clear (active == 0) the persistent 3D viewport.
+ * The rectangle is in 2D frame pixels; the prelude validates the script
+ * values, so this is a defensive guard for the native wire. */
+int efx_render_set_viewport3d(int active, float x, float y, float w, float h);
+/* Resolve the current viewport for a record (frame extent in pixels). */
+void efx_render_viewport3d(efx_viewport3d *out);
+/* Resolve the live viewport against an explicit frame extent (screenRay). */
+void efx_render_viewport3d_at(efx_viewport3d *out, float frame_w, float frame_h);
 void efx_render_clear_color(float out_rgba[4]);
 void efx_render_camera3d(float out_pos[3], float out_target[3], float *out_fov,
                          float *out_near, float *out_far);

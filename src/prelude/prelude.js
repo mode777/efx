@@ -2647,6 +2647,45 @@ function __efxPreludeInstall(efx, natives) {
             natives.setClipRect(1, out[0], out[1], out[2], out[3]);
         };
     }
+    if (natives && natives.setViewport3D) {
+        /* F18: persistent 3D stage rect in frame pixels, or null to restore
+         * the full surface. Values are copied by value. */
+        g.setViewport3D = function (rect) {
+            if (rect === null) {
+                natives.setViewport3D(0, 0, 0, 0, 0);
+                return;
+            }
+            if (arguments.length < 1 || !__efxIsObject(rect)) {
+                throw new TypeError('setViewport3D requires a rect object or null');
+            }
+            __efxCheckKnown(rect, { x: 1, y: 1, w: 1, h: 1 },
+                            'setViewport3D', true);
+            var names = ['x', 'y', 'w', 'h'];
+            var out = [];
+            for (var i = 0; i < names.length; i++) {
+                var v = rect[names[i]];
+                if (v === undefined) {
+                    throw new TypeError('setViewport3D requires ' + names[i]);
+                }
+                if (typeof v !== 'number') {
+                    throw new TypeError('setViewport3D ' + names[i] +
+                                        ' must be a number');
+                }
+                if (!isFinite(v)) {
+                    throw new RangeError('setViewport3D ' + names[i] +
+                                         ' must be finite');
+                }
+                out.push(v);
+            }
+            if (out[2] < 0) {
+                throw new RangeError('setViewport3D w must be >= 0');
+            }
+            if (out[3] < 0) {
+                throw new RangeError('setViewport3D h must be >= 0');
+            }
+            natives.setViewport3D(1, out[0], out[1], out[2], out[3]);
+        };
+    }
     if (natives && natives.setCamera2D) {
         g.setCamera2D = function (opts) {
             if (arguments.length < 1 || !__efxIsObject(opts)) {

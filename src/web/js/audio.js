@@ -237,6 +237,12 @@
                 throw new RangeError('invalid clip rect');
             }
         },
+        setViewport3D: function (active, x, y, w, h) {
+            var rc = bridge['_efx_bridge_set_viewport_3d'](active, x, y, w, h);
+            if (rc !== 0) {
+                throw new RangeError('invalid viewport rect');
+            }
+        },
         drawShapeRect: function (x, y, w, h, cr, cg, cb, ca, rotation,
                                  scale, ox, oy, hasOrigin, blend, mode,
                                  lineWidth, join, miterLimit) {

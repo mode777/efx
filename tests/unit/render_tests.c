@@ -2510,6 +2510,172 @@ static int segmentation(void) {
     return 0;
 }
 
+static int viewport3d(void) {
+    install_mock_sink();
+    efx_render_set_viewport(200, 100);
+    efx_render_reset_state();
+    efx_render_begin_frame();
+    efx_camera2d cam = {100, 100, 50, 50, 1, 0};
+    efx_render_set_camera(&cam);
+    efx_viewport3d vp;
+
+    /* no viewport: full surface and its aspect */
+    efx_render_viewport3d(&vp);
+    if (vp.x != 0 || vp.y != 0 || vp.w != 200 || vp.h != 100 ||
+        !feq(vp.aspect, 2.0f))
+        return fail("full viewport");
+
+    /* 1:1 and fractional/non-uniform mapping */
+    efx_camera2d cam1 = {200, 100, 100, 50, 1, 0};
+    efx_render_set_camera(&cam1);
+    if (efx_render_set_viewport3d(1, 10, 20, 30, 40) != EFX_RENDER_OK)
+        return fail("set viewport");
+    efx_render_viewport3d(&vp);
+    if (vp.x != 10 || vp.y != 20 || vp.w != 30 || vp.h != 40 ||
+        !feq(vp.aspect, 0.75f))
+        return fail("1:1 viewport");
+    efx_render_set_camera(&cam);
+    if (efx_render_set_viewport3d(1, 0.25f, 0.25f, 10, 10) != EFX_RENDER_OK)
+        return fail("fractional viewport");
+    efx_render_viewport3d(&vp);
+    if (vp.x != 0 || vp.y != 0 || vp.w != 20 || vp.h != 10 ||
+        !feq(vp.aspect, 2.0f))
+        return fail("fractional viewport bounds");
+
+    /* partially outside and empty */
+    if (efx_render_set_viewport3d(1, -20, 40, 30, 30) != EFX_RENDER_OK)
+        return fail("outside viewport");
+    efx_render_viewport3d(&vp);
+    if (vp.x != 0 || vp.y != 40 || vp.w != 20 || vp.h != 30)
+        return fail("outside viewport bounds");
+    if (efx_render_set_viewport3d(1, 0, 0, 0, 10) != EFX_RENDER_OK)
+        return fail("empty viewport");
+    efx_render_viewport3d(&vp);
+    if (vp.w != 0 || vp.h != 10 || !feq(vp.aspect, 0.0f))
+        return fail("empty viewport bounds");
+
+    /* invalid set preserves the previous viewport */
+    efx_render_set_camera(&cam1);
+    if (efx_render_set_viewport3d(1, 1, 2, 3, 4) != EFX_RENDER_OK)
+        return fail("reset viewport");
+    if (efx_render_set_viewport3d(1, 0, 0, -1, 4) != EFX_RENDER_ERR_ARG)
+        return fail("negative viewport accepted");
+    efx_render_viewport3d(&vp);
+    if (vp.x != 1 || vp.y != 2 || vp.w != 3 || vp.h != 4)
+        return fail("failed viewport set changed state");
+
+    /* persistent across frames, reset by a game swap */
+    efx_render_begin_frame();
+    efx_render_viewport3d(&vp);
+    if (vp.x != 1 || vp.y != 2 || vp.w != 3 || vp.h != 4)
+        return fail("viewport did not persist across frames");
+    efx_render_reset_state();
+    efx_render_viewport3d(&vp);
+    if (vp.w != 200 || vp.h != 100)
+        return fail("game swap did not reset viewport");
+
+    /* 3D records snapshot the resolved viewport */
+    efx_camera2d defcam = {0, 0, 0, 0, 1, 0};
+    efx_render_set_camera(&defcam);
+    efx_render_set_viewport3d(1, 10, 20, 30, 40);
+    efx_meshdata *md = make_two_surface_mesh();
+    uint64_t mesh = efx_render_mesh_create(md);
+    efx_meshdata_destroy(md);
+    if (!mesh) return fail("mesh create");
+    if (efx_render_mesh(mesh, NULL, NULL, 0, 1, 0) != EFX_RENDER_OK)
+        return fail("mesh record");
+    int count = 0;
+    const efx_record *recs = efx_render_records(&count);
+    if (recs[count - 1].u.mesh.viewport.x != 10 ||
+        recs[count - 1].u.mesh.viewport.y != 20 ||
+        recs[count - 1].u.mesh.viewport.w != 30 ||
+        recs[count - 1].u.mesh.viewport.h != 40)
+        return fail("mesh viewport snapshot");
+    uint64_t white = efx_render_white_texture();
+    float bpos[3] = {0, 0, 0};
+    float bnormal[3] = {0, 0, 1};
+    if (!white ||
+        efx_render_billboard(white, bpos, 1, 1, NULL, 0, EFX_FACING_VIEW,
+                             bnormal, 1, NULL, 0, EFX_BLEND_INHERIT) !=
+            EFX_RENDER_OK)
+        return fail("billboard record");
+    recs = efx_render_records(&count);
+    if (recs[count - 1].u.billboard.viewport.x != 10 ||
+        recs[count - 1].u.billboard.viewport.w != 30)
+        return fail("billboard viewport snapshot");
+
+    /* culling uses the viewport aspect */
+    efx_render_reset_state();
+    efx_render_set_viewport(200, 100);
+    efx_render_set_camera3d(&(efx_camera3d){
+        .pos = {0, 0, 5}, .target = {0, 0, 0}, .fov = 60,
+        .near_z = 0.1f, .far_z = 100});
+    efx_meshdata *bmd = make_two_surface_mesh();
+    efx_meshdata_set_bounds(bmd, (float[]){1.0f, -0.5f, -0.5f},
+                            (float[]){1.2f, 0.5f, 0.5f});
+    uint64_t bmesh = efx_render_mesh_create(bmd);
+    efx_meshdata_destroy(bmd);
+    if (!bmesh) return fail("bounded mesh create");
+    efx_render_begin_frame();
+    if (efx_render_mesh(bmesh, NULL, NULL, 0, 1, 1) != EFX_RENDER_OK)
+        return fail("full-aspect cull draw");
+    recs = efx_render_records(&count);
+    if (count != 1) return fail("full-aspect mesh culled");
+    efx_render_begin_frame();
+    efx_render_set_viewport3d(1, 0, 0, 10, 100);
+    if (efx_render_mesh(bmesh, NULL, NULL, 0, 1, 1) != EFX_RENDER_OK)
+        return fail("narrow-aspect cull draw");
+    recs = efx_render_records(&count);
+    if (count != 0) return fail("narrow-aspect mesh not culled");
+
+    /* the shadow fit consumes the same aspect: narrow and wide viewports
+       produce different orthographic coverage for the same camera */
+    efx_camera3d scam = {
+        .pos = {0, 0, 5}, .target = {0, 0, 0}, .fov = 60,
+        .near_z = 0.1f, .far_z = 100};
+    float light[3] = {0, -1, -0.2f};
+    efx_shadow_fit fit_wide, fit_narrow;
+    if (!efx_shadow_fit_camera(&scam, 2.0f, light, NULL, 0,
+                               EFX_SHADOW_DISTANCE, EFX_SHADOW_MAP_SIZE, 0, 0,
+                               &fit_wide) ||
+        !efx_shadow_fit_camera(&scam, 0.5f, light, NULL, 0,
+                               EFX_SHADOW_DISTANCE, EFX_SHADOW_MAP_SIZE, 0, 0,
+                               &fit_narrow))
+        return fail("shadow fit aspect");
+    if (memcmp(fit_wide.lookup, fit_narrow.lookup,
+               sizeof(fit_wide.lookup)) == 0)
+        return fail("shadow fit ignored aspect");
+
+    /* screenRay uses the live viewport and its surface aspect */
+    efx_render_reset_state();
+    efx_render_set_viewport(200, 100);
+    efx_render_set_camera3d(&(efx_camera3d){
+        .pos = {0, 0, 5}, .target = {0, 0, 0}, .fov = 60,
+        .near_z = 0.1f, .far_z = 100});
+    float origin[3], dir[3];
+    if (efx_render_screen_ray(50, 50, 100, 100, origin, dir) != 0)
+        return fail("screenRay center");
+    if (!feq(dir[0], 0.0f) || !feq(dir[1], 0.0f) || !(dir[2] < 0.0f))
+        return fail("screenRay center direction");
+    if (efx_render_set_viewport3d(1, 25, 25, 50, 50) != EFX_RENDER_OK)
+        return fail("screenRay viewport");
+    if (efx_render_screen_ray(50, 50, 100, 100, origin, dir) != 0 ||
+        !feq(dir[0], 0.0f) || !(dir[2] < 0.0f))
+        return fail("screenRay viewport center");
+    if (efx_render_screen_ray(25, 50, 100, 100, origin, dir) != 0 ||
+        !(dir[0] < 0.0f))
+        return fail("screenRay viewport edge");
+    efx_render_set_viewport3d(1, 0, 0, 0, 10);
+    if (efx_render_screen_ray(50, 50, 100, 100, origin, dir) != -3)
+        return fail("screenRay empty viewport");
+
+    efx_render_mesh_destroy(mesh);
+    efx_render_mesh_destroy(bmesh);
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
 static int clip_rect(void) {
     install_mock_sink();
     efx_render_set_viewport(100, 100);
@@ -5040,6 +5206,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(render_target_lifecycle),
     EFX_CASE(target_deferred_release),
     EFX_CASE(segmentation),
+    EFX_CASE(viewport3d),
     EFX_CASE(clip_rect),
     EFX_CASE(target_redirection),
     EFX_CASE(feedback_guard),
