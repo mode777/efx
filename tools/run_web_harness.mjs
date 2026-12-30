@@ -45,6 +45,11 @@ async function beginFrame() {
 async function runScenario(scenario) {
     consoleLines.length = 0;
     process.stdout.write(`harness/${scenario.name}: `);
+    await page.setViewport({
+        width: 640,
+        height: 480,
+        deviceScaleFactor: scenario.deviceScaleFactor ?? 1,
+    });
     await page.goto(`http://localhost:${PORT}/?root=${scenario.root}`, { waitUntil: 'load' });
     let ended = false;
     let exitCode = null;
@@ -104,6 +109,7 @@ const scenarios = [
     { name: 'missing_dir', root: `${F}/no_such_dir`, exit: 1, consoleIncludes: ['not a directory'], expectLoopStop: true },
     { name: 'modules', root: `${F}/modules`, exit: 0, consoleIncludes: ['s-10-modules-ok'], expectLoopStop: true },
     { name: 'module_throw', root: `${F}/modules_error`, exit: 1, consoleIncludes: ['intentional-module-throw'], expectLoopStop: true },
+    { name: 'dpi_scale_2', root: `${F}/web/root_dpi`, exit: 0, consoleIncludes: ['dpi-ok'], expectLoopStop: true, deviceScaleFactor: 2 },
 ];
 
 let failures = 0;

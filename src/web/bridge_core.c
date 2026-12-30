@@ -176,25 +176,31 @@ int efx_web_main(int argc, char *const *argv) {
         }
         const char *r = emscripten_run_script_string(
             "(function(){ try { return new URLSearchParams(location.search).get('root') || ''; } catch (e) { return ''; } })()");
+        int harness_root = 0;
         if (r && r[0] && !strstr(r, "..")) {
             snprintf(W.root, sizeof(W.root), "%s", r);
+            harness_root = 1;
         } else {
             snprintf(W.root, sizeof(W.root), "/goldens/%s", scene);
         }
         snprintf(outbuf, sizeof(outbuf), "/captures/%s.png", scene);
-        /* B2: scenes whose output depends on accumulated dt are captured after
-           more frames; the driver selects the frame with ?frame=<n>. */
-        const char *fr = emscripten_run_script_string(
-            "(function(){ try { return new URLSearchParams(location.search).get('frame') || '2'; } catch (e) { return '2'; } })()");
-        int frame = fr ? atoi(fr) : 2;
-        if (frame < 1) {
-            frame = 1;
+        /* A ?root= query is a harness run of a fixture root, not a golden
+           capture: keep it windowed (no fixed capture, normal high-DPI). */
+        if (!harness_root) {
+            /* B2: scenes whose output depends on accumulated dt are captured
+               after more frames; the driver selects ?frame=<n>. */
+            const char *fr = emscripten_run_script_string(
+                "(function(){ try { return new URLSearchParams(location.search).get('frame') || '2'; } catch (e) { return '2'; } })()");
+            int frame = fr ? atoi(fr) : 2;
+            if (frame < 1) {
+                frame = 1;
+            }
+            if (frame > 1000) {
+                frame = 1000;
+            }
+            W.capture.frame = frame;
+            W.capture.output = outbuf;
         }
-        if (frame > 1000) {
-            frame = 1000;
-        }
-        W.capture.frame = frame;
-        W.capture.output = outbuf;
     } else {
         if (argc >= 2 && strcmp(argv[1], "--repl") == 0) {
             /* no stdin console on the web build (F6d) */
