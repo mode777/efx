@@ -139,9 +139,8 @@ efx.mouse.onDown(function () {
 });
 
 efx.mouse.onMove(function (e) {
-    const s = efx.window.size;
-    const fh = s[1] > 0 ? s[1] : FRAME_H;
-    pointerY = e.y * (FRAME_H / fh);
+    // Pointer coordinates are already in the active 2D frame's pixels (640x480).
+    pointerY = e.y;
     pointerMoved = true;
     if (state === 'attract') {
         wake();

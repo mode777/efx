@@ -417,6 +417,10 @@ int efx_platform_run(const efx_platform_desc *desc, efx_frame_hooks hooks) {
     g_frame = 0;
     sapp_desc d;
     memset(&d, 0, sizeof(d));
+    /* Windowed runs request a full-resolution surface on HiDPI displays so
+       efx.window reports surface pixels and the real dpiScale. Fixed-size
+       capture runs stay 1x so 640x480 readback and goldens are unchanged. */
+    d.high_dpi = g_capture.frame == 0;
     d.init_cb = efx_init_cb;
     d.frame_cb = efx_frame_cb;
     d.cleanup_cb = efx_cleanup_cb;
