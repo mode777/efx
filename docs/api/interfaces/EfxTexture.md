@@ -28,7 +28,8 @@ Release the native storage deterministically and idempotently.
 
 Replace the full texture contents with same-size pixel data. Only
 textures created with `{ dynamic: true }` support updates; every member
-throws `TypeError` on a destroyed texture or a size mismatch.
+throws `TypeError` on a destroyed texture or a size or pixel-format
+mismatch.
 
 #### Parameters
 

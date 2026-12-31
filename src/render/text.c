@@ -498,7 +498,8 @@ static int build_atlas(efx_text_font *f, bake_item *items, int nitems,
     free(rects);
 
     f->texture = efx_render_texture_create(atlas_size, atlas_size, atlas,
-                                           EFX_TEX_WRAP_CLAMP, filter, 0, 0);
+                                           EFX_TEX_WRAP_CLAMP, filter, 0, 0,
+                                           EFX_TEX_FORMAT_RGBA8);
     free(atlas);
     if (!f->texture) {
         if (err) *err = EFX_TEXT_ERR_NOMEM;
@@ -829,7 +830,7 @@ static void emit_quad(const efx_text_font *f, const efx_glyph_variant *v,
     }
     float src[4] = {(float)v->tx, (float)v->ty, (float)v->tw, (float)v->th};
     efx_render_quad(lx, ly, w, h, f->texture, color, rotation, 1.0f, src, 1,
-                    ox, oy, EFX_BLEND_INHERIT);
+                    ox, oy, EFX_BLEND_INHERIT, 0);
 }
 
 int efx_text_draw(const efx_text_font *f, const char *utf8, float x, float y,

@@ -2,7 +2,7 @@
 
 Generated from `gallery/src/api/efx.d.ts` by `npm --prefix gallery run docs:markdown`. Do not edit.
 One line per public symbol; full prose lives in `docs/api/`.
-281 symbols.
+284 symbols.
 
 ## Start Here
 
@@ -65,6 +65,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.loadFontData(path: string): EfxFontData` — Parse a `.ttf`/`.otf` font into FontData.
 - `efx.graphics.loadGltf(path: string): EfxGltfDocument` — Load a glTF/GLB container for extracting multiple resources.
 - `efx.graphics.loadImage(path: string): EfxImageData` — Decode a PNG/JPEG image resource to RGBA8.
+- `efx.graphics.loadIndexedImage(path: string): IndexedImage` — Decode an indexed PNG resource to raw palette indices and its palette.
 - `efx.graphics.loadMeshData(path: string, opts?: { … }): EfxMeshData` — Import a glTF/GLB mesh (materials converted and bound per surface).
 - `efx.graphics.makeCapsule(opts?: { … }): EfxMeshData` — Build single-surface vertical capsule MeshData.
 - `efx.graphics.makeCube(opts?: { … }): EfxMeshData` — Build single-surface cube MeshData.
@@ -81,6 +82,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 - `efx.graphics.setDirectionalLight(opts: { … } | null): void` — Set the single directional light.
 - `efx.graphics.setFog(opts: { … } | null): void` — Set the engine-wide fog (mesh draws only; unlit materials are unaffected).
 - `efx.graphics.setLight(slot: number, opts: { … } | null): void` — Set a point-light slot.
+- `efx.graphics.setPalette(index: number, colors: Color[]): void` — Set one row of the fixed 256-palette table used by indexed textures.
 - `efx.graphics.setPostEffects(list: EfxPostEffect[] | null): void` — Set the declarative post-effect chain.
 - `efx.graphics.setRenderScale(scale: number, opts?: { … }): void` — Set the scene-resolution scale and final blit filter.
 - `efx.graphics.setShadows(enabled: boolean): void` — Enable or disable the directional-light shadow map.
@@ -300,6 +302,7 @@ One line per public symbol; full prose lives in `docs/api/`.
 
 ## Results
 
+- `interface IndexedImage` — Result of `graphics.loadIndexedImage`: the decoded palette-index bitmap plus the PNG's palette colors.
 - `interface PhysicsContact` — One contact reported on a dynamic body's `contacts` list.
 - `interface PhysicsMoveCollision` — One collision reported by `Character.moveAndSlide`.
 - `interface PhysicsMoveResult` — The result of `Character.moveAndSlide`.

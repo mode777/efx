@@ -40,4 +40,32 @@ void main() {
 }
 @end
 
+/* Indexed sprite fragment stage (paletted sprites): the R8 index texel is
+ * looked up in the fixed 256x256 RGBA8 palette atlas at (color index,
+ * palette row). The palette row rides a per-run uniform; the atlas sampler
+ * is a fixed nearest/clamp sampler bound by the pipeline. */
+@fs quad_idx_fs
+in vec2 efx_uv;
+in vec4 efx_color;
+
+layout(binding=0) uniform texture2D efx_tex;
+layout(binding=0) uniform sampler efx_smp;
+layout(binding=1) uniform texture2D efx_pal_tex;
+layout(binding=1) uniform sampler efx_pal_smp;
+layout(binding=0) uniform idx_params {
+    vec4 pal_params; /* x = palette row 0..255 */
+};
+
+out vec4 frag_color;
+
+void main() {
+    vec4 s = texture(sampler2D(efx_tex, efx_smp), efx_uv);
+    float idx = floor(s.r * 255.0 + 0.5);
+    float row = floor(pal_params.x + 0.5);
+    vec2 puv = vec2((idx + 0.5) / 256.0, (row + 0.5) / 256.0);
+    frag_color = texture(sampler2D(efx_pal_tex, efx_pal_smp), puv) * efx_color;
+}
+@end
+
 @program quad quad_vs quad_fs
+@program quad_idx quad_vs quad_idx_fs

@@ -1,5 +1,7 @@
 #include "bridge_internal.h"
 
+#include <math.h>
+
 
 EMSCRIPTEN_KEEPALIVE void efx_bridge_set_clear_color(float r, float g, float b, float a) {
     float c[4] = {r, g, b, a};
@@ -29,6 +31,7 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_set_clip_rect(int active, float x, float y,
 typedef struct {
     uint8_t *pixels;
     int w, h;
+    int format; /* EFX_TEX_FORMAT_* */
     int alive;
 } img_slot;
 
@@ -51,7 +54,9 @@ EMSCRIPTEN_KEEPALIVE uint8_t *efx_bridge_imagedata_alloc(int bytes) {
     return (uint8_t *)malloc((size_t)bytes);
 }
 
-EMSCRIPTEN_KEEPALIVE int efx_bridge_imagedata_commit(int w, int h, uint8_t *pixels) {
+EMSCRIPTEN_KEEPALIVE int efx_bridge_imagedata_commit(int w, int h,
+                                                     uint8_t *pixels,
+                                                     int format) {
     if (IMG.count >= IMG.cap) {
         int cap = IMG.cap ? IMG.cap * 2 : 64;
         img_slot *grown = realloc(IMG.slots, (size_t)cap * sizeof(img_slot));
@@ -66,9 +71,16 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_imagedata_commit(int w, int h, uint8_t *pixe
     s->pixels = pixels;
     s->w = w;
     s->h = h;
+    s->format = format == EFX_TEX_FORMAT_INDEXED8 ? EFX_TEX_FORMAT_INDEXED8
+                                                  : EFX_TEX_FORMAT_RGBA8;
     s->alive = 1;
     IMG.count++;
     return IMG.count; /* 1-based id; never reused (wrapper identity stays valid) */
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_imagedata_format(int id) {
+    img_slot *s = img_get(id);
+    return (s && s->alive) ? s->format : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void efx_bridge_imagedata_destroy(int id) {
@@ -103,7 +115,8 @@ EMSCRIPTEN_KEEPALIVE double efx_bridge_texture_create(int id, int wrap,
         return 0;
     }
     return (double)efx_render_texture_create(s->w, s->h, s->pixels, wrap,
-                                             filter, mipmaps, dynamic);
+                                             filter, mipmaps, dynamic,
+                                             s->format);
 }
 
 EMSCRIPTEN_KEEPALIVE int efx_bridge_texture_update(double handle, int id) {
@@ -118,6 +131,9 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_texture_update(double handle, int id) {
     efx_render_texture_size((uint64_t)handle, &w, &h);
     if (s->w != w || s->h != h) {
         return 3; /* size mismatch */
+    }
+    if (s->format != efx_render_texture_format((uint64_t)handle)) {
+        return 5; /* pixel format mismatch */
     }
     return efx_render_texture_update((uint64_t)handle, s->pixels) == EFX_RENDER_OK
                ? 0
@@ -142,6 +158,29 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_texture_height(double handle) {
 
 EMSCRIPTEN_KEEPALIVE double efx_bridge_white_texture(void) {
     return (double)efx_render_white_texture();
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_sample_indexed(double handle) {
+    return efx_render_texture_format((uint64_t)handle) ==
+           EFX_TEX_FORMAT_INDEXED8;
+}
+
+EMSCRIPTEN_KEEPALIVE int efx_bridge_set_palette(int index,
+                                                const float *colors) {
+    if (!colors) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    uint8_t packed[EFX_PALETTE_COLORS * 4];
+    for (int i = 0; i < EFX_PALETTE_COLORS * 4; i++) {
+        float v = colors[i];
+        if (!isfinite(v)) {
+            return EFX_RENDER_ERR_ARG;
+        }
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        packed[i] = (uint8_t)(v * 255.0f + 0.5f);
+    }
+    return efx_render_palette_set(index, packed);
 }
 EMSCRIPTEN_KEEPALIVE int efx_bridge_imagedata_width(int id) {
     img_slot *s = img_get(id);

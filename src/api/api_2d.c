@@ -102,31 +102,102 @@ JSValue efx_js_check_image_data(JSContext *ctx, JSValueConst this_val,
                                 int argc, JSValueConst *argv) {
     (void)this_val;
     (void)argc;
-    if (!efx_api_get_live_imagedata(ctx, argv[0])) {
+    efxjs_imagedata *d = efx_api_get_live_imagedata(ctx, argv[0]);
+    if (!d) {
         return JS_EXCEPTION;
+    }
+    return JS_NewInt32(ctx, d->format);
+}
+
+/* prelude helper: reject indexed textures where the RGBA material shader
+ * expects a color map (map handle is passed as a JS number) */
+JSValue efx_js_check_material_map(JSContext *ctx, JSValueConst this_val,
+                                  int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 1) {
+        return efx_api_type_error(ctx, "expected a Texture or RenderTarget");
+    }
+    double h = 0;
+    if (JS_ToFloat64(ctx, &h, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    if (efx_render_texture_format((uint64_t)h) == EFX_TEX_FORMAT_INDEXED8) {
+        return efx_api_type_error(ctx,
+                                  "indexed textures cannot be used as material maps");
     }
     return JS_UNDEFINED;
 }
 
-/* (width, height, Uint8Array width*height*4) */
+/* (index, Float32Array 256*4 normalized colors) */
+JSValue efx_js_set_palette_wire(JSContext *ctx, JSValueConst this_val,
+                                int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 2) {
+        return efx_api_type_error(ctx, "setPalette wire native requires (index, colors)");
+    }
+    int32_t index = 0;
+    if (JS_ToInt32(ctx, &index, argv[0]) < 0) {
+        return JS_EXCEPTION;
+    }
+    size_t blen = 0;
+    uint8_t *bytes = NULL;
+    JSValue ab = JS_GetTypedArrayBuffer(ctx, argv[1], NULL, NULL, NULL);
+    if (JS_IsException(ab)) {
+        return ab;
+    }
+    bytes = JS_GetArrayBuffer(ctx, &blen, ab);
+    JS_FreeValue(ctx, ab);
+    size_t need = (size_t)EFX_PALETTE_COLORS * 4u * sizeof(float);
+    if (!bytes || blen < need) {
+        return efx_api_type_error(ctx, "palette wire must be a Float32Array(1024)");
+    }
+    const float *src = (const float *)bytes;
+    uint8_t packed[EFX_PALETTE_COLORS * 4];
+    for (size_t i = 0; i < (size_t)EFX_PALETTE_COLORS * 4u; i++) {
+        float v = src[i];
+        if (!isfinite(v)) {
+            return efx_api_type_error(ctx, "palette colors must be finite");
+        }
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        packed[i] = (uint8_t)(v * 255.0f + 0.5f);
+    }
+    int rc = efx_render_palette_set(index, packed);
+    if (rc == EFX_RENDER_ERR_ARG) {
+        return efx_api_range_error(ctx, "palette index must be in 0..255");
+    }
+    if (rc != EFX_RENDER_OK) {
+        return efx_api_generic_error(ctx, "setPalette failed");
+    }
+    return JS_UNDEFINED;
+}
+
+/* (width, height, bytes, format) */
 JSValue efx_js_create_image_data_wire(JSContext *ctx, JSValueConst this_val,
                                       int argc, JSValueConst *argv) {
     (void)this_val;
-    if (argc < 3) {
-        return efx_api_type_error(ctx, "image data wire native requires (w, h, pixels)");
+    if (argc < 4) {
+        return efx_api_type_error(ctx, "image data wire native requires (w, h, pixels, format)");
     }
-    int32_t w = 0, hgt = 0;
-    if (JS_ToInt32(ctx, &w, argv[0]) < 0 || JS_ToInt32(ctx, &hgt, argv[1]) < 0) {
+    int32_t w = 0, hgt = 0, format = 0;
+    if (JS_ToInt32(ctx, &w, argv[0]) < 0 || JS_ToInt32(ctx, &hgt, argv[1]) < 0 ||
+        JS_ToInt32(ctx, &format, argv[3]) < 0) {
         return JS_EXCEPTION;
+    }
+    if (format != EFX_TEX_FORMAT_INDEXED8) {
+        format = EFX_TEX_FORMAT_RGBA8;
     }
     size_t blen = 0;
     uint8_t *bytes = JS_GetUint8Array(ctx, &blen, argv[2]);
     if (!bytes) {
         return efx_api_type_error(ctx, "pixels must be an array or typed array");
     }
-    size_t n = (size_t)w * (size_t)hgt * 4u;
+    size_t bpp = format == EFX_TEX_FORMAT_INDEXED8 ? 1u : 4u;
+    size_t n = (size_t)w * (size_t)hgt * bpp;
     if (blen < n) {
-        return efx_api_range_error(ctx, "pixels length must be width*height*4");
+        return efx_api_range_error(ctx, format == EFX_TEX_FORMAT_INDEXED8
+                                           ? "pixels length must be width*height"
+                                           : "pixels length must be width*height*4");
     }
     uint8_t *buf = malloc(n ? n : 1);
     if (!buf) {
@@ -141,6 +212,7 @@ JSValue efx_js_create_image_data_wire(JSContext *ctx, JSValueConst this_val,
     d->pixels = buf;
     d->w = w;
     d->h = hgt;
+    d->format = format;
     d->alive = 1;
     JSValue obj = JS_NewObjectClass(ctx, imagedata_class_id);
     JS_SetOpaque(obj, d);
@@ -168,7 +240,8 @@ JSValue efx_js_create_texture_wire(JSContext *ctx, JSValueConst this_val,
         return JS_EXCEPTION;
     }
     uint64_t handle = efx_render_texture_create(d->w, d->h, d->pixels, wrap,
-                                                filter, mipmaps, dynamic);
+                                                filter, mipmaps, dynamic,
+                                                d->format);
     if (!handle) {
         return efx_api_generic_error(ctx, "texture upload failed (no GPU context?)");
     }
@@ -195,7 +268,8 @@ typedef struct {
     int has_size;
     float origin[2];
     int has_origin;
-    int blend; /* EFX_BLEND_* override, or EFX_BLEND_INHERIT */
+    int blend;   /* EFX_BLEND_* override, or EFX_BLEND_INHERIT */
+    int palette; /* 0..255 palette row for indexed textures */
 } quad_opts;
 
 static void quad_opts_default(quad_opts *q) {
@@ -203,11 +277,13 @@ static void quad_opts_default(quad_opts *q) {
     q->color[0] = q->color[1] = q->color[2] = q->color[3] = 1.0f;
     q->scale = 1.0f;
     q->blend = EFX_BLEND_INHERIT;
+    q->palette = 0;
 }
 
 static int check_quad_opts_fields(JSContext *ctx, JSValueConst opts) {
-    static const char *known[] = {"color",  "rotation", "scale", "sourceRect",
-                                  "size",   "origin",   "blend"};
+    static const char *known[] = {"color",    "rotation", "scale",
+                                  "sourceRect", "size",   "origin",
+                                  "blend",    "palette"};
     JSPropertyEnum *props = NULL;
     uint32_t nprops = 0;
     if (JS_GetOwnPropertyNames(ctx, &props, &nprops, opts,
@@ -215,7 +291,7 @@ static int check_quad_opts_fields(JSContext *ctx, JSValueConst opts) {
         for (uint32_t i = 0; i < nprops; i++) {
             const char *k = JS_AtomToCString(ctx, props[i].atom);
             int ok = 0;
-            for (int j = 0; j < 7; j++) {
+            for (int j = 0; j < 8; j++) {
                 if (k && strcmp(k, known[j]) == 0) {
                     ok = 1;
                     break;
@@ -323,6 +399,15 @@ static int read_quad_opts(JSContext *ctx, uint64_t tex_handle,
         }
     }
     JS_FreeValue(ctx, bv);
+
+    JSValue pv = JS_GetPropertyStr(ctx, opts, "palette");
+    if (!JS_IsUndefined(pv)) {
+        if (efx_api_read_palette(ctx, pv, &q->palette) != 0) {
+            JS_FreeValue(ctx, pv);
+            return -1;
+        }
+    }
+    JS_FreeValue(ctx, pv);
     return 0;
 }
 
@@ -382,7 +467,7 @@ JSValue efx_js_drawQuad(JSContext *ctx, JSValueConst this_val, int argc, JSValue
 
     int rc = efx_render_quad((float)x, (float)y, w, h,
                              tex_handle, q.color, q.rotation, q.scale, q.src,
-                             q.has_src, origin_x, origin_y, q.blend);
+                             q.has_src, origin_x, origin_y, q.blend, q.palette);
     if (rc == EFX_RENDER_ERR_BUDGET) {
         return efx_api_range_error(ctx, "display list budget exceeded");
     }

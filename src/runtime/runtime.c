@@ -381,11 +381,16 @@ static JSValue build_prelude_natives(efx_runtime *rt) {
     JS_SetPropertyStr(rt->ctx, natives, "setCamera3D", n);
     n = JS_NewCFunction(rt->ctx, efx_js_check_image_data, "checkImageData", 1);
     JS_SetPropertyStr(rt->ctx, natives, "checkImageData", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_check_material_map, "checkMaterialMap",
+                        1);
+    JS_SetPropertyStr(rt->ctx, natives, "checkMaterialMap", n);
     n = JS_NewCFunction(rt->ctx, efx_js_create_image_data_wire,
-                        "createImageData", 3);
+                        "createImageData", 4);
     JS_SetPropertyStr(rt->ctx, natives, "createImageData", n);
     n = JS_NewCFunction(rt->ctx, efx_js_create_texture_wire, "createTexture", 5);
     JS_SetPropertyStr(rt->ctx, natives, "createTexture", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_set_palette_wire, "setPalette", 2);
+    JS_SetPropertyStr(rt->ctx, natives, "setPalette", n);
     n = JS_NewCFunction(rt->ctx, efx_js_open_video_wire, "openVideo", 3);
     JS_SetPropertyStr(rt->ctx, natives, "openVideo", n);
     n = JS_NewCFunction(rt->ctx, efx_js_create_render_target_wire,
@@ -393,6 +398,9 @@ static JSValue build_prelude_natives(efx_runtime *rt) {
     JS_SetPropertyStr(rt->ctx, natives, "createRenderTarget", n);
     n = JS_NewCFunction(rt->ctx, efx_js_load_image_wire, "loadImage", 1);
     JS_SetPropertyStr(rt->ctx, natives, "loadImage", n);
+    n = JS_NewCFunction(rt->ctx, efx_js_load_indexed_image_wire,
+                        "loadIndexedImage", 1);
+    JS_SetPropertyStr(rt->ctx, natives, "loadIndexedImage", n);
     n = JS_NewCFunction(rt->ctx, efx_js_load_meshdata_wire, "loadMeshData", 5);
     JS_SetPropertyStr(rt->ctx, natives, "loadMeshData", n);
     n = JS_NewCFunction(rt->ctx, efx_js_load_gltf_wire, "loadGltf", 1);

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "source": "gallery/src/api/efx.d.ts",
   "generator": "npm --prefix gallery run docs:markdown",
-  "symbolCount": 281,
+  "symbolCount": 284,
   "groups": [
     "Start Here",
     "Graphics",
@@ -489,7 +489,7 @@
       "kind": "method",
       "group": "Graphics",
       "signature": "EfxTexture.update(imageData: EfxImageData): void",
-      "summary": "Replace the full texture contents with same-size pixel data. Only textures created with `{ dynamic: true }` support updates; every member throws `TypeError` on a destroyed texture or a size mismatch.",
+      "summary": "Replace the full texture contents with same-size pixel data. Only textures created with `{ dynamic: true }` support updates; every member throws `TypeError` on a destroyed texture or a size or pixel-format mismatch.",
       "params": [
         {
           "name": "imageData",
@@ -498,7 +498,7 @@
         }
       ],
       "throws": [
-        "Only textures created with `{ dynamic: true }` support updates; every member throws `TypeError` on a destroyed texture or a size mismatch."
+        "Only textures created with `{ dynamic: true }` support updates; every member throws `TypeError` on a destroyed texture or a size or pixel-format mismatch."
       ],
       "example": true,
       "doc": "interfaces/EfxTexture.md#update"
@@ -605,19 +605,19 @@
           "name": "pixels",
           "type": "number[] | Uint8Array<ArrayBufferLike>",
           "required": true,
-          "description": "Flat RGBA8 bytes of length `width * height * 4`."
+          "description": "Flat RGBA8 bytes of length `width * height * 4`, or palette-index bytes of length `width * height` with `{ format: 'indexed8' }`."
         },
         {
           "name": "opts",
           "type": "{ … }",
           "required": false,
-          "description": "Optional format (reserved for future options).",
+          "description": "Optional pixel format (`'rgba8'` default or `'indexed8'`).",
           "fields": [
             {
               "name": "format",
-              "type": "\"rgba8\"",
+              "type": "\"rgba8\" | \"indexed8\"",
               "required": false,
-              "description": "Pixel format; only `'rgba8'` is supported (default `'rgba8'`). Reserved for future options.",
+              "description": "Pixel format (default `'rgba8'`). `'rgba8'` takes `width * height * 4` bytes in RGBA order; `'indexed8'` takes `width * height` palette-index bytes (each a color index `0..255`), for use with an indexed texture.",
               "default": "'rgba8'"
             }
           ]
@@ -743,7 +743,7 @@
       "kind": "method",
       "group": "Graphics",
       "signature": "efx.graphics.createTexture(imageData: EfxImageData, opts?: { … }): EfxTexture",
-      "summary": "Upload ImageData to a GPU texture.",
+      "summary": "Upload ImageData to a GPU texture. Indexed data is uploaded as a single-channel texture sampled with nearest filtering and no mipmaps; linear filtering and mipmaps throw `TypeError` for indexed data. Dynamic updates must use the same pixel format as the texture.",
       "params": [
         {
           "name": "imageData",
@@ -761,21 +761,20 @@
               "name": "dynamic",
               "type": "boolean",
               "required": false,
-              "description": "Create the texture for streaming pixel updates via `EfxTexture.update` (default `false`). Dynamic textures are single-level: combining `dynamic: true` with `mipmaps: true` throws `TypeError`.",
+              "description": "Create the texture for streaming pixel updates via `EfxTexture.update` (default `false`). Dynamic textures are single-level: combining `dynamic: true` with `mipmaps: true` throws `TypeError`. Updates must match the texture's pixel format.",
               "default": "false"
             },
             {
               "name": "filter",
               "type": "\"linear\" | \"nearest\"",
               "required": false,
-              "description": "Texture filter (default `'linear'`); also drives the mipmap filter.",
-              "default": "'linear'"
+              "description": "Texture filter (default `'linear'`; indexed textures default to and require `'nearest'`); also drives the mipmap filter."
             },
             {
               "name": "mipmaps",
               "type": "boolean",
               "required": false,
-              "description": "Build and use a full mip chain (default `false`).",
+              "description": "Build and use a full mip chain (default `false`). Indexed textures do not support mipmaps (`mipmaps: true` throws `TypeError`).",
               "default": "false"
             },
             {
@@ -789,6 +788,9 @@
         }
       ],
       "returns": "EfxTexture",
+      "throws": [
+        "Indexed data is uploaded as a single-channel texture sampled with nearest filtering and no mipmaps; linear filtering and mipmaps throw `TypeError` for indexed data."
+      ],
       "doc": "interfaces/EfxGraphics.md#createtexture"
     },
     {
@@ -848,6 +850,13 @@
               "required": false,
               "description": "Plane orientation normal for `facing: 'plane'` (default `[0, 1, 0]`).",
               "default": "[0, 1, 0]"
+            },
+            {
+              "name": "palette",
+              "type": "number",
+              "required": false,
+              "description": "Palette row `0..255` selecting the fixed palette table entry when the texture is an indexed texture (default `0`); ignored for RGBA8 textures.",
+              "default": "0"
             },
             {
               "name": "rotation",
@@ -1078,6 +1087,13 @@
               "default": "the size's center"
             },
             {
+              "name": "palette",
+              "type": "number",
+              "required": false,
+              "description": "Palette row `0..255` selecting the fixed palette table entry used when `texture` is an indexed texture (default `0`). Ignored for RGBA8 textures and render targets; the looked-up color is multiplied by `color`.",
+              "default": "0"
+            },
+            {
               "name": "rotation",
               "type": "number",
               "required": false,
@@ -1178,6 +1194,13 @@
               "type": "EfxBlendMode",
               "required": false,
               "description": "Blend mode applied to every sprite in the batch; overrides the frame's blend state."
+            },
+            {
+              "name": "palette",
+              "type": "number",
+              "required": false,
+              "description": "Palette row `0..255` applied to every sprite in the batch (default `0`); used by indexed textures and ignored for RGBA8 textures.",
+              "default": "0"
             }
           ]
         }
@@ -1363,6 +1386,23 @@
       ],
       "returns": "EfxImageData",
       "doc": "interfaces/EfxGraphics.md#loadimage"
+    },
+    {
+      "name": "efx.graphics.loadIndexedImage",
+      "kind": "method",
+      "group": "Graphics",
+      "signature": "efx.graphics.loadIndexedImage(path: string): IndexedImage",
+      "summary": "Decode an indexed PNG resource to raw palette indices and its palette. Supports PNG color type 3 (indexed), bit depth 8, non-interlaced, with PLTE and optional tRNS; returns a live `indexed8` ImageData holding the original indices plus 256 `Color` entries (unused entries transparent). Compose with `setPalette` and `createTexture` to draw it.",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Resource-root-relative path."
+        }
+      ],
+      "returns": "IndexedImage",
+      "doc": "interfaces/EfxGraphics.md#loadindexedimage"
     },
     {
       "name": "efx.graphics.loadMeshData",
@@ -1866,6 +1906,28 @@
         }
       ],
       "doc": "interfaces/EfxGraphics.md#setlight"
+    },
+    {
+      "name": "efx.graphics.setPalette",
+      "kind": "method",
+      "group": "Graphics",
+      "signature": "efx.graphics.setPalette(index: number, colors: Color[]): void",
+      "summary": "Set one row of the fixed 256-palette table used by indexed textures. The engine owns a fixed 256×256 RGBA8 palette table (256 palettes × 256 colors). All rows start as the opaque identity grayscale ramp, so palette row 0 renders an indexed texture as grayscale until replaced. This is persistent plain engine state (like the cameras and lights), not a resource class or slot bank: it resets to the default ramp on a game swap, and changes are visible to every draw played after the call (including records created earlier in the same frame).",
+      "params": [
+        {
+          "name": "index",
+          "type": "number",
+          "required": true,
+          "description": "Palette row, an integer in `0..255` (palette 0 is the default)."
+        },
+        {
+          "name": "colors",
+          "type": "Color[]",
+          "required": true,
+          "description": "Exactly 256 `Color` entries (`[r, g, b]` or `[r, g, b, a]`)."
+        }
+      ],
+      "doc": "interfaces/EfxGraphics.md#setpalette"
     },
     {
       "name": "efx.graphics.setPostEffects",
@@ -5345,6 +5407,13 @@
           "default": "[0, 1, 0]"
         },
         {
+          "name": "palette",
+          "type": "number",
+          "required": false,
+          "description": "Palette row `0..255` used for every particle quad when drawing an indexed texture (default `0`); ignored for RGBA8 textures.",
+          "default": "0"
+        },
+        {
           "name": "position",
           "type": "Vec3 | Vec2",
           "required": false,
@@ -5526,6 +5595,13 @@
           "required": false,
           "description": "Plane orientation normal for `facing: 'plane'` (default `[0, 1, 0]`).",
           "default": "[0, 1, 0]"
+        },
+        {
+          "name": "palette",
+          "type": "number",
+          "required": false,
+          "description": "Palette row `0..255` used for every particle quad when drawing an indexed texture (default `0`); ignored for RGBA8 textures.",
+          "default": "0"
         },
         {
           "name": "position",
@@ -6034,6 +6110,28 @@
         "gradient"
       ],
       "doc": "type-aliases/NoiseWarp.md"
+    },
+    {
+      "name": "IndexedImage",
+      "kind": "interface",
+      "group": "Results",
+      "signature": "interface IndexedImage",
+      "summary": "Result of `graphics.loadIndexedImage`: the decoded palette-index bitmap plus the PNG's palette colors.",
+      "fields": [
+        {
+          "name": "image",
+          "type": "EfxImageData",
+          "required": true,
+          "description": "Live `indexed8` ImageData (one palette-index byte per pixel)."
+        },
+        {
+          "name": "palette",
+          "type": "Color[]",
+          "required": true,
+          "description": "256 RGBA `Color` entries from PLTE/tRNS (unused entries transparent)."
+        }
+      ],
+      "doc": "interfaces/IndexedImage.md"
     },
     {
       "name": "PhysicsContact",

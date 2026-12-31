@@ -57,6 +57,7 @@ typedef struct {
     sg_image img;
     sg_view view;
     int w, h;         /* streaming updates size the mip-0 upload */
+    int format;       /* EFX_TEX_FORMAT_* */
     int wrap, filter; /* F6b per-texture sampler state */
     int mipmaps;      /* F6e: image carries a generated mip chain */
 } pipe_tex;
@@ -112,6 +113,9 @@ typedef struct {
     sg_shader quad_shd;
     sg_pipeline quad_pip[3];
     sg_pipeline bill_pip[3]; /* F11: same shader/layout, depth test/no write */
+    sg_shader quad_idx_shd;  /* indexed-texture palette lookup program */
+    sg_pipeline quad_idx_pip[3];
+    sg_pipeline bill_idx_pip[3];
     sg_shader mesh_shd;
     sg_pipeline mesh_pip[3][2];    /* [blend][depth write on/off] */
     sg_pipeline mesh_pip_cw[3][2]; /* GL-family RT passes: projection y-flip
@@ -247,25 +251,27 @@ static void build_mip_chain(int w, int h, int levels, const uint8_t *rgba,
     }
 }
 
-static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *rgba,
+static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *pixels,
                                  int wrap, int filter, int mipmaps,
-                                 int dynamic) {
+                                 int dynamic, int format) {
     (void)ud;
     pipe_tex *t = calloc(1, sizeof(pipe_tex));
     if (!t) {
         return NULL;
     }
+    int indexed = format == EFX_TEX_FORMAT_INDEXED8;
+    int bpp = indexed ? 1 : 4;
     sg_image_data data;
     memset(&data, 0, sizeof(data));
     uint8_t *owned[SG_MAX_MIPMAPS];
     memset(owned, 0, sizeof(owned));
     int levels = 1;
-    if (mipmaps && rgba && (w > 1 || h > 1)) {
+    if (!indexed && mipmaps && pixels && (w > 1 || h > 1)) {
         levels = mip_level_count(w, h);
         if (levels > SG_MAX_MIPMAPS) {
             levels = SG_MAX_MIPMAPS;
         }
-        build_mip_chain(w, h, levels, rgba, &data, owned);
+        build_mip_chain(w, h, levels, pixels, &data, owned);
         /* a failed level allocation degrades to the levels built so far */
         for (int l = 1; l < levels; l++) {
             if (!owned[l]) {
@@ -277,14 +283,14 @@ static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *rgba,
             levels = 1;
         }
     } else {
-        data.mip_levels[0].ptr = rgba;
-        data.mip_levels[0].size = (size_t)w * h * 4;
+        data.mip_levels[0].ptr = pixels;
+        data.mip_levels[0].size = (size_t)w * h * (size_t)bpp;
     }
     t->img = sg_make_image(&(sg_image_desc){
         .width = w,
         .height = h,
         .num_mipmaps = levels,
-        .pixel_format = SG_PIXELFORMAT_RGBA8,
+        .pixel_format = indexed ? SG_PIXELFORMAT_R8 : SG_PIXELFORMAT_RGBA8,
         .usage = {.dynamic_update = dynamic ? true : false},
         .data = data,
     });
@@ -296,6 +302,7 @@ static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *rgba,
     });
     t->w = w;
     t->h = h;
+    t->format = indexed ? EFX_TEX_FORMAT_INDEXED8 : EFX_TEX_FORMAT_RGBA8;
     t->wrap = wrap;
     t->filter = filter;
     t->mipmaps = levels > 1 ? 1 : 0;
@@ -303,15 +310,19 @@ static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *rgba,
 }
 
 /* dynamic textures: replace the full mip-0 contents (single level by design) */
-static void pipe_update_texture(void *ud, void *native, const uint8_t *rgba) {
+static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
+                                int format) {
     (void)ud;
     pipe_tex *t = (pipe_tex *)native;
-    if (!t || !rgba) {
+    if (!t || !pixels) {
         return;
     }
+    int bpp = format == EFX_TEX_FORMAT_INDEXED8 ? 1 : 4;
     sg_update_image(t->img, &(sg_image_data){
-                                .mip_levels[0] = {.ptr = rgba,
-                                                  .size = (size_t)t->w * t->h * 4},
+                                .mip_levels[0] = {.ptr = pixels,
+                                                  .size = (size_t)t->w *
+                                                          (size_t)t->h *
+                                                          (size_t)bpp},
                             });
 }
 
@@ -557,6 +568,7 @@ void efx_pipeline_install(void) {
     memset(&P, 0, sizeof(P));
 
     P.quad_shd = sg_make_shader(quad_shader_desc(sg_query_backend()));
+    P.quad_idx_shd = sg_make_shader(quad_idx_shader_desc(sg_query_backend()));
     P.mesh_shd = sg_make_shader(mesh_shader_desc(sg_query_backend()));
     P.mesh_inst_shd = sg_make_shader(mesh_inst_shader_desc(sg_query_backend()));
 
@@ -605,6 +617,14 @@ void efx_pipeline_install(void) {
            one another (ADR 0039) */
         qd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
         P.bill_pip[i] = sg_make_pipeline(&qd);
+        /* indexed-texture variants of the same quad/billboard pipeline:
+           same vertex layout and blend state, palette lookup fragment stage */
+        sg_pipeline_desc iqd = qd;
+        iqd.shader = P.quad_idx_shd;
+        iqd.depth.compare = SG_COMPAREFUNC_ALWAYS;
+        P.quad_idx_pip[i] = sg_make_pipeline(&iqd);
+        iqd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
+        P.bill_idx_pip[i] = sg_make_pipeline(&iqd);
         /* mesh pipelines: indexed triangles, depth-tested and writing
            backface culling on CCW front faces */
         sg_pipeline_desc md = {
@@ -792,6 +812,7 @@ void efx_pipeline_install(void) {
     uint64_t white = efx_render_white_texture(); /* engine-owned 1x1 white (D5) */
     pipe_tex *wt = (pipe_tex *)efx_render_texture_native(white);
     P.white_view = wt ? wt->view : (sg_view){0}; /* absent F4b maps fall back */
+    efx_render_palette_sync(); /* hidden palette atlas starts as the default ramp */
 }
 
 /* Rebind after efx_render_reset (ADR 0057): the sg context and pipelines are
@@ -807,6 +828,7 @@ void efx_pipeline_rebind(void) {
     uint64_t white = efx_render_white_texture();
     pipe_tex *wt = (pipe_tex *)efx_render_texture_native(white);
     P.white_view = wt ? wt->view : (sg_view){0};
+    efx_render_palette_sync(); /* recreate/re-upload the hidden palette atlas */
     P.shadow_valid = 0; /* the next frame regenerates the map if enabled */
 }
 
@@ -2238,10 +2260,18 @@ static int prepare_mesh_instances(const efx_record *records,
     return 1;
 }
 
-/* apply a pipeline, bind the shared vertex buffer + texture view/sampler and
+/* apply the 2D texture pipeline for a run, bind the shared vertex buffer +
+ * texture view/sampler (plus the palette atlas for indexed textures) and
  * draw a vertex range (skipped when the texture is not live) */
-static void draw_textured(sg_pipeline pip, uint64_t handle, int first,
-                          int count) {
+static void draw_textured(int depth_test, int blend, uint64_t handle,
+                          int first, int count, int palette) {
+    int indexed = efx_render_texture_format(handle) == EFX_TEX_FORMAT_INDEXED8;
+    sg_pipeline pip;
+    if (indexed) {
+        pip = depth_test ? P.bill_idx_pip[blend] : P.quad_idx_pip[blend];
+    } else {
+        pip = depth_test ? P.bill_pip[blend] : P.quad_pip[blend];
+    }
     sg_apply_pipeline(pip);
     sg_bindings bnd = {0};
     bnd.vertex_buffers[0] = P.vbuf;
@@ -2249,7 +2279,19 @@ static void draw_textured(sg_pipeline pip, uint64_t handle, int first,
     if (view.id != SG_INVALID_ID) {
         bnd.views[0] = view;
         bnd.samplers[0] = sampler_for_handle(handle);
+        if (indexed) {
+            uint64_t pal = efx_render_palette_texture();
+            bnd.views[1] = view_for_handle(pal);
+            bnd.samplers[1] = sampler_for_handle(pal);
+        }
         sg_apply_bindings(&bnd);
+        if (indexed) {
+            idx_params_t u;
+            memset(&u, 0, sizeof(u));
+            u.pal_params[0] = (float)palette;
+            sg_apply_uniforms(UB_idx_params, &(sg_range){.ptr = &u,
+                                                         .size = sizeof(u)});
+        }
         sg_draw(first, count, 1);
     }
 }
@@ -2426,8 +2468,9 @@ static void play_records(const efx_record *records, int count,
                 const efx_draw_run *run = &runs[run_i];
                 int flip = P.rt_flip && (use_post || r->target != 0);
                 if (apply_run_scissor(run, cur_w, cur_h, flip)) {
-                    draw_textured(P.quad_pip[run->blend], run->texture,
-                                  run_first[run_i], run_verts[run_i]);
+                    draw_textured(0, run->blend, run->texture,
+                                  run_first[run_i], run_verts[run_i],
+                                  run->palette);
                 }
                 reset_scissor(cur_w, cur_h);
                 run_i++;
@@ -2462,11 +2505,9 @@ static void play_records(const efx_record *records, int count,
                    so it serves depthTest:false billboards; revisit the
                    selection if the quad pipeline's depth state ever
                    diverges from test-only/no-write */
-                sg_pipeline pip = bruns[brun_i].depth_test
-                                      ? P.bill_pip[bruns[brun_i].blend]
-                                      : P.quad_pip[bruns[brun_i].blend];
-                draw_textured(pip, bruns[brun_i].texture,
-                              brun_first[brun_i], brun_verts[brun_i]);
+                draw_textured(bruns[brun_i].depth_test, bruns[brun_i].blend,
+                              bruns[brun_i].texture, brun_first[brun_i],
+                              brun_verts[brun_i], bruns[brun_i].palette);
                 brun_i++;
                 i += bruns[brun_i - 1].count - 1;
             } else if (brun_i < brun_count && bruns[brun_i].start == i) {
@@ -2484,9 +2525,8 @@ static void play_records(const efx_record *records, int count,
                 int blend = r->u.particles.blend;
                 uint64_t tex =
                     efx_render_particles_texture(r->u.particles.system);
-                draw_textured(space == EFX_SPACE_WORLD ? P.bill_pip[blend]
-                                                       : P.quad_pip[blend],
-                              tex, boff[i], bcnt[i]);
+                draw_textured(space == EFX_SPACE_WORLD, blend, tex, boff[i],
+                              bcnt[i], r->u.particles.palette);
             }
             reset_view(cur_w, cur_h);
         }
@@ -2607,6 +2647,7 @@ void efx_pipeline_play(void) {
        when shadows are disabled, no lit mesh exists, or nothing casts */
     shadow_play(records, count);
 
+    efx_render_palette_sync(); /* coalesce setPalette changes into one upload */
     play_records(records, count, runs, run_count, run_first, run_verts, bruns,
                  brun_count, P.brun_first, P.brun_verts, mruns, mrun_count,
                  boff, bcnt, use_post, scene_w, scene_h, vw, vh,
@@ -2620,6 +2661,8 @@ void efx_pipeline_shutdown(void) {
     for (int i = 0; i < 3; i++) {
         sg_destroy_pipeline(P.quad_pip[i]);
         sg_destroy_pipeline(P.bill_pip[i]);
+        sg_destroy_pipeline(P.quad_idx_pip[i]);
+        sg_destroy_pipeline(P.bill_idx_pip[i]);
         for (int w = 0; w < 2; w++) {
             sg_destroy_pipeline(P.mesh_pip[i][w]);
             sg_destroy_pipeline(P.mesh_pip_cw[i][w]);
@@ -2657,6 +2700,7 @@ void efx_pipeline_shutdown(void) {
     sg_destroy_buffer(P.post_vbuf);
     sg_destroy_buffer(P.inst_vbuf);
     sg_destroy_shader(P.quad_shd);
+    sg_destroy_shader(P.quad_idx_shd);
     sg_destroy_shader(P.mesh_shd);
     sg_destroy_shader(P.mesh_inst_shd);
     free(P.scratch);

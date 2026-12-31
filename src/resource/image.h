@@ -28,4 +28,18 @@ efx_image *efx_image_decode(const uint8_t *bytes, size_t size, int *err);
 /* Releases an image and its pixels. NULL safe. */
 void efx_image_free(efx_image *img);
 
+/* Indexed PNG decode (paletted-sprites): retains raw palette indices plus the
+ * 256-entry RGBA palette from PLTE/tRNS. Color type 3, bit depth 8,
+ * non-interlaced only. */
+typedef struct efx_indexed_image {
+    int width;
+    int height;
+    uint8_t *indices;      /* width*height bytes, engine-owned */
+    uint8_t palette[256 * 4]; /* RGBA8, unused entries transparent */
+} efx_indexed_image;
+
+efx_indexed_image *efx_image_decode_indexed(const uint8_t *bytes, size_t size,
+                                            int *err);
+void efx_indexed_image_free(efx_indexed_image *img);
+
 #endif

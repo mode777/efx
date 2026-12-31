@@ -185,6 +185,7 @@ typedef struct efx_quad_record {
     float color[4];
     uint64_t texture;      /* texture handle; 0 = white texture */
     uint8_t blend;
+    uint8_t palette;       /* 0..255 palette row for indexed textures */
     int clip_x, clip_y, clip_w, clip_h; /* resolved surface scissor (F17) */
 } efx_quad_record;
 
@@ -233,6 +234,7 @@ typedef struct efx_billboard_record {
     uint8_t facing;
     uint8_t depth_test;
     uint8_t blend;
+    uint8_t palette;
     efx_camera3d camera;   /* value snapshot at record time */
     efx_viewport3d viewport; /* F18: 3D stage rect snapshot */
 } efx_billboard_record;
@@ -242,6 +244,7 @@ typedef struct efx_billboard_record {
 typedef struct efx_particle_record {
     uint64_t system;
     uint8_t blend;
+    uint8_t palette;       /* palette row snapshot for indexed textures */
     efx_camera3d camera;    /* world-space systems */
     efx_camera2d camera2d;  /* screen-space systems */
     float frame_w, frame_h; /* screen-space frame */
@@ -300,6 +303,7 @@ typedef struct efx_draw_run {
     int count;      /* number of records in the run */
     uint64_t texture;
     uint8_t blend;
+    uint8_t palette; /* indexed draw palette row (0 for RGBA8) */
     int clip_x, clip_y, clip_w, clip_h; /* resolved surface scissor (F17) */
 } efx_draw_run;
 
@@ -312,6 +316,7 @@ typedef struct efx_billboard_run {
     uint64_t texture;
     uint8_t blend;
     uint8_t depth_test;
+    uint8_t palette;    /* indexed draw palette row (0 for RGBA8) */
 } efx_billboard_run;
 
 /* one instanced mesh playback run: consecutive mesh records that share the
@@ -492,14 +497,25 @@ typedef struct efx_mesh_gpu_surface {
  * create_render_target/destroy_render_target (F5a) manage offscreen
  * color+depth attachment pairs; the native value is also the sampling
  * source when a target is used as a texture. */
+/* texture pixel formats (indexed8 = one palette-index byte per texel) */
+#define EFX_TEX_FORMAT_RGBA8 0
+#define EFX_TEX_FORMAT_INDEXED8 1
+
+/* fixed engine-owned palette table: 256 palettes x 256 colors (RGBA8) */
+#define EFX_PALETTE_COUNT 256
+#define EFX_PALETTE_COLORS 256
+#define EFX_PALETTE_BYTES (EFX_PALETTE_COUNT * EFX_PALETTE_COLORS * 4)
+
 typedef struct efx_render_sink {
     void *ud;
-    void *(*create_texture)(void *ud, int w, int h, const uint8_t *rgba,
-                            int wrap, int filter, int mipmaps, int dynamic);
+    void *(*create_texture)(void *ud, int w, int h, const uint8_t *pixels,
+                            int wrap, int filter, int mipmaps, int dynamic,
+                            int format);
     void (*destroy_texture)(void *ud, void *native);
     /* replace the full texture contents (dynamic textures, created with
      * dynamic != 0; sokol sg_update_image — one shared implementation) */
-    void (*update_texture)(void *ud, void *native, const uint8_t *rgba);
+    void (*update_texture)(void *ud, void *native, const uint8_t *pixels,
+                           int format);
     void *(*create_mesh)(void *ud, const efx_mesh_gpu_surface *surfaces,
                          int count);
     void (*destroy_mesh)(void *ud, void *native);
@@ -582,12 +598,15 @@ int efx_render_shadows(void);
  * creation state (sokol binds a sampler to the image). `dynamic` opts the
  * texture into streaming updates (mutually exclusive with `mipmaps`; core
  * rejects the combination with 0). */
-uint64_t efx_render_texture_create(int w, int h, const uint8_t *rgba, int wrap,
-                                   int filter, int mipmaps, int dynamic);
+uint64_t efx_render_texture_create(int w, int h, const uint8_t *pixels,
+                                   int wrap, int filter, int mipmaps,
+                                   int dynamic, int format);
 /* replace the full texture contents (dynamic textures only; a no-op success
  * in sink-less/CPU-only runs, ADR 0052). EFX_RENDER_OK / ERR_HANDLE /
  * ERR_ARG (non-dynamic or NULL pixels). */
-int efx_render_texture_update(uint64_t h, const uint8_t *rgba);
+int efx_render_texture_update(uint64_t h, const uint8_t *pixels);
+/* texture pixel format (EFX_TEX_FORMAT_*), or -1 on a bad handle */
+int efx_render_texture_format(uint64_t h);
 int efx_render_texture_destroy(uint64_t h); /* deferred to frame end */
 int efx_render_texture_alive(uint64_t h);
 void efx_render_texture_size(uint64_t handle, int *out_w, int *out_h);
@@ -599,6 +618,16 @@ void efx_render_texture_sampler(uint64_t handle, int *out_wrap, int *out_filter,
 int efx_render_texture_dynamic(uint64_t h);
 void *efx_render_texture_native(uint64_t h); /* valid until end of frame */
 uint64_t efx_render_white_texture(void);
+/* fixed palette table: `rgba` is 256 colors x 4 bytes for one palette row.
+ * Invalid index/data -> EFX_RENDER_ERR_ARG (state unchanged). */
+int efx_render_palette_set(int index, const uint8_t rgba[EFX_PALETTE_COLORS * 4]);
+/* read-only CPU palette bytes (row-major palette * 256 colors * 4); for
+ * tests/introspection */
+const uint8_t *efx_render_palette_data(void);
+/* hidden engine-owned 256x256 RGBA8 dynamic atlas (0 without a sink) and
+ * its dirty-frame upload; called before playback/rebind */
+void efx_render_palette_sync(void);
+uint64_t efx_render_palette_texture(void);
 /* F4b material-map retention count (ADR 0027); -1 on a bad handle. Exposed
  * for the headless unit tests that assert bindings retain/release textures. */
 int efx_render_texture_ref_count(uint64_t h);
@@ -767,7 +796,8 @@ uint64_t efx_render_post_scene_handle(void);
 int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
                     const float color[4], float rotation_deg, float scale,
                     const float src_rect[4], int has_src,
-                    float origin_x, float origin_y, int blend_override);
+                    float origin_x, float origin_y, int blend_override,
+                    int palette);
 /* 2D shape fills (tier 1): geometry is generated in C and recorded as one
  * flat-colored triangle batch. `points`/`xy` are frame-space; `has_origin`
  * selects the shape's default pivot when 0. */
@@ -907,6 +937,7 @@ typedef struct efx_particle_config {
     int space;           /* EFX_SPACE_* */
     int facing;          /* EFX_FACING_* (world only) */
     int blend;           /* EFX_BLEND_* */
+    int palette;         /* 0..255 palette row for indexed textures */
     float normal[3];     /* world `plane` orientation */
 
     float life_min, life_max;    /* particle lifetime seconds */
@@ -978,7 +1009,7 @@ int efx_render_billboard(uint64_t texture, const float pos[3], float w, float h,
                          const float color[4], float rotation, int facing,
                          const float normal[3], int depth_test,
                          const float src_rect[4], int has_src,
-                         int blend_override);
+                         int blend_override, int palette);
 /* record one particle batch for a live system (F11) */
 int efx_render_particles_draw(uint64_t h);
 

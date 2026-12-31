@@ -476,7 +476,8 @@ function __efxMakeHeightfield(image, opts, natives) {
     }
     var blocks = null, maps = null, matHas = 0;
     if (material !== undefined && material !== null) {
-        var mf = __efxMaterialWire(material, natives.liveSample);
+        var mf = __efxMaterialWire(material, natives.liveSample,
+                                   natives.checkMaterialMap);
         blocks = new Float32Array(28);
         maps = new Float64Array(5);
         blocks.set(mf.blocks);
@@ -790,6 +791,20 @@ function __efxColor(v) {
     return __efxFloatArray(v, 4);
 }
 
+/* per-draw palette row option: integer 0..255 */
+function __efxPalette(v) {
+    if (typeof v !== 'number') {
+        throw new TypeError('palette must be a number');
+    }
+    if (!isFinite(v)) {
+        throw new RangeError('palette must be a finite integer');
+    }
+    if (v !== Math.floor(v) || v < 0 || v > 255) {
+        throw new RangeError('palette must be an integer in 0..255');
+    }
+    return v;
+}
+
 function __efxPartVec(v, what, allow2) {
     if (!Array.isArray(v)) {
         throw new TypeError(what + ' must be an array');
@@ -855,9 +870,9 @@ function __efxParticleWire(opts, liveSample) {
         throw new TypeError('createParticleSystem requires an options object');
     }
     var known = { texture: 1, max: 1, space: 1, facing: 1, normal: 1,
-        blend: 1, lifetime: 1, emissionRate: 1, emitterLifetime: 1,
-        position: 1, direction: 1, spread: 1, speed: 1, gravity: 1,
-        linearAcceleration: 1, radialAcceleration: 1,
+        blend: 1, palette: 1, lifetime: 1, emissionRate: 1,
+        emitterLifetime: 1, position: 1, direction: 1, spread: 1, speed: 1,
+        gravity: 1, linearAcceleration: 1, radialAcceleration: 1,
         tangentialAcceleration: 1, linearDamping: 1, sizes: 1,
         sizeVariation: 1, colors: 1, rotation: 1, spin: 1, spinVariation: 1,
         relativeRotation: 1, emissionShape: 1, quads: 1, insertMode: 1,
@@ -910,6 +925,9 @@ function __efxParticleWire(opts, liveSample) {
     if (opts['normal'] !== undefined) {
         var n = __efxPartVec(opts['normal'], 'normal', false);
         w[343] = n[0]; w[344] = n[1]; w[345] = n[2];
+    }
+    if (opts['palette'] !== undefined) {
+        w[347] = __efxPalette(opts['palette']);
     }
     if (opts['lifetime'] === undefined) {
         throw new TypeError('createParticleSystem requires lifetime');
@@ -1451,14 +1469,38 @@ function __efxUint32Array(v, what) {
     return out;
 }
 
-/* createImageData: -> { w, h, bytes } (bytes is a fresh Uint8Array) */
+/* createImageData: -> { w, h, bytes, format } (bytes is a fresh Uint8Array) */
 function __efxImageDataOpts(width, height, pixels, opts) {
     var w = Number(width) | 0;
     var h = Number(height) | 0;
     if (w <= 0 || h <= 0) {
         throw new RangeError('width and height must be positive');
     }
-    var n = w * h * 4;
+    var fmt = 0; /* 0 = rgba8, 1 = indexed8 */
+    if (opts !== undefined && opts !== null) {
+        if (!__efxIsObject(opts)) {
+            throw new TypeError('createImageData options must be an object');
+        }
+        var names = Object.getOwnPropertyNames(opts);
+        for (var k = 0; k < names.length; k++) {
+            if (names[k] !== 'format') {
+                throw new TypeError("unknown option '" + names[k] + "'");
+            }
+        }
+        var fv = opts['format'];
+        if (fv !== undefined) {
+            var fs = String(fv);
+            if (fs === 'rgba8') {
+                fmt = 0;
+            } else if (fs === 'indexed8') {
+                fmt = 1;
+            } else {
+                throw new RangeError("unsupported image format (expected 'rgba8' or 'indexed8')");
+            }
+        }
+    }
+    var bpp = fmt === 1 ? 1 : 4;
+    var n = w * h * bpp;
     if (n > 0x7fffffff) {
         throw new RangeError('image too large');
     }
@@ -1477,35 +1519,22 @@ function __efxImageDataOpts(width, height, pixels, opts) {
         }
     } else if (pixels instanceof Uint8Array) {
         if (pixels.length !== n) {
-            throw new RangeError('pixels length must be width*height*4');
+            throw new RangeError(fmt === 1
+                ? 'pixels length must be width*height'
+                : 'pixels length must be width*height*4');
         }
         bytes = new Uint8Array(n);
         bytes.set(pixels);
     } else {
         throw new TypeError('pixels must be an array or typed array');
     }
-    var fmt;
-    if (opts !== undefined && opts !== null) {
-        if (!__efxIsObject(opts)) {
-            throw new TypeError('createImageData options must be an object');
-        }
-        var names = Object.getOwnPropertyNames(opts);
-        for (var k = 0; k < names.length; k++) {
-            if (names[k] !== 'format') {
-                throw new TypeError("unknown option '" + names[k] + "'");
-            }
-        }
-        fmt = opts['format'];
-    }
-    if (fmt !== undefined && String(fmt) !== 'rgba8') {
-        throw new RangeError("unsupported image format (only 'rgba8')");
-    }
-    return { w: w, h: h, bytes: bytes };
+    return { w: w, h: h, bytes: bytes, format: fmt };
 }
 
 /* createTexture options -> [wrap, filter, mipmaps, dynamic] */
-function __efxTextureOpts(opts) {
+function __efxTextureOpts(opts, indexed) {
     var wrap = 0, filter = 1, mipmaps = 0, dynamic = 0;
+    var hasFilter = false;
     if (opts !== undefined && opts !== null) {
         if (!__efxIsObject(opts)) {
             throw new TypeError('createTexture options must be an object');
@@ -1531,6 +1560,7 @@ function __efxTextureOpts(opts) {
             } else {
                 throw new TypeError('unknown filter');
             }
+            hasFilter = true;
         }
         if (opts['mipmaps'] !== undefined) {
             if (typeof opts['mipmaps'] !== 'boolean') {
@@ -1547,6 +1577,15 @@ function __efxTextureOpts(opts) {
         if (mipmaps && dynamic) {
             throw new TypeError('dynamic textures do not support mipmaps');
         }
+    }
+    if (indexed) {
+        if (hasFilter && filter === 1) {
+            throw new TypeError('indexed textures require nearest filtering');
+        }
+        if (mipmaps) {
+            throw new TypeError('indexed textures do not support mipmaps');
+        }
+        filter = 0;
     }
     return [wrap, filter, mipmaps, dynamic];
 }
@@ -1582,7 +1621,7 @@ function __efxSampleHandle(sample) {
  * colour, 0 when the surface inherits the scene ambient. Indices 21..23 are
  * the ambient map options: channel (0 = rgb, 1 = red), strength, uv set.
  * Indices 24..26 are the toon options: threshold, softness, enabled. */
-function __efxMaterialWire(v, sample) {
+function __efxMaterialWire(v, sample, checkMap) {
     if (!__efxIsObject(v)) {
         throw new TypeError('material must be an object');
     }
@@ -1681,6 +1720,9 @@ function __efxMaterialWire(v, sample) {
         }
         if (hasMap) {
             maps[ci] = __efxSampleHandle(sample(ch['map']));
+            if (checkMap) {
+                checkMap(maps[ci]);
+            }
         }
         if (ci === 2 && ch['shininess'] !== undefined) {
             if (typeof ch['shininess'] !== 'number') {
@@ -1694,6 +1736,9 @@ function __efxMaterialWire(v, sample) {
     }
     if (v['alphaMask'] !== undefined && v['alphaMask'] !== null) {
         maps[4] = __efxSampleHandle(sample(v['alphaMask']));
+        if (checkMap) {
+            checkMap(maps[4]);
+        }
     }
     if (v['blend'] !== undefined && v['blend'] !== null) {
         out[17] = __efxPartEnum(v['blend'],
@@ -1853,7 +1898,8 @@ function __efxMeshDataWire(surfaces, materials, opts, natives) {
             if (mv === null || mv === undefined) {
                 continue;
             }
-            var mf = __efxMaterialWire(mv, natives.liveSample);
+            var mf = __efxMaterialWire(mv, natives.liveSample,
+                                       natives.checkMaterialMap);
             blocks.set(mf.blocks, mi * 28);
             maps.set(mf.maps, mi * 5);
             matHas[mi] = 1;
@@ -2780,15 +2826,48 @@ function __efxPreludeInstall(efx, natives) {
     if (natives && natives.createImageData) {
         g.createImageData = function (width, height, pixels, opts) {
             var im = __efxImageDataOpts(width, height, pixels, opts);
-            return natives.createImageData(im.w, im.h, im.bytes);
+            return natives.createImageData(im.w, im.h, im.bytes, im.format);
         };
         g.createTexture = function (imageData, opts) {
             if (arguments.length < 1) {
                 throw new TypeError('createTexture requires an ImageData');
             }
-            natives.checkImageData(imageData);
-            var t = __efxTextureOpts(opts);
+            var fmt = natives.checkImageData(imageData);
+            var t = __efxTextureOpts(opts, fmt === 1);
             return natives.createTexture(imageData, t[0], t[1], t[2], t[3]);
+        };
+    }
+    if (natives && natives.setPalette) {
+        /* fixed palette table: 256 rows x 256 colors, persistent plain state
+         * (resets on game swap); validation happens once here for both runtimes */
+        g.setPalette = function (index, colors) {
+            if (arguments.length < 2) {
+                throw new TypeError('setPalette requires (index, colors)');
+            }
+            if (typeof index !== 'number') {
+                throw new TypeError('palette index must be a number');
+            }
+            if (!isFinite(index)) {
+                throw new RangeError('palette index must be a finite integer');
+            }
+            if (index !== Math.floor(index) || index < 0 || index > 255) {
+                throw new RangeError('palette index must be an integer in 0..255');
+            }
+            if (!Array.isArray(colors)) {
+                throw new TypeError('colors must be an array of 256 colors');
+            }
+            if (colors.length !== 256) {
+                throw new RangeError('colors must hold 256 entries');
+            }
+            var wire = new Float32Array(256 * 4);
+            for (var i = 0; i < 256; i++) {
+                var c = __efxColor(colors[i]);
+                wire[i * 4] = c[0];
+                wire[i * 4 + 1] = c[1];
+                wire[i * 4 + 2] = c[2];
+                wire[i * 4 + 3] = c[3];
+            }
+            natives.setPalette(index, wire);
         };
     }
     if (natives && natives.createRenderTarget) {
@@ -2808,6 +2887,18 @@ function __efxPreludeInstall(efx, natives) {
             }
             return r;
         };
+        if (natives.loadIndexedImage) {
+            g.loadIndexedImage = function (path) {
+                if (arguments.length < 1 || typeof path !== 'string') {
+                    throw new TypeError('loadIndexedImage requires a path string');
+                }
+                var r = natives.loadIndexedImage(path);
+                if (typeof r === 'number') {
+                    throw new Error(__efxResourceMsgs[-r] || 'resource error');
+                }
+                return r;
+            };
+        }
         if (natives.openVideo) {
             /* the video sub-namespace (video-playback): created by the
              * bindings; the prelude installs its loader onto the same

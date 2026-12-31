@@ -114,17 +114,19 @@ Image height in pixels (must be > 0).
 
 `number`[] \| `Uint8Array`\<`ArrayBufferLike`\>
 
-Flat RGBA8 bytes of length `width * height * 4`.
+Flat RGBA8 bytes of length `width * height * 4`, or palette-index bytes of length `width * height` with `{ format: 'indexed8' }`.
 
 ##### opts?
 
-Optional format (reserved for future options).
+Optional pixel format (`'rgba8'` default or `'indexed8'`).
 
 ###### format?
 
-`"rgba8"`
+`"rgba8"` \| `"indexed8"`
 
-Pixel format; only `'rgba8'` is supported (default `'rgba8'`). Reserved for future options.
+Pixel format (default `'rgba8'`). `'rgba8'` takes `width * height * 4`
+bytes in RGBA order; `'indexed8'` takes `width * height` palette-index
+bytes (each a color index `0..255`), for use with an indexed texture.
 
 #### Returns
 
@@ -280,6 +282,11 @@ The new render target.
 
 Upload ImageData to a GPU texture.
 
+Indexed data is uploaded as a single-channel texture sampled with nearest
+filtering and no mipmaps; linear filtering and mipmaps throw `TypeError`
+for indexed data. Dynamic updates must use the same pixel format as the
+texture.
+
 #### Parameters
 
 ##### imageData
@@ -299,19 +306,21 @@ Optional wrap, filter, and mipmap settings.
 Create the texture for streaming pixel updates via
 `EfxTexture.update` (default `false`). Dynamic textures are
 single-level: combining `dynamic: true` with `mipmaps: true` throws
-`TypeError`.
+`TypeError`. Updates must match the texture's pixel format.
 
 ###### filter?
 
 `"linear"` \| `"nearest"`
 
-Texture filter (default `'linear'`); also drives the mipmap filter.
+Texture filter (default `'linear'`; indexed textures default to and
+require `'nearest'`); also drives the mipmap filter.
 
 ###### mipmaps?
 
 `boolean`
 
-Build and use a full mip chain (default `false`).
+Build and use a full mip chain (default `false`). Indexed textures do
+not support mipmaps (`mipmaps: true` throws `TypeError`).
 
 ###### wrap?
 
@@ -380,6 +389,13 @@ Depth-test against opaque geometry (default `true`); never writes depth.
 [`Vec3`](../type-aliases/Vec3.md)
 
 Plane orientation normal for `facing: 'plane'` (default `[0, 1, 0]`).
+
+###### palette?
+
+`number`
+
+Palette row `0..255` selecting the fixed palette table entry when the
+texture is an indexed texture (default `0`); ignored for RGBA8 textures.
 
 ###### rotation?
 
@@ -633,6 +649,14 @@ Tint `[r, g, b, a]` (default opaque white).
 
 Pivot `[px, py]` in quad-local pixels for rotation/scale (default the size's center).
 
+###### palette?
+
+`number`
+
+Palette row `0..255` selecting the fixed palette table entry used when
+`texture` is an indexed texture (default `0`). Ignored for RGBA8
+textures and render targets; the looked-up color is multiplied by `color`.
+
 ###### rotation?
 
 `number`
@@ -736,6 +760,13 @@ Optional batch-level blend mode.
 [`EfxBlendMode`](../type-aliases/EfxBlendMode.md)
 
 Blend mode applied to every sprite in the batch; overrides the frame's blend state.
+
+###### palette?
+
+`number`
+
+Palette row `0..255` applied to every sprite in the batch (default `0`);
+used by indexed textures and ignored for RGBA8 textures.
 
 #### Returns
 
@@ -941,6 +972,33 @@ Resource-root-relative path.
 [`EfxImageData`](EfxImageData.md)
 
 The decoded ImageData.
+
+***
+
+### loadIndexedImage()
+
+> **loadIndexedImage**(`path`): [`IndexedImage`](IndexedImage.md)
+
+Decode an indexed PNG resource to raw palette indices and its palette.
+
+Supports PNG color type 3 (indexed), bit depth 8, non-interlaced, with
+PLTE and optional tRNS; returns a live `indexed8` ImageData holding the
+original indices plus 256 `Color` entries (unused entries transparent).
+Compose with `setPalette` and `createTexture` to draw it.
+
+#### Parameters
+
+##### path
+
+`string`
+
+Resource-root-relative path.
+
+#### Returns
+
+[`IndexedImage`](IndexedImage.md)
+
+`{ image, palette }`.
 
 ***
 
@@ -1610,6 +1668,40 @@ Attenuation radius (finite, >= 0; default 0 = no falloff).
 ***
 
 `null`
+
+#### Returns
+
+`void`
+
+***
+
+### setPalette()
+
+> **setPalette**(`index`, `colors`): `void`
+
+Set one row of the fixed 256-palette table used by indexed textures.
+
+The engine owns a fixed 256×256 RGBA8 palette table (256 palettes × 256
+colors). All rows start as the opaque identity grayscale ramp, so palette
+row 0 renders an indexed texture as grayscale until replaced. This is
+persistent plain engine state (like the cameras and lights), not a
+resource class or slot bank: it resets to the default ramp on a game
+swap, and changes are visible to every draw played after the call
+(including records created earlier in the same frame).
+
+#### Parameters
+
+##### index
+
+`number`
+
+Palette row, an integer in `0..255` (palette 0 is the default).
+
+##### colors
+
+[`Color`](../type-aliases/Color.md)[]
+
+Exactly 256 `Color` entries (`[r, g, b]` or `[r, g, b, a]`).
 
 #### Returns
 

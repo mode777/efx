@@ -122,12 +122,98 @@ JSValue efx_js_load_image_wire(JSContext *ctx, JSValueConst this_val,
     d->pixels = px;
     d->w = w;
     d->h = hh;
+    d->format = EFX_TEX_FORMAT_RGBA8;
     d->alive = 1;
     JSValue obj = JS_NewObjectClass(ctx, imagedata_class_id);
     JS_SetOpaque(obj, d);
     return obj;
 }
 
+
+/* path -> { image: indexed8 ImageData, palette: 256 Color arrays } or a
+ * negative engine error code for the prelude's message table */
+JSValue efx_js_load_indexed_image_wire(JSContext *ctx, JSValueConst this_val,
+                                       int argc, JSValueConst *argv) {
+    (void)this_val;
+    if (argc < 1) {
+        return efx_api_type_error(ctx, "loadIndexedImage requires a path string");
+    }
+    struct efx_host_state *h = efx_api_host_state(ctx);
+    if (!h->resource) {
+        return efx_api_plain_error(ctx, "no resource root");
+    }
+    const char *path = JS_ToCString(ctx, argv[0]);
+    if (!path) {
+        return JS_EXCEPTION;
+    }
+    size_t size = 0;
+    int err = EFX_RESOURCE_OK;
+    uint8_t *bytes = efx_resource_read(h->resource, path, &size, &err);
+    JS_FreeCString(ctx, path);
+    if (!bytes) {
+        return JS_NewInt32(ctx, -err);
+    }
+    int ierr = EFX_IMAGE_OK;
+    efx_indexed_image *img =
+        efx_image_decode_indexed(bytes, size, &ierr);
+    efx_resource_free(bytes);
+    if (!img) {
+        if (ierr == EFX_IMAGE_ERR_NOMEM) {
+            return efx_api_generic_error(ctx, "out of memory");
+        }
+        return JS_NewInt32(ctx, -100);
+    }
+    efxjs_imagedata *d = calloc(1, sizeof(efxjs_imagedata));
+    if (!d) {
+        efx_indexed_image_free(img);
+        return efx_api_generic_error(ctx, "out of memory");
+    }
+    d->pixels = img->indices;
+    d->w = img->width;
+    d->h = img->height;
+    d->format = EFX_TEX_FORMAT_INDEXED8;
+    d->alive = 1;
+    /* keep palette bytes for building the JS array after transferring indices */
+    uint8_t palette_bytes[256 * 4];
+    memcpy(palette_bytes, img->palette, sizeof(palette_bytes));
+    img->indices = NULL;
+    efx_indexed_image_free(img);
+
+    JSValue image = JS_NewObjectClass(ctx, imagedata_class_id);
+    if (JS_IsException(image)) {
+        free(d->pixels);
+        free(d);
+        return JS_EXCEPTION;
+    }
+    JS_SetOpaque(image, d);
+    JSValue palette = JS_NewArray(ctx);
+    if (JS_IsException(palette)) {
+        JS_FreeValue(ctx, image);
+        return JS_EXCEPTION;
+    }
+    for (int i = 0; i < 256; i++) {
+        JSValue color = JS_NewArray(ctx);
+        if (JS_IsException(color)) {
+            JS_FreeValue(ctx, palette);
+            JS_FreeValue(ctx, image);
+            return JS_EXCEPTION;
+        }
+        for (int k = 0; k < 4; k++) {
+            JSValue v = JS_NewFloat64(ctx, (double)palette_bytes[i * 4 + k] / 255.0);
+            JS_SetPropertyUint32(ctx, color, (uint32_t)k, v);
+        }
+        JS_SetPropertyUint32(ctx, palette, (uint32_t)i, color);
+    }
+    JSValue out = JS_NewObject(ctx);
+    if (JS_IsException(out)) {
+        JS_FreeValue(ctx, palette);
+        JS_FreeValue(ctx, image);
+        return JS_EXCEPTION;
+    }
+    JS_SetPropertyStr(ctx, out, "image", image);
+    JS_SetPropertyStr(ctx, out, "palette", palette);
+    return out;
+}
 
 /* (path, hasMesh, isName, index, nameOrNull) */
 JSValue efx_js_load_meshdata_wire(JSContext *ctx, JSValueConst this_val,

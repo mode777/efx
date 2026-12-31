@@ -170,6 +170,7 @@ add_player_test(smoke_root_top_gpu ARGS "${F}/top_gpu" EXPECT 0 EXPECT_OUT "top-
 add_player_test(smoke_no_args EXPECT nonzero EXPECT_ERR "usage")
 add_player_test(smoke_unknown_option ARGS --frobnicate EXPECT nonzero EXPECT_ERR "unknown option")
 add_player_test(smoke_6a_resource ARGS "--script;${S}/s_6a_resource.js" EXPECT 0 EXPECT_OUT "s-6a-resource-ok")
+add_player_test(smoke_paletted_sprites ARGS "--script;${S}/s_paletted_sprites.js;--root;${F}/resource" EXPECT 0 EXPECT_OUT "s-paletted-sprites-ok")
 add_player_test(smoke_6b_gltf ARGS "--script;${S}/s_6b_gltf.js" EXPECT 0 EXPECT_OUT "s-6b-gltf-ok")
 add_player_test(smoke_7_skin_pose ARGS "--script;${S}/s_7_skin_pose.js;--root;${F}/resource/gltf" EXPECT 0 EXPECT_OUT "s-7-skin-pose-ok")
 add_player_test(smoke_f15 ARGS "--script;${S}/s_f15.js;--root;${F}/resource/gltf" EXPECT 0 EXPECT_OUT "s-15-animation-library-ok")
@@ -273,6 +274,7 @@ add_web_test(web_pose ${WEBF}/skin_probe EXPECT 0 EXPECT_OUT "s-7-skin-pose-ok")
 add_web_test(web_f15 ${S}/s_f15.js EXPECT 0 EXPECT_OUT "s-15-animation-library-ok" ASSETS ${S}/skin.gltf ${S}/skin.bin)
 add_web_test(web_f19 ${S}/s_f19.js EXPECT 0 EXPECT_OUT "s-19-clip-metadata-ok" ASSETS ${F}/resource/gltf/animation_meta.gltf ${F}/resource/gltf/triangle.gltf ${F}/resource/gltf/triangle.bin)
 add_web_test(web_14_audio ${F}/audio EXPECT 0 EXPECT_OUT "s-14-audio-ok")
+add_web_test(web_paletted_sprites ${S}/s_paletted_sprites.js EXPECT 0 EXPECT_OUT "s-paletted-sprites-ok" ASSETS ${F}/resource/indexed.png ${F}/resource/test_rgba.png ${F}/resource/indexed_interlaced.png ${F}/resource/indexed_truncated.png)
 add_web_test(web_error_catalog ${S}/s_error_catalog.js EXPECT 0 EXPECT_OUT_FILE ${S}/s_error_catalog.expected.txt ASSETS ${S}/skin.gltf ${S}/skin.bin ${S}/gltf_probe.glb ${S}/gltf_corrupt.gltf ${S}/resource_probe.png ${S}/video_probe.mpg ${S}/video_silent.mpg)
 add_web_test(web_repl_unavailable "" EXPECT nonzero EXPECT_ERR "repl mode is unavailable" ARGS --repl)
 endif()
@@ -409,7 +411,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                  mesh_instancing mesh_instancing_reference
                  ao_uv1 ao_direct f15_animation_library
                  fog_linear fog_exp2 shadow_directional shadow_skinned
-                 shapes2d_fill shapes2d_stroke)
+                 shapes2d_fill shapes2d_stroke paletted_sprites)
         # B1: the interleaved 2D/3D scene runs five times per target; every
         # capture must be non-blank and match the golden (repeated-run gate).
         set(GOLDEN_REPEAT 1)
