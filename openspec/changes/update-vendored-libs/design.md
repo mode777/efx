@@ -130,3 +130,13 @@ format, or schema migration. `vendor/README.md` moves back with the files.
 
 None blocking. The only apply-time variable is whether upstream moved between
 planning and implementation; the pin table records the exact commits used.
+
+## Applied amendments (apply phase)
+
+- **QuickJS 0.19 uncatchable InternalError.** v0.19 makes `InternalError`
+  uncatchable from script. EFX's `efx_api_generic_error` and the audio
+  resource-root path used `JS_ThrowInternalError` for catchable lifecycle
+  errors (missing assets, destroyed resources, update failures), which broke
+  existing script contracts (e.g. `try/catch` around missing audio). Both now
+  throw `JS_ThrowPlainError`, keeping the observable ES `Error` class and
+  catchability; the error catalog and audio JS suite pass unchanged.

@@ -224,7 +224,8 @@ static int audio_load_bytes(JSContext *ctx, JSValueConst pathv,
     struct efx_host_state *h = efx_api_host_state(ctx);
     if (!h->resource) {
         JS_FreeCString(ctx, path);
-        JS_ThrowInternalError(ctx, "%s requires a resource root", fn);
+        /* catchable Error per QuickJS 0.19's uncatchable InternalError rule */
+        JS_ThrowPlainError(ctx, "%s requires a resource root", fn);
         return -3;
     }
     size_t size = 0;

@@ -2,8 +2,8 @@
 
 ## 1. quickjs-ng v0.19.0
 
-- [ ] 1.1 Confirm the `v0.19.0` snapshot (`1be9d97be830a174ac53ff64fa3d819d264c62df`, or record a newer upstream commit if it moved), replace `vendor/quickjs-ng` from the release snapshot, and update its row in `vendor/README.md`. Verify: the CMake quickjs-ng static target configures/builds on a desktop toolchain with tests/examples/CLI/install still disabled, and `quickjs-libc` is not linked.
-- [ ] 1.2 Run the desktop QuickJS-dependent suites (headless `ctest`, API/script suites, and the error catalog). Verify: all pass with no unexplained error-message or golden drift; note any upstream semantic fix that changes test output and resolve or record it explicitly before committing.
+- [x] 1.1 Confirm the `v0.19.0` snapshot (`1be9d97be830a174ac53ff64fa3d819d264c62df`, or record a newer upstream commit if it moved), replace `vendor/quickjs-ng` from the release snapshot, and update its row in `vendor/README.md`. Verify: the CMake quickjs-ng static target configures/builds on a desktop toolchain with tests/examples/CLI/install still disabled, and `quickjs-libc` is not linked.
+- [x] 1.2 Run the desktop QuickJS-dependent suites (headless `ctest`, API/script suites, and the error catalog). Verify: all pass with no unexplained error-message or golden drift; note any upstream semantic fix that changes test output and resolve or record it explicitly before committing.
 
 ## 2. dr_libs
 

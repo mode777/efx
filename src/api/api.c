@@ -59,8 +59,11 @@ JSValue efx_api_range_error(JSContext *ctx, const char *msg) {
 }
 
 
+/* Runtime failures are ordinary catchable `Error`s. QuickJS 0.19 makes
+ * InternalError uncatchable by JS code, so do not use it for lifecycle errors
+ * that scripts are allowed to catch and inspect. */
 JSValue efx_api_generic_error(JSContext *ctx, const char *msg) {
-    return JS_ThrowInternalError(ctx, "%s", msg);
+    return JS_ThrowPlainError(ctx, "%s", msg);
 }
 
 
