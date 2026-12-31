@@ -53,7 +53,7 @@ efx.graphics.drawQuad(edge, 380, 240, { size: [200, 80], palette: 2 });
 
 // Consecutive sprites sharing palette 1 batch into one run.
 efx.graphics.drawSprites(tex, [
-    { x: 40, y: 350, size: [64, 64], palette: 1 },
-    { x: 116, y: 350, size: [64, 64], palette: 1 },
-    { x: 192, y: 350, size: [64, 64], palette: 1 },
+    { x: 40, y: 350, size: [64, 64] },
+    { x: 116, y: 350, size: [64, 64] },
+    { x: 192, y: 350, size: [64, 64] },
 ], { palette: 1 });
