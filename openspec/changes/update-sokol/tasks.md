@@ -26,7 +26,7 @@
 - [x] 5.1 Add apply-phase amendments to ADR 0061 (platform upload path is now staging/copy, not `sg_update_image`) and its `docs/decisions/README.md` summary row, plus ADR 0035's `sg_update_buffer` pose-upload note; no new ADR. Verify: links/rows are coherent, and `docs/js-api.md`, `docs/api/`, `efx.d.ts`, and `AGENTS.md` are intentionally unchanged (or updated only if a real invariant changed).
 - [x] 5.2 Run the local headless build and test suite (`cmake -B build -DEFX_HEADLESS=ON` and ctest), and `npx openspec validate "update-sokol" --type change --strict`. Verify: all pass and the change validates strictly.
 - [x] 5.3 Push the branch and run `python3 tools/verify_remote.py all <branch>`. Verify: native and web builds/goldens pass; fix and re-verify until green.
-- [ ] 5.4 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets (including web compare and docs) are green with no golden re-baseline.
+- [x] 5.4 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets (including web compare and docs) are green with no golden re-baseline.
 - [x] 5.5 Final audit: re-grep for removed Sokol APIs and confirm `vendor/README.md` matches the headers; record in the change that partial texture updates remain unimplemented and will be re-evaluated on top of the new copy primitives after this lands. Verify: no old API usage remains except intentional documentation/history, and no texture-update scope leaked in.
 
 ## Workflow follow-up
