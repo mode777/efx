@@ -36,24 +36,27 @@ function palette(seed) {
 efx.graphics.setPalette(1, palette(0));
 efx.graphics.setPalette(2, palette(1));
 
-// Default palette 0 (grayscale ramp), palette 1, and tinted palette 2.
-efx.graphics.drawQuad(tex, 40, 40, { size: [160, 160], palette: 0 });
-efx.graphics.drawQuad(tex, 220, 40, { size: [160, 160], palette: 1 });
-efx.graphics.drawQuad(tex, 400, 40, {
-    size: [160, 160], palette: 2, color: [1, 0.55, 0.55, 0.8],
-});
-
 // Edge indices across the palette ramps/rows.
 const edge = efx.graphics.createTexture(
     efx.graphics.createImageData(4, 1, new Uint8Array([0, 1, 254, 255]),
                                  { format: 'indexed8' }),
     { wrap: 'clamp', filter: 'nearest' });
-efx.graphics.drawQuad(edge, 40, 240, { size: [320, 80], palette: 1 });
-efx.graphics.drawQuad(edge, 380, 240, { size: [200, 80], palette: 2 });
 
-// Consecutive sprites sharing palette 1 batch into one run.
-efx.graphics.drawSprites(tex, [
-    { x: 40, y: 350, size: [64, 64] },
-    { x: 116, y: 350, size: [64, 64] },
-    { x: 192, y: 350, size: [64, 64] },
-], { palette: 1 });
+function update() {}
+
+function render() {
+    // Default palette 0 (grayscale ramp), palette 1, and tinted palette 2.
+    efx.graphics.drawQuad(tex, 40, 40, { size: [160, 160], palette: 0 });
+    efx.graphics.drawQuad(tex, 220, 40, { size: [160, 160], palette: 1 });
+    efx.graphics.drawQuad(tex, 400, 40, {
+        size: [160, 160], palette: 2, color: [1, 0.55, 0.55, 0.8],
+    });
+    efx.graphics.drawQuad(edge, 40, 240, { size: [320, 80], palette: 1 });
+    efx.graphics.drawQuad(edge, 380, 240, { size: [200, 80], palette: 2 });
+    // Consecutive sprites sharing palette 1 batch into one run.
+    efx.graphics.drawSprites(tex, [
+        { x: 40, y: 350, size: [64, 64] },
+        { x: 116, y: 350, size: [64, 64] },
+        { x: 192, y: 350, size: [64, 64] },
+    ], { palette: 1 });
+}
