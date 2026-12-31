@@ -13,7 +13,7 @@
 ## 3. Golden coverage
 
 - [x] 3.1 Add a `texture_region` golden scene under `tests/goldens/` (script + any needed assets) that creates a dynamic RGBA8 texture and a dynamic `indexed8` texture, applies a patch, a sourceRect crop, an odd-width indexed region, and overlapping same-frame updates, then draws them; register it in `tests/CMakeLists.txt`. Verify: local headless test discovery lists the scene and the script runs without errors in a CPU-only/harness environment.
-- [ ] 3.2 Capture the canonical `texture_region` golden on the verification server (llvmpipe native per ADR 0020), commit it, and verify native and web golden checks both match with the surrounding texels preserved. Verify: `verify_remote.py all` includes the new scene green and no existing goldens change.
+- [x] 3.2 Capture the canonical `texture_region` golden on the verification server (llvmpipe native per ADR 0020), commit it, and verify native and web golden checks both match with the surrounding texels preserved. Verify: `verify_remote.py all` includes the new scene green and no existing goldens change.
 
 ## 4. Declaration, docs, and ADR
 
@@ -22,8 +22,8 @@
 
 ## 5. Integration verification
 
-- [ ] 5.1 Run the local headless build and full ctest suite and `npx openspec validate "add-texture-region-updates" --type change --strict`. Verify: all headless tests pass and strict validation succeeds with no warnings.
-- [ ] 5.2 Push the branch and run `python3 tools/verify_remote.py all <branch>`. Verify: native and web builds, tests, error catalog, docs checks, and the new `texture_region` golden all pass; fix and re-verify until green.
+- [x] 5.1 Run the local headless build and full ctest suite and `npx openspec validate "add-texture-region-updates" --type change --strict`. Verify: all headless tests pass and strict validation succeeds with no warnings.
+- [x] 5.2 Push the branch and run `python3 tools/verify_remote.py all <branch>`. Verify: native and web builds, tests, error catalog, docs checks, and the new `texture_region` golden all pass; fix and re-verify until green.
 - [ ] 5.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets, native/web goldens, docs job, and CLI/package jobs are green with no existing golden re-baseline.
 - [ ] 5.4 Final audit: confirm no CPU shadow storage was added, the one-argument `Texture.update` contract and its tests/goldens are unchanged, all validation paths are covered by both runtimes, and `docs/js-api.md`/declaration/reference/ADR records match the shipped API. Verify: reported audit evidence and clean working tree.
 
