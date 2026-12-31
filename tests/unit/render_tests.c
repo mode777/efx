@@ -22,6 +22,7 @@ static int g_tex_created, g_tex_destroyed, g_tex_updated;
 static int g_last_tex_format = -1;
 static int g_last_tex_filter = -1;
 static int g_last_update_format = -1;
+static efx_texture_update_region g_last_update_region;
 static int g_mesh_created, g_mesh_destroyed;
 static int g_rt_created, g_rt_destroyed;
 static int g_last_mesh_surf_count;
@@ -46,9 +47,13 @@ static void mock_destroy(void *ud, void *native) {
     free(native);
 }
 
-static void mock_update(void *ud, void *native, const uint8_t *rgba,
-                        int format) {
+static void mock_update(void *ud, void *native,
+                        const efx_texture_update_region *region,
+                        const uint8_t *rgba, int format) {
     (void)ud; (void)native; (void)rgba;
+    if (region) {
+        g_last_update_region = *region;
+    }
     g_last_update_format = format;
     g_tex_updated++;
 }
@@ -99,6 +104,7 @@ static void install_mock_sink(void) {
     g_tex_created = 0;
     g_tex_destroyed = 0;
     g_tex_updated = 0;
+    memset(&g_last_update_region, 0, sizeof(g_last_update_region));
     g_mesh_created = 0;
     g_mesh_destroyed = 0;
     g_rt_created = 0;
@@ -451,8 +457,90 @@ static int texture_dynamic_sinkless(void) {
     if (efx_render_texture_dynamic(t) != 1) return fail("sinkless dynamic flag");
     if (efx_render_texture_update(t, px) != EFX_RENDER_OK)
         return fail("sinkless update");
+    efx_texture_update_region r = {.x = 1, .y = 1, .src_x = 0, .src_y = 0,
+                                   .w = 1, .h = 1, .src_w = 2, .src_h = 3};
+    if (efx_render_texture_update_region(t, &r, px) != EFX_RENDER_OK)
+        return fail("sinkless region update");
     if (g_tex_updated != 0) return fail("sinkless update reached sink");
     efx_render_shutdown();
+    return 0;
+}
+
+/* region updates: descriptor forwarding, source crops, bounds, and format */
+static int texture_region_update(void) {
+    install_mock_sink();
+    uint8_t px[16] = {0};
+    uint64_t dyn = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
+                                             EFX_FILTER_LINEAR, 0, 1,
+                                             EFX_TEX_FORMAT_RGBA8);
+    if (!dyn) return fail("region dynamic create");
+    if (efx_render_texture_update(dyn, px) != EFX_RENDER_OK)
+        return fail("region full update");
+    if (g_tex_updated != 1 ||
+        g_last_update_region.x != 0 || g_last_update_region.y != 0 ||
+        g_last_update_region.src_x != 0 || g_last_update_region.src_y != 0 ||
+        g_last_update_region.w != 4 || g_last_update_region.h != 4 ||
+        g_last_update_region.src_w != 4 || g_last_update_region.src_h != 4 ||
+        g_last_update_format != EFX_TEX_FORMAT_RGBA8)
+        return fail("full update region descriptor");
+    efx_texture_update_region r = {.x = 1, .y = 2, .src_x = 1, .src_y = 0,
+                                   .w = 2, .h = 1, .src_w = 4, .src_h = 4};
+    if (efx_render_texture_update_region(dyn, &r, px) != EFX_RENDER_OK)
+        return fail("region update");
+    if (g_tex_updated != 2 ||
+        g_last_update_region.x != 1 || g_last_update_region.y != 2 ||
+        g_last_update_region.src_x != 1 || g_last_update_region.src_y != 0 ||
+        g_last_update_region.w != 2 || g_last_update_region.h != 1 ||
+        g_last_update_region.src_w != 4 || g_last_update_region.src_h != 4)
+        return fail("region descriptor forwarding");
+    /* invalid geometry / arguments are rejected before the sink */
+    int before = g_tex_updated;
+    efx_texture_update_region bad = r;
+    bad.w = 0;
+    if (efx_render_texture_update_region(dyn, &bad, px) != EFX_RENDER_ERR_ARG)
+        return fail("zero width accepted");
+    bad = r;
+    bad.x = 3;
+    if (efx_render_texture_update_region(dyn, &bad, px) != EFX_RENDER_ERR_ARG)
+        return fail("destination overflow accepted");
+    bad = r;
+    bad.src_y = 4;
+    if (efx_render_texture_update_region(dyn, &bad, px) != EFX_RENDER_ERR_ARG)
+        return fail("source overflow accepted");
+    bad = r;
+    bad.src_x = -1;
+    if (efx_render_texture_update_region(dyn, &bad, px) != EFX_RENDER_ERR_ARG)
+        return fail("negative source accepted");
+    if (efx_render_texture_update_region(dyn, NULL, px) != EFX_RENDER_ERR_ARG)
+        return fail("NULL region accepted");
+    if (efx_render_texture_update_region(dyn, &r, NULL) != EFX_RENDER_ERR_ARG)
+        return fail("NULL pixels accepted");
+    if (g_tex_updated != before)
+        return fail("invalid region reached sink");
+    uint64_t plain = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
+                                               EFX_FILTER_LINEAR, 0, 0,
+                                               EFX_TEX_FORMAT_RGBA8);
+    if (!plain ||
+        efx_render_texture_update_region(plain, &r, px) != EFX_RENDER_ERR_ARG)
+        return fail("non-dynamic region update accepted");
+    if (efx_render_texture_update_region(0, &r, px) != EFX_RENDER_ERR_HANDLE)
+        return fail("bad handle region update");
+    /* indexed format reaches the sink through the region hook */
+    uint8_t idx[16] = {0};
+    uint64_t idyn = efx_render_texture_create(4, 4, idx, EFX_TEX_WRAP_REPEAT,
+                                              EFX_FILTER_NEAREST, 0, 1,
+                                              EFX_TEX_FORMAT_INDEXED8);
+    if (!idyn ||
+        efx_render_texture_update_region(idyn, &r, idx) != EFX_RENDER_OK)
+        return fail("indexed region update");
+    if (g_last_update_format != EFX_TEX_FORMAT_INDEXED8)
+        return fail("indexed region format");
+    efx_render_texture_destroy(dyn);
+    efx_render_texture_destroy(plain);
+    efx_render_texture_destroy(idyn);
+    efx_render_end_frame();
+    efx_render_shutdown();
+    efx_render_install_sink(NULL);
     return 0;
 }
 
@@ -5392,6 +5480,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(texture_mipmaps),
     EFX_CASE(texture_dynamic_update),
     EFX_CASE(texture_dynamic_sinkless),
+    EFX_CASE(texture_region_update),
     EFX_CASE(texture_dynamic_retained),
     EFX_CASE(indexed_texture_format),
     EFX_CASE(palette_table),

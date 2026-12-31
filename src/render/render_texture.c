@@ -84,6 +84,38 @@ uint64_t efx_render_texture_create(int w, int h, const uint8_t *pixels,
     return ((uint64_t)s->gen << 32) | (uint64_t)idx;
 }
 
+int efx_render_texture_update_region(uint64_t h,
+                                     const efx_texture_update_region *region,
+                                     const uint8_t *pixels) {
+    tex_slot *s = slot_get(h);
+    if (!s || !s->alive) {
+        return EFX_RENDER_ERR_HANDLE;
+    }
+    if (!s->dynamic || !pixels || !region) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    if (region->w <= 0 || region->h <= 0 ||
+        region->src_w <= 0 || region->src_h <= 0) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    if (region->x < 0 || region->y < 0 ||
+        region->x > s->w - region->w ||
+        region->y > s->h - region->h) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    if (region->src_x < 0 || region->src_y < 0 ||
+        region->src_x > region->src_w - region->w ||
+        region->src_y > region->src_h - region->h) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    /* no native in a CPU-only run (ADR 0052): validated, nothing to upload */
+    if (s->native && R.sink && R.sink->update_texture) {
+        R.sink->update_texture(R.sink->ud, s->native, region, pixels,
+                               s->format);
+    }
+    return EFX_RENDER_OK;
+}
+
 int efx_render_texture_update(uint64_t h, const uint8_t *pixels) {
     tex_slot *s = slot_get(h);
     if (!s || !s->alive) {
@@ -92,11 +124,17 @@ int efx_render_texture_update(uint64_t h, const uint8_t *pixels) {
     if (!s->dynamic || !pixels) {
         return EFX_RENDER_ERR_ARG;
     }
-    /* no native in a CPU-only run (ADR 0052): validated, nothing to upload */
-    if (s->native && R.sink && R.sink->update_texture) {
-        R.sink->update_texture(R.sink->ud, s->native, pixels, s->format);
-    }
-    return EFX_RENDER_OK;
+    efx_texture_update_region region = {
+        .x = 0,
+        .y = 0,
+        .src_x = 0,
+        .src_y = 0,
+        .w = s->w,
+        .h = s->h,
+        .src_w = s->w,
+        .src_h = s->h,
+    };
+    return efx_render_texture_update_region(h, &region, pixels);
 }
 
 /* schedule the native release of a texture slot at frame end (records may

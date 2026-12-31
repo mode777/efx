@@ -506,16 +506,27 @@ typedef struct efx_mesh_gpu_surface {
 #define EFX_PALETTE_COLORS 256
 #define EFX_PALETTE_BYTES (EFX_PALETTE_COUNT * EFX_PALETTE_COLORS * 4)
 
+/* one texture upload region (all coordinates/extents in pixels):
+ * destination top-left x/y in the texture, source top-left src_x/src_y in
+ * the ImageData and the full source size src_w/src_h for its row stride */
+typedef struct efx_texture_update_region {
+    int x, y;
+    int src_x, src_y;
+    int w, h;
+    int src_w, src_h;
+} efx_texture_update_region;
+
 typedef struct efx_render_sink {
     void *ud;
     void *(*create_texture)(void *ud, int w, int h, const uint8_t *pixels,
                             int wrap, int filter, int mipmaps, int dynamic,
                             int format);
     void (*destroy_texture)(void *ud, void *native);
-    /* replace the full texture contents (dynamic textures, created with
-     * dynamic != 0; the platform stages and copies into the image) */
-    void (*update_texture)(void *ud, void *native, const uint8_t *pixels,
-                           int format);
+    /* replace one region of a dynamic texture (created with dynamic != 0;
+     * full updates pass the whole texture as the region) */
+    void (*update_texture)(void *ud, void *native,
+                           const efx_texture_update_region *region,
+                           const uint8_t *pixels, int format);
     void *(*create_mesh)(void *ud, const efx_mesh_gpu_surface *surfaces,
                          int count);
     void (*destroy_mesh)(void *ud, void *native);
@@ -605,6 +616,13 @@ uint64_t efx_render_texture_create(int w, int h, const uint8_t *pixels,
  * in sink-less/CPU-only runs, ADR 0052). EFX_RENDER_OK / ERR_HANDLE /
  * ERR_ARG (non-dynamic or NULL pixels). */
 int efx_render_texture_update(uint64_t h, const uint8_t *pixels);
+/* replace one pixel region of a dynamic texture, preserving all texels
+ * outside the destination rectangle. Validates extents/bounds against both
+ * the texture and the source ImageData size; returns EFX_RENDER_OK /
+ * ERR_HANDLE / ERR_ARG. Sink-less/CPU-only runs validate and no-op. */
+int efx_render_texture_update_region(uint64_t h,
+                                     const efx_texture_update_region *region,
+                                     const uint8_t *pixels);
 /* texture pixel format (EFX_TEX_FORMAT_*), or -1 on a bad handle */
 int efx_render_texture_format(uint64_t h);
 int efx_render_texture_destroy(uint64_t h); /* deferred to frame end */

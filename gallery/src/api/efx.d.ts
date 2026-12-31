@@ -562,6 +562,27 @@ interface EfxTexture {
    * ```
    */
   update(imageData: EfxImageData): void;
+  /**
+   * Replace one pixel region of the texture, preserving every texel outside
+   * that rectangle. `x` and `y` are required integer pixel coordinates for
+   * the destination top-left corner; `opts.sourceRect` optionally uploads
+   * only an integer-pixel crop of `imageData` (default: the whole ImageData)
+   * and the copied region must fit inside the texture. Only dynamic textures
+   * support updates. Throws `TypeError` for invalid argument types/options,
+   * destroyed or non-dynamic textures, or pixel-format mismatches; throws
+   * `RangeError` for non-integer, empty, or out-of-bounds rectangles.
+   * Updates are validated atomically, and multiple updates in one frame
+   * apply in call order with overlapping regions resolved last-write-wins.
+   *
+   * @example
+   * ```js
+   * const patch = efx.graphics.createImageData(16, 16, patchPixels);
+   * tex.update(patch, 24, 16);
+   * tex.update(atlas, 0, 0, { sourceRect: { x: 32, y: 0, w: 16, h: 16 } });
+   * ```
+   */
+  update(imageData: EfxImageData, x: number, y: number,
+         opts?: TextureUpdateOptions): void;
   /** Release the native storage deterministically and idempotently. */
   destroy(): void;
 }
@@ -1091,7 +1112,27 @@ interface TextureOptions {
 }
 
 /**
- * A `{ x, y, w, h }` rectangle in texture pixels.
+ * Options for the region form of `EfxTexture.update`.
+ *
+ * @example
+ * ```js
+ * tex.update(atlas, 10, 20, { sourceRect: { x: 32, y: 0, w: 16, h: 16 } });
+ * ```
+ * @hidden
+ * @inline
+ */
+interface TextureUpdateOptions {
+  /**
+   * Integer-pixel crop of the source ImageData to upload (default: the whole
+   * ImageData). The crop's width/height are the destination region's size.
+   */
+  sourceRect?: SourceRect;
+}
+
+/**
+ * A `{ x, y, w, h }` rectangle in texture pixels. Sampling regions accept
+ * finite pixel values; upload regions (`TextureUpdateOptions.sourceRect`)
+ * require integer pixel values.
  *
  * @group Values
  */

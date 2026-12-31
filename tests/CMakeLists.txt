@@ -406,7 +406,7 @@ if(EFX_BUILD_GOLDEN_TESTS AND NOT EMSCRIPTEN AND NOT EFX_HEADLESS)
                 post_order_a post_order_b post_user_rt load_png gltf_import gltf_mipmaps
                 skin_import skin_pose mipmaps text_basic text_effects
                 render_order_glyph clip_rect viewport3d capture_dt
-                particles noise quad_degenerate texture_update video_frame
+                particles noise quad_degenerate texture_update texture_region video_frame
                  heightfield billboard_depthtest
                  material_alpha_modes vertex_alpha_blend
                  mesh_instancing mesh_instancing_reference
