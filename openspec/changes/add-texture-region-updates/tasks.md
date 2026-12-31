@@ -24,8 +24,8 @@
 
 - [x] 5.1 Run the local headless build and full ctest suite and `npx openspec validate "add-texture-region-updates" --type change --strict`. Verify: all headless tests pass and strict validation succeeds with no warnings.
 - [x] 5.2 Push the branch and run `python3 tools/verify_remote.py all <branch>`. Verify: native and web builds, tests, error catalog, docs checks, and the new `texture_region` golden all pass; fix and re-verify until green.
-- [ ] 5.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets, native/web goldens, docs job, and CLI/package jobs are green with no existing golden re-baseline.
-- [ ] 5.4 Final audit: confirm no CPU shadow storage was added, the one-argument `Texture.update` contract and its tests/goldens are unchanged, all validation paths are covered by both runtimes, and `docs/js-api.md`/declaration/reference/ADR records match the shipped API. Verify: reported audit evidence and clean working tree.
+- [x] 5.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets, native/web goldens, docs job, and CLI/package jobs are green with no existing golden re-baseline.
+- [x] 5.4 Final audit: confirm no CPU shadow storage was added, the one-argument `Texture.update` contract and its tests/goldens are unchanged, all validation paths are covered by both runtimes, and `docs/js-api.md`/declaration/reference/ADR records match the shipped API. Verify: reported audit evidence and clean working tree.
 
 ## Workflow follow-up
 
