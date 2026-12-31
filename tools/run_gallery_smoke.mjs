@@ -153,6 +153,28 @@ try {
         check(!!swarmFrame, 'mesh-swarm showcase runs');
     }
 
+    // The palette showcase proves a real indexed PNG loads through the web
+    // bridge and its live setPalette cycle runs without console/page errors.
+    // Run it before the TypeScript section so the editor ends on the TS sample.
+    const paletteClicked = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.item')];
+        const item = items.find((el) => /Palette Animation/.test(el.textContent || ''));
+        if (item) item.click();
+        return !!item;
+    });
+    check(paletteClicked, 'palette showcase is listed');
+    if (paletteClicked) {
+        const paletteFrame = await waitBoot();
+        check(!!paletteFrame, 'palette showcase runs');
+        if (paletteFrame) {
+            await new Promise((r) => setTimeout(r, 600));
+            const alive = await paletteFrame
+                .evaluate(() => typeof globalThis.efx !== 'undefined')
+                .catch(() => false);
+            check(alive, 'palette showcase survives live palette updates');
+        }
+    }
+
     // The TypeScript showcase proves the committed tsc CommonJS output runs
     // through the web bridge; run it by title so it is covered even when it
     // sits beyond the sequential sample budget.
