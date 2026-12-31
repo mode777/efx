@@ -12,6 +12,13 @@
  * efx_audio_backend_resume() additionally attempts an explicit resume.
  */
 
+/* Linux keeps the existing ALSA link/package surface for this migration;
+ * the new sokol_audio default is PulseAudio. */
+#if (defined(__linux__) || defined(__unix__)) && !defined(__APPLE__) && \
+    !defined(__EMSCRIPTEN__)
+#define SAUDIO_USE_ALSA (1)
+#endif
+
 #define SOKOL_AUDIO_IMPL
 #include "sokol_audio.h"
 

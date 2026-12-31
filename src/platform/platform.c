@@ -102,7 +102,7 @@ static void efx_capture_setup(void) {
         .height = EFX_CAP_H,
         .pixel_format = SG_PIXELFORMAT_BGRA8, /* must match the MTL texture and the pipelines' env-default color format */
         .usage.color_attachment = true,
-        .mtl_textures[0] = g_cap_mtl,
+        .mtl_texture = g_cap_mtl,
     });
     g_cap_view = sg_make_view(&(sg_view_desc){
         .color_attachment.image = g_cap_img,
@@ -124,7 +124,7 @@ static void efx_capture_setup(void) {
         .height = EFX_CAP_H,
         .pixel_format = SG_PIXELFORMAT_DEPTH,
         .usage.depth_stencil_attachment = true,
-        .mtl_textures[0] = g_cap_depth_mtl,
+        .mtl_texture = g_cap_depth_mtl,
     });
     g_cap_depth_view = sg_make_view(&(sg_view_desc){
         .depth_stencil_attachment.image = g_cap_depth_img,

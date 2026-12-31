@@ -513,7 +513,7 @@ typedef struct efx_render_sink {
                             int format);
     void (*destroy_texture)(void *ud, void *native);
     /* replace the full texture contents (dynamic textures, created with
-     * dynamic != 0; sokol sg_update_image — one shared implementation) */
+     * dynamic != 0; the platform stages and copies into the image) */
     void (*update_texture)(void *ud, void *native, const uint8_t *pixels,
                            int format);
     void *(*create_mesh)(void *ud, const efx_mesh_gpu_surface *surfaces,

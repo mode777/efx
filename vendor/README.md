@@ -6,7 +6,7 @@ replacing the snapshot and editing the table below.
 
 | Path | Project | Pinned version | Source |
 |---|---|---|---|
-| `sokol/` | floooh/sokol | master @ `2e75443dbd4940b5aa8d76a8e479f8e4b270b9a3` | https://github.com/floooh/sokol (only `sokol_app.h`, `sokol_gfx.h`, `sokol_glue.h`, `sokol_audio.h`; Zlib) |
+| `sokol/` | floooh/sokol | master @ `3cfdd911c21bec5cdbc7d404bb46df07415c0605` (2026-12-29) | https://github.com/floooh/sokol (only `sokol_app.h`, `sokol_gfx.h`, `sokol_glue.h`, `sokol_audio.h`; Zlib) |
 | `quickjs-ng/` | quickjs-ng/quickjs | v0.19.0 (QJS 0.19.0) | https://github.com/quickjs-ng/quickjs, release tarball `v0.19.0.tar.gz` |
 | `stb/` | nothings/stb | master @ `21866938dc8288aec83f31bb02e655a0d3847cd7` (`stb_image` v2.34, `stb_image_write` v1.19) | https://github.com/nothings/stb (only `stb_image.h`, `stb_image_write.h`) |
 | `stb/` | nothings/stb | master @ `21866938dc8288aec83f31bb02e655a0d3847cd7` (`stb_truetype` v1.28, `stb_rect_pack` v1.02) | https://github.com/nothings/stb (only `stb_truetype.h`, `stb_rect_pack.h`) |
