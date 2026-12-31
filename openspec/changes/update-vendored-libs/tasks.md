@@ -19,7 +19,7 @@
 
 - [x] 4.1 Run the local headless build and test suite (`cmake -B build -DEFX_HEADLESS=ON` and the headless ctest run). Verify: every headless test passes. Also run `npx openspec validate "update-vendored-libs" --type change --strict`. Verify: validation passes and `vendor/README.md` pins match the snapshot commits actually present.
 - [x] 4.2 Push the branch and run `python3 tools/verify_remote.py all <branch>`. Verify: native and web checks/goldens pass; fix and re-verify until green.
-- [ ] 4.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets and the docs job are green.
+- [x] 4.3 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets and the docs job are green.
 
 ## Workflow follow-up
 
