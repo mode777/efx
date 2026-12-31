@@ -184,6 +184,7 @@ add_player_test(smoke_6a_root_zip ARGS "--script;${S}/s_6a_root_zip.js;--root;${
 # player from the directory resource root (the directory is the pack)
 set(GALLERY ${CMAKE_SOURCE_DIR}/gallery/samples/curated)
 add_player_test(smoke_showcase_texture ARGS "--script;${GALLERY}/texture-showcase/main.js;--root;${GALLERY}/texture-showcase" EXPECT 0)
+add_player_test(smoke_showcase_palette ARGS "--script;${GALLERY}/palette-showcase/main.js;--root;${GALLERY}/palette-showcase" EXPECT 0)
 add_player_test(smoke_showcase_gltf ARGS "--script;${GALLERY}/gltf-showcase/main.js;--root;${GALLERY}/gltf-showcase" EXPECT 0)
 add_player_test(smoke_showcase_ao ARGS "--script;${GALLERY}/ao-showcase/main.js;--root;${GALLERY}/ao-showcase" EXPECT 0)
 add_player_test(smoke_showcase_fox ARGS "--script;${GALLERY}/fox-walk/main.js;--root;${GALLERY}/fox-walk" EXPECT 0)

@@ -48,6 +48,12 @@
     "description": "A real CC0 paving-stone texture (ambientCG) loaded from the sample's asset pack: shown full and cropped with sourceRect, and tiled across a 3D ground plane and spinning cube."
   },
   {
+    "dir": "palette-showcase",
+    "title": "Palette Animation",
+    "category": "Textures",
+    "description": "A real indexed PNG pixel-art scene (palette.png) loaded with loadIndexedImage: one 1-byte-per-pixel texture is recolored through the embedded palette, four saved theme rows, and a live setPalette cycle that animates without rewriting a single texel."
+  },
+  {
     "dir": "gltf-showcase",
     "title": "glTF Model",
     "category": "Assets",

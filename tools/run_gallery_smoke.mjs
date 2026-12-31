@@ -168,6 +168,27 @@ try {
         check(!!tsFrame, 'typescript showcase runs');
     }
 
+    // The palette showcase proves a real indexed PNG loads through the web
+    // bridge and its live setPalette cycle runs without console/page errors.
+    const paletteClicked = await page.evaluate(() => {
+        const items = [...document.querySelectorAll('.item')];
+        const item = items.find((el) => /Palette Animation/.test(el.textContent || ''));
+        if (item) item.click();
+        return !!item;
+    });
+    check(paletteClicked, 'palette showcase is listed');
+    if (paletteClicked) {
+        const paletteFrame = await waitBoot();
+        check(!!paletteFrame, 'palette showcase runs');
+        if (paletteFrame) {
+            await new Promise((r) => setTimeout(r, 600));
+            const alive = await paletteFrame
+                .evaluate(() => typeof globalThis.efx !== 'undefined')
+                .catch(() => false);
+            check(alive, 'palette showcase survives live palette updates');
+        }
+    }
+
     // Editor surface + edit -> Run + inline error surfacing.
     async function setEditor(src) {
         return page.evaluate((code) => {
