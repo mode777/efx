@@ -8,7 +8,7 @@
 ## 2. dr_libs
 
 - [ ] 2.1 Refresh `vendor/dr_libs/dr_wav.h` and `dr_mp3.h` from the confirmed master pin (`113db5ac2a9c63eaef3da104b42356fba636ff66` planning snapshot; record the exact commit) plus any changed `LICENSE`, and update `vendor/README.md`. Verify: the desktop and Emscripten builds compile the existing `src/audio/dr_impl.c` with no new dependencies or warning-policy changes.
-- [ ] 2.2 Run the audio unit/smoke suites covering WAV and MP3 decode/streaming paths. Verify: all pass; any behavior difference is traced to an upstream fix and recorded in the change notes.
+- [x] 2.2 Run the audio unit/smoke suites covering WAV and MP3 decode/streaming paths. Verify: all pass; any behavior difference is traced to an upstream fix and recorded in the change notes.
 
 ## 3. stb
 
