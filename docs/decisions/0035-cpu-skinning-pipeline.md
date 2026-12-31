@@ -1,6 +1,8 @@
 # 0035 — CPU skinning pipeline: bind-local derivation, joint-space FK, LBS
 
-Status: Accepted (2026-09, change `f7-skinning-animation`)
+Status: Accepted (amended 2026-12-31, `update-sokol`: posed vertices use a
+per-frame `write_transient` upload before first use; the dual-buffer/CPU
+skinning decision is unchanged) (2026-09, change `f7-skinning-animation`)
 
 Supports: ADR 0017 (CPU skinning into a second vertex buffer; `skinned` is a
 draw flag); ADR 0018 (script-driven posing via `poseMesh`, no engine
@@ -55,8 +57,9 @@ GPU vertex layout, or the fixed-function pipeline.
 - F7 adds only posing math and the `skinned` draw flag; it consumes the F6c
   payload unchanged, so `rig-import` behavior and every pre-F7 golden are
   untouched.
-- Skinned meshes cost ~2× vertex memory (bind + posed) and one
-  `sg_update_buffer` per pose change; a static mesh is unaffected.
+- Skinned meshes cost ~2× vertex memory (bind + posed) and one transient
+  posed-vertex upload per frame while drawn (after `update-sokol`; previously
+  one `sg_update_buffer` per pose change); a static mesh is unaffected.
 - Root motion animated on a non-joint ancestor above the skeleton does not
   move that ancestor. This is a documented limitation; supporting it would
   require importing the node hierarchy and is a future change.

@@ -2,8 +2,8 @@
 
 ## 1. Pin and audit the Sokol snapshot
 
-- [ ] 1.1 Confirm and record the target Sokol commit (`3cfdd911c21bec5cdbc7d404bb46df07415c0605` planning snapshot, 2026-12-29; record the exact commit used), replace `vendor/sokol/sokol_gfx.h`, `sokol_app.h`, `sokol_glue.h`, and `sokol_audio.h` in lockstep, and update `vendor/README.md`. Verify: `git diff --stat` touches only those headers and the README, and a desktop configure/build reports the expected removed-API errors (no value changes yet).
-- [ ] 1.2 Audit all Sokol usage in `src/platform/` against the new headers/docs and record the per-resource mapping (frame-local buffers → `write_transient`; persistent textures → staging + `copy_buffer_to_image`; creation data/mips → packed range; dropped `dynamic_update`/`immutable`; app/audio deltas). Verify: a grep for `sg_update_buffer`, `sg_update_image`, `sg_append_buffer`, `dynamic_update`, `sg_image_data`, and `immutable` accounts for every platform occurrence, with no unlisted call sites.
+- [x] 1.1 Confirm and record the target Sokol commit (`3cfdd911c21bec5cdbc7d404bb46df07415c0605` planning snapshot, 2026-12-29; record the exact commit used), replace `vendor/sokol/sokol_gfx.h`, `sokol_app.h`, `sokol_glue.h`, and `sokol_audio.h` in lockstep, and update `vendor/README.md`. Verify: `git diff --stat` touches only those headers and the README, and a desktop configure/build reports the expected removed-API errors (no value changes yet).
+- [x] 1.2 Audit all Sokol usage in `src/platform/` against the new headers/docs and record the per-resource mapping (frame-local buffers → `write_transient`; persistent textures → staging + `copy_buffer_to_image`; creation data/mips → packed range; dropped `dynamic_update`/`immutable`; app/audio deltas). Verify: a grep for `sg_update_buffer`, `sg_update_image`, `sg_append_buffer`, `dynamic_update`, `sg_image_data`, and `immutable` accounts for every platform occurrence, with no unlisted call sites.
 
 ## 2. Streaming buffers
 
@@ -23,8 +23,8 @@
 
 ## 5. Records and integration verification
 
-- [ ] 5.1 Add apply-phase amendments to ADR 0061 (platform upload path is now staging/copy, not `sg_update_image`) and its `docs/decisions/README.md` summary row, plus ADR 0035's `sg_update_buffer` pose-upload note; no new ADR. Verify: links/rows are coherent, and `docs/js-api.md`, `docs/api/`, `efx.d.ts`, and `AGENTS.md` are intentionally unchanged (or updated only if a real invariant changed).
-- [ ] 5.2 Run the local headless build and test suite (`cmake -B build -DEFX_HEADLESS=ON` and ctest), and `npx openspec validate "update-sokol" --type change --strict`. Verify: all pass and the change validates strictly.
+- [x] 5.1 Add apply-phase amendments to ADR 0061 (platform upload path is now staging/copy, not `sg_update_image`) and its `docs/decisions/README.md` summary row, plus ADR 0035's `sg_update_buffer` pose-upload note; no new ADR. Verify: links/rows are coherent, and `docs/js-api.md`, `docs/api/`, `efx.d.ts`, and `AGENTS.md` are intentionally unchanged (or updated only if a real invariant changed).
+- [x] 5.2 Run the local headless build and test suite (`cmake -B build -DEFX_HEADLESS=ON` and ctest), and `npx openspec validate "update-sokol" --type change --strict`. Verify: all pass and the change validates strictly.
 - [ ] 5.3 Push the branch and run `python3 tools/verify_remote.py all <branch>`. Verify: native and web builds/goldens pass; fix and re-verify until green.
 - [ ] 5.4 Dispatch the four-target gate (`gh workflow run ci.yml --ref <branch>`) and iterate Linux → Windows → macOS. Verify: all four targets (including web compare and docs) are green with no golden re-baseline.
 - [ ] 5.5 Final audit: re-grep for removed Sokol APIs and confirm `vendor/README.md` matches the headers; record in the change that partial texture updates remain unimplemented and will be re-evaluated on top of the new copy primitives after this lands. Verify: no old API usage remains except intentional documentation/history, and no texture-update scope leaked in.

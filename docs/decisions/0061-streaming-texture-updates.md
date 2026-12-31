@@ -1,6 +1,9 @@
 # 0061 — Streaming texture updates are an explicit opt-in with full-texture replacement
 
-Status: Accepted
+Status: Accepted (amended 2026-12-31, `update-sokol`: Sokol's `dynamic_update`/
+`sg_update_image` were removed; the platform upload path now stages into a
+transient staging buffer and copies into a `copy_dst` image, with the same
+script-visible contract)
 
 ## Context
 
@@ -26,8 +29,12 @@ Default textures stay `immutable` and byte-identical in behavior. Updates
 follow live-binding semantics: texture handles resolve at playback, so a
 recorded draw samples whatever pixels are current when it plays (ADR 0027
 retention protects the handle, never the bytes). The platform side is one
-sink hook (`update_texture`) implemented once in `src/platform/pipeline.c`
-via `sg_update_image`, shared by all four targets.
+sink hook (`update_texture`) implemented once in `src/platform/pipeline.c`,
+shared by all four targets. After the Sokol re-pin (`update-sokol`), the
+platform stages each update through `sg_write_buffer_transient` into a
+transient staging buffer and copies it into the `copy_dst` image with
+`sg_copy_buffer_to_image` before playback; the script-visible contract is
+unchanged.
 
 ## Consequences
 

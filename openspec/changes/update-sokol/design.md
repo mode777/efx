@@ -179,3 +179,42 @@ golden.
 None blocking for this change. Whether the eventual texture-update design
 keeps a CPU shadow or uses direct region copies is explicitly deferred until
 after this migration is green.
+
+## Applied audit and amendments (apply phase)
+
+- **Resource mapping (task 1.2).**
+  - Frame-local buffers (`P.vbuf`, `P.inst_vbuf`, per-surface `posed_vbuf`):
+    `.usage.write_transient` + `sg_write_buffer_transient`. No streaming
+    buffer needs cross-frame persistence: posed source data remains available
+    on the CPU, so each surface uploads once per frame (tracked by a pipeline
+    frame sequence) before first bind; the shadow pass is included. No
+    `sg_copy_buffer_to_buffer` path is needed.
+  - Dynamic textures (user `Texture.update`, palette, video): created with
+    `.usage.copy_dst` and initial pixels; updates are written into a growable
+    transient staging buffer (`.staging_buffer`, `.write_transient`,
+    `.copy_src`) and copied with `sg_copy_buffer_to_image` at the start of
+    `efx_pipeline_play`, after `efx_render_palette_sync` and before any pass.
+    Multiple updates in a frame execute in call order (last copy wins); stale
+    staged buffers retired during growth are destroyed after the copies.
+  - Mipmapped creation images: the CPU 2×2 box chain is packed level-by-level
+    into one contiguous tightly packed `sg_image_desc.data` range (level 0
+    included); allocation failure degrades to one level. Static mesh/quad
+    buffers keep initial-data creation.
+  - Render targets/shadow: attachment usage unchanged; the 1×1 fallback depth
+    image is given defined content by one clear+STORE depth-only pass at
+    install (the shadow shader always samples slot 5). The real shadow map
+    already stores depth. Capture injection fields use singular
+    `mtl_texture`.
+  - `sokol_app`: `sapp_acquire_swapchain` must be called once per frame; the
+    platform caches `sglue_swapchain()` for the frame and reuses it across
+    multiple default-surface passes (render-target segments), resetting at
+    the start of each `efx_pipeline_play`. `sokol_audio.h` keeps ALSA via
+    `SAUDIO_USE_ALSA (1)`.
+- **ADR amendments (task 5.1).** ADR 0061 (+ README index row) now records the
+  staging/copy platform upload path in place of `sg_update_image`; ADR 0035
+  records the per-frame transient posed-vertex upload in place of
+  `sg_update_buffer`. Script API, `docs/js-api.md`, `docs/api/`, and
+  `efx.d.ts` are unchanged.
+- **Texture updates remain deferred.** No region/partial update API or shadow
+  memory was added; the new `sg_copy_buffer_to_image` region parameters are
+  available for the post-migration re-evaluation.

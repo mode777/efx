@@ -73,9 +73,10 @@ typedef struct {
 
 typedef struct {
     sg_buffer vbuf, ibuf;
-    sg_buffer posed_vbuf; /* F7: dynamic posed vertex buffer (skinned only) */
+    sg_buffer posed_vbuf; /* F7: transient posed vertex buffer (skinned only) */
     int has_posed;
     uint32_t posed_rev;   /* last uploaded pose revision */
+    uint64_t posed_frame; /* frame sequence of the last transient upload */
     int index_count; /* 0 = non-indexed (draw vertex count) */
     int vertex_count;
 } pipe_mesh_surface;
@@ -110,6 +111,13 @@ enum {
 };
 
 typedef struct {
+    sg_image image;
+    sg_buffer buffer;
+    size_t offset;
+    int w, h, bpp;
+} pipe_tex_upload;
+
+typedef struct {
     sg_shader quad_shd;
     sg_pipeline quad_pip[3];
     sg_pipeline bill_pip[3]; /* F11: same shader/layout, depth test/no write */
@@ -139,6 +147,7 @@ typedef struct {
     sg_view shadow_tex;
     sg_image shadow_dummy_img;
     sg_view shadow_dummy_tex;
+    sg_view shadow_dummy_att;
     efx_shadow_fit shadow_fit;
     efx_shadow_bounds *casters;
     int caster_cap, caster_count;
@@ -155,6 +164,16 @@ typedef struct {
     sg_buffer vbuf;
     size_t vbuf_size;       /* bytes; grown on demand (dynamic quad batch) */
     sg_buffer post_vbuf;    /* static fullscreen quad for post passes */
+    /* staged persistent texture uploads: one reusable staging arena plus
+       pending region copies flushed outside passes before playback */
+    sg_buffer stage_buf;
+    size_t stage_size;
+    size_t stage_used;
+    sg_buffer *stage_retired;
+    int stage_retired_n, stage_retired_cap;
+    pipe_tex_upload *uploads;
+    int upload_n, upload_cap;
+    uint64_t frame_seq;     /* increments once per playback call */
     pipe_vertex *scratch;
     int scratch_cap;
     int *run_first, *run_verts; /* per-run first vertex / vertex count */
@@ -168,6 +187,8 @@ typedef struct {
     int depth_remap; /* D3D11/Metal: fold 0..1 depth range into MVP */
     int rt_flip;     /* GL-family: flip y when rendering into RTs (F5a) */
     sg_attachments default_atts; /* invalid id = swapchain (capture only) */
+    sg_swapchain swapchain;      /* acquired once per frame and reused */
+    int swapchain_valid;
     /* view-projection cache: consecutive mesh records usually share the
        camera snapshot, so recompose only when it (or the aspect) changes */
     int pv_valid;
@@ -208,23 +229,32 @@ static int mip_level_count(int w, int h) {
     return count;
 }
 
-/* F6e: 2x2 box-filter the chain on the CPU (deterministic across backends).
- * Level 0 aliases the caller's pixels; levels 1.. fill owned pointers that
- * the caller frees once sg_make_image has copied them. */
+#define PIPE_MAX_MIPMAPS 16
+
+/* F6e: 2x2 box-filter a complete, tightly packed mip chain on the CPU
+ * (deterministic across backends). The packed blob starts with level 0
+ * copied from `rgba`, followed by each level in order. */
+static size_t mip_chain_size(int w, int h, int levels) {
+    size_t total = 0;
+    int cw = w, ch = h;
+    for (int l = 0; l < levels; l++) {
+        total += (size_t)cw * (size_t)ch * 4u;
+        cw = cw > 1 ? cw / 2 : 1;
+        ch = ch > 1 ? ch / 2 : 1;
+    }
+    return total;
+}
+
 static void build_mip_chain(int w, int h, int levels, const uint8_t *rgba,
-                            sg_image_data *data, uint8_t **owned) {
-    data->mip_levels[0].ptr = rgba;
-    data->mip_levels[0].size = (size_t)w * h * 4;
-    const uint8_t *src = rgba;
+                            uint8_t *dst) {
+    size_t off = (size_t)w * (size_t)h * 4u;
+    memcpy(dst, rgba, off);
+    const uint8_t *src = dst;
     int cw = w, ch = h;
     for (int l = 1; l < levels; l++) {
         int nw = cw > 1 ? cw / 2 : 1;
         int nh = ch > 1 ? ch / 2 : 1;
-        uint8_t *dst = malloc((size_t)nw * nh * 4);
-        if (!dst) {
-            owned[l] = NULL;
-            return;
-        }
+        uint8_t *out = dst + off;
         for (int y = 0; y < nh; y++) {
             for (int x = 0; x < nw; x++) {
                 for (int c = 0; c < 4; c++) {
@@ -237,18 +267,57 @@ static void build_mip_chain(int w, int h, int levels, const uint8_t *rgba,
                             cnt++;
                         }
                     }
-                    dst[((size_t)y * nw + x) * 4 + c] =
+                    out[((size_t)y * nw + x) * 4 + c] =
                         (uint8_t)((sum + cnt / 2) / cnt);
                 }
             }
         }
-        data->mip_levels[l].ptr = dst;
-        data->mip_levels[l].size = (size_t)nw * nh * 4;
-        owned[l] = dst;
-        src = dst;
+        src = out;
         cw = nw;
         ch = nh;
+        off += (size_t)nw * (size_t)nh * 4u;
     }
+}
+
+static int stage_retire_add(sg_buffer buf) {
+    if (P.stage_retired_n >= P.stage_retired_cap) {
+        int ncap = P.stage_retired_cap ? P.stage_retired_cap * 2 : 8;
+        sg_buffer *grown =
+            realloc(P.stage_retired, (size_t)ncap * sizeof(*grown));
+        if (!grown) {
+            return 0;
+        }
+        P.stage_retired = grown;
+        P.stage_retired_cap = ncap;
+    }
+    P.stage_retired[P.stage_retired_n++] = buf;
+    return 1;
+}
+
+static void stage_destroy_retired(void) {
+    for (int i = 0; i < P.stage_retired_n; i++) {
+        sg_destroy_buffer(P.stage_retired[i]);
+    }
+    P.stage_retired_n = 0;
+}
+
+/* transient write for a frame-local vertex/instance buffer */
+static void pipe_write_transient(sg_buffer buf, const void *ptr,
+                                 size_t bytes) {
+    if (buf.id == SG_INVALID_ID || !ptr || bytes == 0) {
+        return;
+    }
+    sg_write_buffer_transient(&(sg_write_buffer_desc){
+        .src.data = {.ptr = ptr, .size = bytes},
+        .dst = {.buffer = buf, .offset = 0},
+        .size = bytes,
+    });
+}
+
+static void pipe_clear_texture_uploads(void) {
+    P.upload_n = 0;
+    P.stage_used = 0;
+    stage_destroy_retired();
 }
 
 static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *pixels,
@@ -261,42 +330,39 @@ static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *pixels,
     }
     int indexed = format == EFX_TEX_FORMAT_INDEXED8;
     int bpp = indexed ? 1 : 4;
-    sg_image_data data;
-    memset(&data, 0, sizeof(data));
-    uint8_t *owned[SG_MAX_MIPMAPS];
-    memset(owned, 0, sizeof(owned));
     int levels = 1;
+    const uint8_t *data_ptr = pixels;
+    size_t data_size = pixels ? (size_t)w * (size_t)h * (size_t)bpp : 0;
+    uint8_t *packed = NULL;
     if (!indexed && mipmaps && pixels && (w > 1 || h > 1)) {
         levels = mip_level_count(w, h);
-        if (levels > SG_MAX_MIPMAPS) {
-            levels = SG_MAX_MIPMAPS;
+        if (levels > PIPE_MAX_MIPMAPS) {
+            levels = PIPE_MAX_MIPMAPS;
         }
-        build_mip_chain(w, h, levels, pixels, &data, owned);
-        /* a failed level allocation degrades to the levels built so far */
-        for (int l = 1; l < levels; l++) {
-            if (!owned[l]) {
-                levels = l;
-                break;
-            }
+        size_t total = mip_chain_size(w, h, levels);
+        packed = malloc(total);
+        if (packed) {
+            build_mip_chain(w, h, levels, pixels, packed);
+            data_ptr = packed;
+            data_size = total;
+        } else {
+            levels = 1; /* OOM: degrade to the base level */
         }
-        if (levels < 1) {
-            levels = 1;
-        }
-    } else {
-        data.mip_levels[0].ptr = pixels;
-        data.mip_levels[0].size = (size_t)w * h * (size_t)bpp;
+    }
+    sg_image_usage usage;
+    memset(&usage, 0, sizeof(usage));
+    if (dynamic) {
+        usage.copy_dst = true;
     }
     t->img = sg_make_image(&(sg_image_desc){
         .width = w,
         .height = h,
         .num_mipmaps = levels,
         .pixel_format = indexed ? SG_PIXELFORMAT_R8 : SG_PIXELFORMAT_RGBA8,
-        .usage = {.dynamic_update = dynamic ? true : false},
-        .data = data,
+        .usage = usage,
+        .data = {.ptr = data_ptr, .size = data_size},
     });
-    for (int l = 1; l < levels; l++) {
-        free(owned[l]);
-    }
+    free(packed);
     t->view = sg_make_view(&(sg_view_desc){
         .texture.image = t->img,
     });
@@ -309,7 +375,9 @@ static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *pixels,
     return t;
 }
 
-/* dynamic textures: replace the full mip-0 contents (single level by design) */
+/* dynamic textures replace the full mip-0 contents: stage the bytes in a
+ * transient staging buffer, then copy them into the persistent image at the
+ * frame's upload flush (outside passes, before playback) */
 static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
                                 int format) {
     (void)ud;
@@ -318,12 +386,85 @@ static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
         return;
     }
     int bpp = format == EFX_TEX_FORMAT_INDEXED8 ? 1 : 4;
-    sg_update_image(t->img, &(sg_image_data){
-                                .mip_levels[0] = {.ptr = pixels,
-                                                  .size = (size_t)t->w *
-                                                          (size_t)t->h *
-                                                          (size_t)bpp},
-                            });
+    size_t bytes = (size_t)t->w * (size_t)t->h * (size_t)bpp;
+    if (bytes == 0) {
+        return;
+    }
+    if (P.upload_n >= P.upload_cap) {
+        int ncap = P.upload_cap ? P.upload_cap * 2 : 32;
+        pipe_tex_upload *grown =
+            realloc(P.uploads, (size_t)ncap * sizeof(*grown));
+        if (!grown) {
+            return;
+        }
+        P.uploads = grown;
+        P.upload_cap = ncap;
+    }
+    size_t off = (P.stage_used + 3u) & ~(size_t)3u;
+    size_t need = off + bytes;
+    if (P.stage_buf.id == SG_INVALID_ID || need > P.stage_size) {
+        size_t nsize = P.stage_size ? P.stage_size : 64u * 1024u;
+        while (nsize < bytes) {
+            nsize *= 2;
+        }
+        sg_buffer nb = sg_make_buffer(&(sg_buffer_desc){
+            .size = nsize,
+            .usage = {.staging_buffer = true,
+                      .write_transient = true,
+                      .copy_src = true},
+        });
+        if (nb.id == SG_INVALID_ID) {
+            return;
+        }
+        if (P.stage_buf.id != SG_INVALID_ID &&
+            !stage_retire_add(P.stage_buf)) {
+            sg_destroy_buffer(nb);
+            return;
+        }
+        P.stage_buf = nb;
+        P.stage_size = nsize;
+        P.stage_used = 0;
+        off = 0;
+    }
+    sg_write_buffer_transient(&(sg_write_buffer_desc){
+        .src.data = {.ptr = pixels, .size = bytes},
+        .dst = {.buffer = P.stage_buf, .offset = off},
+        .size = bytes,
+    });
+    P.stage_used = off + bytes;
+    P.uploads[P.upload_n++] = (pipe_tex_upload){
+        .image = t->img,
+        .buffer = P.stage_buf,
+        .offset = off,
+        .w = t->w,
+        .h = t->h,
+        .bpp = bpp,
+    };
+}
+
+/* issue all staged texture copies outside passes, then release any retired
+ * staging buffers and reset the arena for the next frame */
+static void pipe_flush_texture_uploads(void) {
+    for (int i = 0; i < P.upload_n; i++) {
+        const pipe_tex_upload *u = &P.uploads[i];
+        int row = u->w * u->bpp;
+        int slice = row * u->h;
+        sg_copy_buffer_to_image(&(sg_copy_buffer_to_image_desc){
+            .src = {.buffer = u->buffer,
+                    .offset = u->offset,
+                    .bytes_per_row = row,
+                    .bytes_per_slice = slice},
+            .dst = {.image = u->image,
+                    .mip_level = 0,
+                    .x = 0,
+                    .y = 0,
+                    .slice = 0},
+            .size = {.width = u->w, .height = u->h, .num_slices = 1},
+        });
+    }
+    P.upload_n = 0;
+    P.stage_used = 0;
+    stage_destroy_retired();
 }
 
 static void pipe_destroy_texture(void *ud, void *native) {
@@ -424,7 +565,7 @@ static void *pipe_create_mesh(void *ud, const efx_mesh_gpu_surface *surfs,
             d->posed_vbuf = sg_make_buffer(&(sg_buffer_desc){
                 .size = (size_t)surfs[i].vertex_count *
                         sizeof(pipe_mesh_vertex),
-                .usage = {.vertex_buffer = true, .dynamic_update = true},
+                .usage = {.vertex_buffer = true, .write_transient = true},
             });
             d->has_posed = 1;
         }
@@ -736,6 +877,24 @@ void efx_pipeline_install(void) {
     P.shadow_dummy_tex = sg_make_view(&(sg_view_desc){
         .texture.image = P.shadow_dummy_img,
     });
+    P.shadow_dummy_att = sg_make_view(&(sg_view_desc){
+        .depth_stencil_attachment.image = P.shadow_dummy_img,
+    });
+    /* the shadow shader always samples slot 5; give the 1x1 fallback depth
+       image defined content (clear + store) so the validation layer accepts
+       sampling it before any real shadow map exists */
+    if (P.shadow_dummy_att.id != SG_INVALID_ID) {
+        sg_pass_action pa;
+        memset(&pa, 0, sizeof(pa));
+        pa.depth.load_action = SG_LOADACTION_CLEAR;
+        pa.depth.store_action = SG_STOREACTION_STORE;
+        pa.depth.clear_value = 1.0f;
+        sg_begin_pass(&(sg_pass){
+            .action = pa,
+            .attachments = {.depth_stencil = P.shadow_dummy_att},
+        });
+        sg_end_pass();
+    }
     P.shadow_pip = sg_make_pipeline(&(sg_pipeline_desc){
         .shader = P.shadow_shd,
         .primitive_type = SG_PRIMITIVETYPE_TRIANGLES,
@@ -768,12 +927,12 @@ void efx_pipeline_install(void) {
     P.vbuf_size = 256 * 1024;
     P.vbuf = sg_make_buffer(&(sg_buffer_desc){
         .size = P.vbuf_size,
-        .usage = {.vertex_buffer = true, .dynamic_update = true},
+        .usage = {.vertex_buffer = true, .write_transient = true},
     });
     P.inst_vbuf_size = 64 * 1024;
     P.inst_vbuf = sg_make_buffer(&(sg_buffer_desc){
         .size = P.inst_vbuf_size,
-        .usage = {.vertex_buffer = true, .dynamic_update = true},
+        .usage = {.vertex_buffer = true, .write_transient = true},
     });
 
     /* F5b post passes: a static fullscreen quad (triangle strip, top-left
@@ -823,6 +982,14 @@ void efx_pipeline_rebind(void) {
     if (!P.installed) {
         efx_pipeline_install();
         return;
+    }
+    /* resources from the old game are gone: drop pending texture copies
+       before the reset palette schedules any new upload */
+    pipe_clear_texture_uploads();
+    if (P.stage_buf.id != SG_INVALID_ID) {
+        sg_destroy_buffer(P.stage_buf);
+        P.stage_buf = (sg_buffer){0};
+        P.stage_size = 0;
     }
     efx_render_install_sink(&PIPE_SINK);
     uint64_t white = efx_render_white_texture();
@@ -883,9 +1050,15 @@ static void begin_default_pass(const float clear[4]) {
             .attachments = P.default_atts,
         });
     } else {
+        /* sokol_app's acquire must happen once per frame; later default
+           passes in the same frame reuse the acquired swapchain */
+        if (!P.swapchain_valid) {
+            P.swapchain = sglue_swapchain();
+            P.swapchain_valid = 1;
+        }
         sg_begin_pass(&(sg_pass){
             .action = pipe_pass_action(clear),
-            .swapchain = sglue_swapchain(),
+            .swapchain = P.swapchain,
         });
     }
 }
@@ -1063,6 +1236,29 @@ static void mesh_surface_material(const efx_mesh_record *mr, int i,
     maps[4] = mat.alpha_mask;
 }
 
+/* write-transient buffers do not survive into the next frame: upload the
+ * CPU-posed vertex array once per frame (and on pose revision changes)
+ * before the surface is first bound in that frame */
+static int ensure_posed_vertex_buffer(const efx_mesh_record *mr, int surface,
+                                      pipe_mesh_surface *s) {
+    if (!(mr->skinned && s->has_posed)) {
+        return 0;
+    }
+    uint32_t rev = efx_render_mesh_pose_revision(mr->mesh);
+    if (s->posed_frame != P.frame_seq || s->posed_rev != rev) {
+        const float *p = efx_render_mesh_posed(mr->mesh, surface);
+        if (!p) {
+            return 0;
+        }
+        pipe_write_transient(s->posed_vbuf, p,
+                             (size_t)s->vertex_count *
+                                 sizeof(pipe_mesh_vertex));
+        s->posed_rev = rev;
+        s->posed_frame = P.frame_seq;
+    }
+    return 1;
+}
+
 /* draw one mesh surface; `depth_write` selects the pipeline row (0 = test
    only — the transparent replay forces this regardless of the record's
    option) and `*cur_key` carries the applied-pipeline cache across the
@@ -1091,20 +1287,8 @@ static void mesh_record_surface(const efx_mesh_record *mr, pipe_mesh *m, int i,
        white texture (color maps sample (1,1,1,1); the mask samples
        alpha 1, so it never discards). One shared sampler for all. */
     sg_bindings bnd = {0};
-    if (mr->skinned && s->has_posed) {
-        /* F7: push the CPU-posed vertices once per pose revision, then
-           draw the posed buffer instead of the bind-pose buffer */
-        uint32_t rev = efx_render_mesh_pose_revision(mr->mesh);
-        if (rev != s->posed_rev) {
-            const float *p = efx_render_mesh_posed(mr->mesh, i);
-            if (p) {
-                sg_update_buffer(s->posed_vbuf, &(sg_range){
-                    .ptr = p,
-                    .size = (size_t)s->vertex_count *
-                            sizeof(pipe_mesh_vertex)});
-                s->posed_rev = rev;
-            }
-        }
+    /* F7: draw the CPU-posed buffer instead of the bind-pose buffer */
+    if (ensure_posed_vertex_buffer(mr, i, s)) {
         bnd.vertex_buffers[0] = s->posed_vbuf;
     } else {
         bnd.vertex_buffers[0] = s->vbuf;
@@ -1309,18 +1493,7 @@ static void play_mesh_run(const efx_record *records, int start, int count,
         mesh_surface_material(mr, i, &fs, maps);
 
         sg_bindings bnd = {0};
-        if (mr->skinned && s->has_posed) {
-            uint32_t rev = efx_render_mesh_pose_revision(mr->mesh);
-            if (rev != s->posed_rev) {
-                const float *p = efx_render_mesh_posed(mr->mesh, i);
-                if (p) {
-                    sg_update_buffer(s->posed_vbuf, &(sg_range){
-                        .ptr = p,
-                        .size = (size_t)s->vertex_count *
-                                sizeof(pipe_mesh_vertex)});
-                    s->posed_rev = rev;
-                }
-            }
+        if (ensure_posed_vertex_buffer(mr, i, s)) {
             bnd.vertex_buffers[0] = s->posed_vbuf;
         } else {
             bnd.vertex_buffers[0] = s->vbuf;
@@ -1510,18 +1683,7 @@ static void shadow_play(const efx_record *records, int count) {
             efx_render_mesh_surface_material(mr->mesh, s, &mat);
 
             sg_bindings bnd = {0};
-            if (mr->skinned && surf->has_posed) {
-                uint32_t rev = efx_render_mesh_pose_revision(mr->mesh);
-                if (rev != surf->posed_rev) {
-                    const float *p = efx_render_mesh_posed(mr->mesh, s);
-                    if (p) {
-                        sg_update_buffer(surf->posed_vbuf, &(sg_range){
-                            .ptr = p,
-                            .size = (size_t)surf->vertex_count *
-                                    sizeof(pipe_mesh_vertex)});
-                        surf->posed_rev = rev;
-                    }
-                }
+            if (ensure_posed_vertex_buffer(mr, s, surf)) {
                 bnd.vertex_buffers[0] = surf->posed_vbuf;
             } else {
                 bnd.vertex_buffers[0] = surf->vbuf;
@@ -2150,11 +2312,11 @@ static void upload_vertices(int vcount) {
         sg_destroy_buffer(P.vbuf);
         P.vbuf = sg_make_buffer(&(sg_buffer_desc){
             .size = size,
-            .usage = {.vertex_buffer = true, .dynamic_update = true},
+            .usage = {.vertex_buffer = true, .write_transient = true},
         });
         P.vbuf_size = size;
     }
-    sg_update_buffer(P.vbuf, &(sg_range){.ptr = P.scratch, .size = bytes});
+    pipe_write_transient(P.vbuf, P.scratch, bytes);
 }
 
 /* grow one int array to hold at least `need` entries */
@@ -2190,12 +2352,11 @@ static void upload_instances(int count) {
         sg_destroy_buffer(P.inst_vbuf);
         P.inst_vbuf = sg_make_buffer(&(sg_buffer_desc){
             .size = size,
-            .usage = {.vertex_buffer = true, .dynamic_update = true},
+            .usage = {.vertex_buffer = true, .write_transient = true},
         });
         P.inst_vbuf_size = size;
     }
-    sg_update_buffer(P.inst_vbuf,
-                     &(sg_range){.ptr = P.inst_scratch, .size = bytes});
+    pipe_write_transient(P.inst_vbuf, P.inst_scratch, bytes);
 }
 
 /* pre-emit all mesh-run instances once per frame, mirroring the quad batch:
@@ -2544,6 +2705,12 @@ void efx_pipeline_play(void) {
     if (!P.installed) {
         return;
     }
+    P.frame_seq++;
+    P.swapchain_valid = 0;
+    /* coalesce palette changes and pending texture updates into one staging
+       upload per dirty texture before any pass opens */
+    efx_render_palette_sync();
+    pipe_flush_texture_uploads();
     int count = 0;
     const efx_record *records = efx_render_records(&count);
     int run_count = 0;
@@ -2647,7 +2814,6 @@ void efx_pipeline_play(void) {
        when shadows are disabled, no lit mesh exists, or nothing casts */
     shadow_play(records, count);
 
-    efx_render_palette_sync(); /* coalesce setPalette changes into one upload */
     play_records(records, count, runs, run_count, run_first, run_verts, bruns,
                  brun_count, P.brun_first, P.brun_verts, mruns, mrun_count,
                  boff, bcnt, use_post, scene_w, scene_h, vw, vh,
@@ -2682,6 +2848,8 @@ void efx_pipeline_shutdown(void) {
     if (P.shadow_img.id != SG_INVALID_ID) sg_destroy_image(P.shadow_img);
     if (P.shadow_dummy_tex.id != SG_INVALID_ID)
         sg_destroy_view(P.shadow_dummy_tex);
+    if (P.shadow_dummy_att.id != SG_INVALID_ID)
+        sg_destroy_view(P.shadow_dummy_att);
     if (P.shadow_dummy_img.id != SG_INVALID_ID)
         sg_destroy_image(P.shadow_dummy_img);
     free(P.casters);
@@ -2696,6 +2864,12 @@ void efx_pipeline_shutdown(void) {
             }
         }
     }
+    pipe_clear_texture_uploads();
+    if (P.stage_buf.id != SG_INVALID_ID) {
+        sg_destroy_buffer(P.stage_buf);
+    }
+    free(P.stage_retired);
+    free(P.uploads);
     sg_destroy_buffer(P.vbuf);
     sg_destroy_buffer(P.post_vbuf);
     sg_destroy_buffer(P.inst_vbuf);
