@@ -39,7 +39,7 @@
 
 - [x] 6.1 Build native headless (`-DEFX_HEADLESS=ON`) and run the full `ctest` suite including the new unit tests; build Emscripten and run its `ctest`/web harness checks including the indexed texture/palette scenario and web golden comparison.
 - [x] 6.2 Commit and push the branch, run `python3 tools/verify_remote.py all <branch>` per `AGENTS.md`, and resolve any native/web golden or smoke failures before dispatching the gate.
-- [ ] 6.3 Dispatch the four-target GitHub Actions gate (`gh workflow run ci.yml --ref <branch>`) and confirm Linux, Windows, macOS, and web jobs plus the docs job pass.
+- [x] 6.3 Dispatch the four-target GitHub Actions gate (`gh workflow run ci.yml --ref <branch>`) and confirm Linux, Windows, macOS, and web jobs plus the docs job pass.
 
 ## Workflow follow-up
 
