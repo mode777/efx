@@ -55,6 +55,7 @@ static void apply_default_state(void) {
     R.blend = EFX_BLEND_ALPHA;
     R.clip_active = 0;
     R.viewport3d_active = 0; /* persistent layout state, reset on game swap */
+    palette_reset_defaults(); /* palette table resets on game swap */
 }
 
 void ensure_state(void) {
@@ -695,7 +696,8 @@ static uint32_t pack_rgba(const float c[4]) {
 int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
                     const float color[4], float rotation_deg, float scale,
                     const float src_rect[4], int has_src,
-                    float origin_x, float origin_y, int blend_override) {
+                    float origin_x, float origin_y, int blend_override,
+                    int palette) {
     ensure_state();
     float fw = 0, fh = 0;
     efx_affine view;
@@ -754,6 +756,7 @@ int efx_render_quad(float x, float y, float w, float h, uint64_t texture,
     }
     color_or_white(q->color, color);
     q->blend = (uint8_t)(blend_override < 0 ? R.blend : blend_override);
+    q->palette = (uint8_t)((palette < 0 || palette > 255) ? 0 : palette);
     return record_push(&rec);
 }
 
@@ -969,12 +972,16 @@ const efx_draw_run *efx_render_runs(int *count) {
         }
         uint64_t texture = is_quad ? r->u.quad.texture : r->u.triangles.texture;
         uint8_t blend = is_quad ? r->u.quad.blend : r->u.triangles.blend;
+        int indexed = efx_render_texture_format(texture) ==
+                      EFX_TEX_FORMAT_INDEXED8;
+        uint8_t palette = (indexed && is_quad) ? r->u.quad.palette : 0;
         int cx = is_quad ? r->u.quad.clip_x : r->u.triangles.clip_x;
         int cy = is_quad ? r->u.quad.clip_y : r->u.triangles.clip_y;
         int cw = is_quad ? r->u.quad.clip_w : r->u.triangles.clip_w;
         int ch = is_quad ? r->u.quad.clip_h : r->u.triangles.clip_h;
         if (n > 0 && runs[n - 1].texture == texture &&
             runs[n - 1].blend == blend &&
+            runs[n - 1].palette == palette &&
             runs[n - 1].clip_x == cx && runs[n - 1].clip_y == cy &&
             runs[n - 1].clip_w == cw && runs[n - 1].clip_h == ch &&
             runs[n - 1].start + runs[n - 1].count == i) {
@@ -991,6 +998,7 @@ const efx_draw_run *efx_render_runs(int *count) {
             runs[n].count = 1;
             runs[n].texture = texture;
             runs[n].blend = blend;
+            runs[n].palette = palette;
             runs[n].clip_x = cx;
             runs[n].clip_y = cy;
             runs[n].clip_w = cw;
@@ -1016,9 +1024,13 @@ const efx_billboard_run *efx_render_billboard_runs(int *count) {
         if (r->type != EFX_RECORD_BILLBOARD) {
             continue;
         }
+        int indexed = efx_render_texture_format(r->u.billboard.texture) ==
+                      EFX_TEX_FORMAT_INDEXED8;
+        uint8_t palette = indexed ? r->u.billboard.palette : 0;
         if (n > 0 && runs[n - 1].texture == r->u.billboard.texture &&
             runs[n - 1].blend == r->u.billboard.blend &&
             runs[n - 1].depth_test == r->u.billboard.depth_test &&
+            runs[n - 1].palette == palette &&
             memcmp(&R.records[runs[n - 1].start].u.billboard.viewport,
                    &r->u.billboard.viewport,
                    sizeof(r->u.billboard.viewport)) == 0 &&
@@ -1037,6 +1049,7 @@ const efx_billboard_run *efx_render_billboard_runs(int *count) {
             runs[n].texture = r->u.billboard.texture;
             runs[n].blend = r->u.billboard.blend;
             runs[n].depth_test = r->u.billboard.depth_test;
+            runs[n].palette = palette;
             n++;
         }
     }

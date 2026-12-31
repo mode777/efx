@@ -34,18 +34,22 @@
 static int g_seq_wrap[GLTF_SEQ_MAX];
 static int g_seq_filter[GLTF_SEQ_MAX];
 static int g_seq_mipmaps[GLTF_SEQ_MAX];
+static int g_seq_format[GLTF_SEQ_MAX];
 static int g_seq_n;
 
 static void *mock_create(void *ud, int w, int h, const uint8_t *rgba,
-                         int wrap, int filter, int mipmaps, int dynamic) {
+                         int wrap, int filter, int mipmaps, int dynamic,
+                         int format) {
     (void)ud; (void)rgba; (void)dynamic;
     if (g_seq_n < GLTF_SEQ_MAX) {
         g_seq_wrap[g_seq_n] = wrap;
         g_seq_filter[g_seq_n] = filter;
         g_seq_mipmaps[g_seq_n] = mipmaps;
+        g_seq_format[g_seq_n] = format;
     }
     g_seq_n++;
-    return malloc((size_t)(w * h * 4 > 0 ? w * h * 4 : 1));
+    size_t bpp = format == EFX_TEX_FORMAT_INDEXED8 ? 1u : 4u;
+    return malloc((size_t)(w * h > 0 ? (size_t)w * h * bpp : 1));
 }
 
 static void mock_destroy(void *ud, void *native) {
@@ -53,8 +57,9 @@ static void mock_destroy(void *ud, void *native) {
     free(native);
 }
 
-static void mock_update(void *ud, void *native, const uint8_t *rgba) {
-    (void)ud; (void)native; (void)rgba;
+static void mock_update(void *ud, void *native, const uint8_t *rgba,
+                        int format) {
+    (void)ud; (void)native; (void)rgba; (void)format;
 }
 
 static const efx_render_sink g_sink = {
@@ -2207,6 +2212,233 @@ static int sprites_js(void) {
     return 0;
 }
 
+static int indexed_image_js(void) {
+    const char *code =
+        "function kind(fn) { try { fn(); } catch (e) {"
+        "  if (e instanceof TypeError) return 'TypeError';"
+        "  if (e instanceof RangeError) return 'RangeError';"
+        "  return 'Error'; } return 'none'; }"
+        "var img = efx.graphics.createImageData(2, 2,"
+        "  new Uint8Array([0, 1, 2, 3]), { format: 'indexed8' });"
+        "if (img.width !== 2 || img.height !== 2) throw new Error('dims');"
+        "var tex = efx.graphics.createTexture(img);"
+        "if (tex.width !== 2 || tex.height !== 2) throw new Error('tex dims');"
+        "if (kind(function () {"
+        "  efx.graphics.createTexture(img, { filter: 'linear' });"
+        "}) !== 'TypeError') throw new Error('linear indexed accepted');"
+        "if (kind(function () {"
+        "  efx.graphics.createTexture(img, { mipmaps: true });"
+        "}) !== 'TypeError') throw new Error('mipmapped indexed accepted');"
+        "var dyn = efx.graphics.createTexture(img, { dynamic: true });"
+        "dyn.update(efx.graphics.createImageData(2, 2,"
+        "  new Uint8Array([3, 2, 1, 0]), { format: 'indexed8' }));"
+        "if (kind(function () {"
+        "  dyn.update(efx.graphics.createImageData(2, 2, new Uint8Array(16)));"
+        "}) !== 'TypeError') throw new Error('rgba8 update accepted');"
+        "if (kind(function () {"
+        "  efx.graphics.createImageData(2, 2, new Uint8Array(3),"
+        "    { format: 'indexed8' });"
+        "}) !== 'RangeError') throw new Error('indexed length');"
+        "if (kind(function () {"
+        "  efx.graphics.createImageData(2, 2, new Uint8Array(16),"
+        "    { format: 'rgb565' });"
+        "}) !== 'RangeError') throw new Error('bad format');"
+        "dyn.destroy(); tex.destroy(); img.destroy();";
+    g_seq_n = 0;
+    REQUIRE(!ok_js(code), "indexed image js");
+    int ok = g_seq_n == 2 &&
+             g_seq_format[0] == EFX_TEX_FORMAT_INDEXED8 &&
+             g_seq_filter[0] == EFX_FILTER_NEAREST &&
+             g_seq_mipmaps[0] == 0 &&
+             g_seq_format[1] == EFX_TEX_FORMAT_INDEXED8 &&
+             g_seq_filter[1] == EFX_FILTER_NEAREST;
+    end_js();
+    return ok ? 0 : fail("indexed texture format/filter propagation");
+}
+
+static int palette_js(void) {
+    const char *code =
+        T_HELPER
+        "var colors = [];"
+        "for (var i = 0; i < 256; i++) {"
+        "  colors.push([i / 255, (255 - i) / 255, 0.5, 1]);"
+        "}"
+        "var colors3 = colors.map(function (c) { return [c[0], c[1], c[2]]; });"
+        "efx.graphics.setPalette(2, colors);"
+        "efx.graphics.setPalette(3, colors3);"
+        "if (efx.setPalette !== undefined) throw new Error('root alias');"
+        "t(function () { efx.graphics.setPalette(-1, colors); }, RangeError);"
+        "t(function () { efx.graphics.setPalette(256, colors); }, RangeError);"
+        "t(function () { efx.graphics.setPalette(1.5, colors); }, RangeError);"
+        "t(function () { efx.graphics.setPalette('1', colors); }, TypeError);"
+        "t(function () { efx.graphics.setPalette(1, 'x'); }, TypeError);"
+        "t(function () { efx.graphics.setPalette(1, colors.slice(0, 255)); }, RangeError);"
+        "var bad = colors.slice(); bad[0] = [1, 2];"
+        "t(function () { efx.graphics.setPalette(2, bad); }, RangeError);";
+    REQUIRE(!ok_js(code), "palette js");
+    const uint8_t *p = efx_render_palette_data();
+    /* row 0 stayed at the default grayscale ramp */
+    REQUIRE(p[0] == 0 && p[3] == 255 && p[200 * 4] == 200,
+            "default row changed");
+    /* row 2 was written and the failed setPalette left it intact */
+    const uint8_t *r2 = p + (size_t)2 * 256 * 4;
+    REQUIRE(r2[0] == 0 && r2[1] == 255 && r2[2] == 128 && r2[3] == 255 &&
+                r2[4] == 1 && r2[5] == 254,
+            "palette row 2 values");
+    /* 3-component colors are opaque */
+    const uint8_t *r3 = p + (size_t)3 * 256 * 4;
+    REQUIRE(r3[3] == 255 && r3[0] == 0 && r3[1] == 255, "3-component alpha");
+    end_js();
+    return 0;
+}
+
+static int palette_draw_js(void) {
+    const char *code =
+        T_HELPER
+        "var img = efx.graphics.createImageData(2, 2,"
+        "  new Uint8Array([0, 1, 2, 3]), { format: 'indexed8' });"
+        "var tex = efx.graphics.createTexture(img);"
+        "efx.graphics.drawQuad(tex, 0, 0, { palette: 7 });"
+        "efx.graphics.drawSprites(tex, [{ x: 0, y: 0, size: [2, 2] }],"
+        "  { palette: 8 });"
+        "efx.graphics.drawBillboard(tex, [0, 0, 3], { palette: 9 });"
+        "var ps = efx.graphics.createParticleSystem(tex, 4, 1, { palette: 4 });"
+        "ps.emit(1); efx.graphics.drawParticles(ps);"
+        "ps.set({ palette: 5 }); efx.graphics.drawParticles(ps);"
+        "efx.graphics.drawQuad(tex, 0, 0);"
+        "t(function () { efx.graphics.drawQuad(tex, 0, 0, { palette: 1.5 }); }, RangeError);"
+        "t(function () { efx.graphics.drawQuad(tex, 0, 0, { palette: 'x' }); }, TypeError);"
+        "t(function () {"
+        "  efx.graphics.drawSprites(tex, [{ x: 0, y: 0 }], { palette: 256 });"
+        "}, RangeError);"
+        "t(function () {"
+        "  efx.graphics.drawBillboard(tex, [0, 0, 0], { palette: -1 });"
+        "}, RangeError);"
+        "t(function () { ps.set({ palette: 300 }); }, RangeError);"
+        "efx.graphics.drawParticles(ps);"
+        "ps.destroy(); tex.destroy(); img.destroy();";
+    REQUIRE(!ok_js(code), "palette draw js");
+    REQUIRE(rec_count() == 7, "palette draw record count");
+    const efx_record *r = efx_render_records(NULL);
+    REQUIRE(r[0].type == EFX_RECORD_QUAD && r[0].u.quad.palette == 7,
+            "drawQuad palette");
+    REQUIRE(r[1].type == EFX_RECORD_QUAD && r[1].u.quad.palette == 8,
+            "drawSprites palette");
+    REQUIRE(r[2].type == EFX_RECORD_BILLBOARD &&
+                r[2].u.billboard.palette == 9, "drawBillboard palette");
+    REQUIRE(r[3].type == EFX_RECORD_PARTICLES &&
+                r[3].u.particles.palette == 4, "particle palette snapshot");
+    REQUIRE(r[4].type == EFX_RECORD_PARTICLES &&
+                r[4].u.particles.palette == 5, "particle palette set");
+    REQUIRE(r[5].type == EFX_RECORD_QUAD && r[5].u.quad.palette == 0,
+            "drawQuad default palette");
+    REQUIRE(r[6].type == EFX_RECORD_PARTICLES &&
+                r[6].u.particles.palette == 5,
+            "failed particle set mutated palette");
+    end_js();
+    return 0;
+}
+
+static int indexed_material_js(void) {
+    const char *code =
+        T_HELPER
+        "var idx = efx.graphics.createImageData(2, 2,"
+        "  new Uint8Array([0, 1, 2, 3]), { format: 'indexed8' });"
+        "var itex = efx.graphics.createTexture(idx);"
+        "var rgb = efx.graphics.createTexture("
+        "  efx.graphics.createImageData(2, 2, new Uint8Array(16)));"
+        "var surf = { positions: [0,0,0, 1,0,0, 0,1,0], indices: [0,1,2] };"
+        "t(function () {"
+        "  efx.graphics.createMeshData([surf],"
+        "    [{ diffuse: { color: [1,1,1,1], map: itex } }]);"
+        "}, TypeError);"
+        "t(function () {"
+        "  efx.graphics.createMeshData([surf], [{ alphaMask: itex }]);"
+        "}, TypeError);"
+        "var md = efx.graphics.createMeshData([surf],"
+        "  [{ diffuse: { color: [1,1,1,1], map: rgb } }]);"
+        "var mesh = efx.graphics.createMesh(md);"
+        "t(function () {"
+        "  mesh.setSurfaceMaterial(0,"
+        "    { diffuse: { color: [1,1,1,1], map: itex } });"
+        "}, TypeError);"
+        "t(function () {"
+        "  mesh.setSurfaceMaterial(0, { alphaMask: itex });"
+        "}, TypeError);"
+        "mesh.setSurfaceMaterial(0,"
+        "  { diffuse: { color: [1,1,1,1], map: rgb } });"
+        "mesh.destroy(); md.destroy(); rgb.destroy(); itex.destroy();"
+        "idx.destroy();";
+    REQUIRE(!ok_js(code), "indexed material map rejection");
+    end_js();
+    return 0;
+}
+
+static int indexed_png_js(void) {
+    efx_render_install_sink(&g_sink);
+    efx_render_reset_state();
+    efx_render_set_viewport(1024, 600);
+    efx_render_begin_frame();
+    g_rt = efx_runtime_new(NULL, 0);
+    if (!g_rt) return fail("runtime");
+    int err = EFX_RESOURCE_OK;
+    efx_resource *res = efx_resource_open(EFX_RES_FIXTURES, &err);
+    REQUIRE(res, "open fixtures");
+    efx_runtime_set_resource(g_rt, res);
+    const char *code =
+        "function kind(fn) { try { fn(); } catch (e) {"
+        "  if (e instanceof TypeError) return 'TypeError';"
+        "  if (e instanceof RangeError) return 'RangeError';"
+        "  if (e instanceof Error) return 'Error'; return 'other'; }"
+        "  return 'none'; }"
+        "var res = efx.graphics.loadIndexedImage('indexed.png');"
+        "if (res.image.width !== 5 || res.image.height !== 5)"
+        "  throw new Error('indexed dims');"
+        "if (res.palette.length !== 256) throw new Error('palette length');"
+        "if (Math.abs(res.palette[0][0] - 1) > 1e-6 ||"
+        "    res.palette[0][1] !== 0 || res.palette[0][3] !== 1)"
+        "  throw new Error('palette entry 0');"
+        "if (Math.abs(res.palette[1][1] - 1) > 1e-6 ||"
+        "    Math.abs(res.palette[1][3] - 128 / 255) > 1e-5)"
+        "  throw new Error('palette trns');"
+        "if (res.palette[6][3] !== 0) throw new Error('unused palette alpha');"
+        "efx.graphics.setPalette(0, res.palette);"
+        "var tex = efx.graphics.createTexture(res.image);"
+        "if (tex.width !== 5 || tex.height !== 5) throw new Error('tex dims');"
+        "efx.graphics.drawQuad(tex, 0, 0, { palette: 0 });"
+        "if (kind(function () { efx.graphics.loadIndexedImage('test_rgba.png'); })"
+        "    !== 'Error') throw new Error('rgba png accepted');"
+        "if (kind(function () { efx.graphics.loadIndexedImage('indexed_interlaced.png'); })"
+        "    !== 'Error') throw new Error('interlaced accepted');"
+        "if (kind(function () { efx.graphics.loadIndexedImage('indexed_4bit.png'); })"
+        "    !== 'Error') throw new Error('4-bit accepted');"
+        "if (kind(function () { efx.graphics.loadIndexedImage('indexed_truncated.png'); })"
+        "    !== 'Error') throw new Error('truncated accepted');"
+        "if (kind(function () { efx.graphics.loadIndexedImage('missing.png'); })"
+        "    !== 'Error') throw new Error('missing not Error');"
+        "if (kind(function () { efx.graphics.loadIndexedImage(5); })"
+        "    !== 'TypeError') throw new Error('bad path not TypeError');"
+        "tex.destroy(); res.image.destroy();";
+    int rc = efx_runtime_eval_string(g_rt, "test", code);
+    int ok = rc == 0 && rec_count() == 1;
+    if (ok) {
+        const efx_record *r = efx_render_records(NULL);
+        ok = r[0].type == EFX_RECORD_QUAD &&
+             efx_render_texture_format(r[0].u.quad.texture) ==
+                 EFX_TEX_FORMAT_INDEXED8;
+        const uint8_t *p = efx_render_palette_data();
+        ok = ok && p[0] == 255 && p[1] == 0 && p[3] == 255 &&
+             p[4] == 0 && p[5] == 255 && p[7] == 128 &&
+             p[6 * 4 + 3] == 0;
+    }
+    efx_runtime_destroy(g_rt);
+    g_rt = NULL;
+    efx_render_end_frame();
+    efx_render_shutdown();
+    efx_resource_close(res);
+    return ok ? 0 : fail("indexed png js");
+}
+
 /* F12: the efx.physics surface — world config, bodies, contacts, character,
  * queries, validation, and destroy/use-after-destroy safety */
 static int physics_js(void) {
@@ -2442,13 +2674,13 @@ static int graphics_ns_js(void) {
         "  'drawParticles', 'drawCircle', 'drawPolygon', 'drawQuad', 'drawRect',"
         "  'drawLine', 'drawSprites', 'drawText',"
         "  'endRenderTarget', 'loadAnimationLibrary', 'loadFontData',"
-        "  'loadGltf', 'loadImage', 'loadMeshData',"
+        "  'loadGltf', 'loadImage', 'loadIndexedImage', 'loadMeshData',"
         "  'makeCapsule', 'makeCube', 'makeHeightfield', 'makePlane',"
         "  'makeSphere',"
         "  'screenRay',"
         "  'setAmbientLight', 'setBlendMode', 'setCamera2D', 'setCamera3D',"
         "  'setClearColor', 'setClipRect', 'setDirectionalLight', 'setFog',"
-        "  'setLight', 'setPostEffects', 'setRenderScale', 'setShadows',"
+        "  'setLight', 'setPalette', 'setPostEffects', 'setRenderScale', 'setShadows',"
         "  'setViewport3D'];"
         "for (var i = 0; i < names.length; i++) {"
         "  if (typeof g[names[i]] !== 'function')"
@@ -2966,6 +3198,11 @@ static const efx_test_case cases[] = {
     EFX_CASE(billboard_js),
     EFX_CASE(particles_js),
     EFX_CASE(sprites_js),
+    EFX_CASE(indexed_image_js),
+    EFX_CASE(palette_js),
+    EFX_CASE(palette_draw_js),
+    EFX_CASE(indexed_material_js),
+    EFX_CASE(indexed_png_js),
     EFX_CASE(physics_js),
     EFX_CASE(audio_js),
     EFX_CASE(noise_js),

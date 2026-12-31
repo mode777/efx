@@ -129,6 +129,15 @@ Plane orientation normal for `facing: 'plane'` (default `[0, 1, 0]`).
 
 ***
 
+### palette?
+
+> `optional` **palette?**: `number`
+
+Palette row `0..255` used for every particle quad when drawing an
+indexed texture (default `0`); ignored for RGBA8 textures.
+
+***
+
 ### position?
 
 > `optional` **position?**: [`Vec3`](../type-aliases/Vec3.md) \| [`Vec2`](../type-aliases/Vec2.md)

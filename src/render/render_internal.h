@@ -31,6 +31,7 @@ typedef struct {
     int release_pending; /* F4b: destroy() called while retained */
     uint32_t gen;
     int w, h;
+    int format;       /* EFX_TEX_FORMAT_* (immutable) */
     int wrap, filter; /* F6b sampler (immutable creation state) */
     int mipmaps;      /* F6e: build + use a mip chain (immutable) */
     int dynamic;      /* streaming-update opt-in (immutable) */
@@ -139,6 +140,9 @@ typedef struct {
     ps_slot *ps;              /* F11 particle systems */
     int ps_count, ps_cap;
     uint64_t white_handle;
+    uint8_t palette[EFX_PALETTE_BYTES]; /* fixed 256x256 palette atlas (CPU) */
+    int palette_dirty;
+    uint64_t palette_handle; /* hidden engine-owned atlas texture */
     efx_record *records;
     int record_count, record_cap;
     size_t budget_used;              /* record + shape-vertex bytes */
@@ -277,6 +281,7 @@ static inline ps_slot *ps_get(uint64_t h) {
 /* ------------------------------------------- cross-fragment declarations */
 
 void ensure_state(void);
+void palette_reset_defaults(void);
 void post_reset(void);
 void post_clear(void);
 int post_scene_size(int surface);

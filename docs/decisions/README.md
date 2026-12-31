@@ -100,6 +100,7 @@ directory holds only what stays true after a change is archived.
 | [0082](0082-2d-clip-rect.md) | Accepted | The 2D clip is one frame-space (`setClipRect(rect \| null)`) single-slot scissor: camera-independent, 2D-only, snapshot into each record at record time with the CPU pixel-center rule, GL render-target y-flip mirrored into the scissor, no nesting or resource, and F18's 3D viewport remains a separate state slot |
 | [0083](0083-3d-viewport.md) | Accepted | The 3D viewport is one persistent frame-space (`setViewport3D(rect \| null)`) rect: mapped to the surface with a surface-derived aspect, applied as a true viewport + scissor to all 3D scene draws, snapshot per 3D record, full-surface clear with shared depth, viewport-aware culling/shadows/screenRay, and independent of the 2D clip |
 | [0084](0084-high-dpi-windowed-surfaces.md) | Accepted | Windowed runs request Sokol's high-DPI framebuffer (`d.high_dpi = true`) so `sapp_width/height`, `sapp_dpi_scale`, `efx.window`, and the web canvas backing match the device pixel ratio; fixed 640x480 capture runs keep `high_dpi = false` so goldens and readback dimensions are unchanged |
+| [0085](0085-paletted-sprites.md) | Accepted | Paletted sprites use `indexed8`/R8 textures (nearest-only, no mipmaps), a fixed 256×256 RGBA8 palette table with a dark grayscale default, per-draw palette rows as a uniform with palette-aware run batching, a separate canned indexed quad shader program, and a miniz-based indexed PNG decoder exposed as `loadIndexedImage` |
 
 ## Adding a decision
 

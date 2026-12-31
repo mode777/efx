@@ -52,6 +52,7 @@ static void wire_particle_config(const float *w, uint64_t texture,
     }
     for (int i = 0; i < 3; i++) c->normal[i] = w[343 + i];
     c->insert_mode = (int)w[346];
+    c->palette = (int)w[347];
 }
 
 
@@ -380,8 +381,8 @@ JSValue efx_js_drawBillboard(JSContext *ctx, JSValueConst this_val, int argc,
         opts = argv[2];
         static const char *known[] = {"size",     "color",     "sourceRect",
                                       "rotation", "facing",  "depthTest", "normal",
-                                      "blend"};
-        if (efx_api_check_known_fields(ctx, opts, known, 8, "drawBillboard") != 0) {
+                                      "blend",    "palette"};
+        if (efx_api_check_known_fields(ctx, opts, known, 9, "drawBillboard") != 0) {
             return JS_EXCEPTION;
         }
     }
@@ -393,6 +394,7 @@ JSValue efx_js_drawBillboard(JSContext *ctx, JSValueConst this_val, int argc,
     int facing = EFX_FACING_VIEW;
     int depth_test = 1;
     int blend = EFX_BLEND_INHERIT;
+    int palette = 0;
     float src[4] = {0, 0, 0, 0};
     int has_src = 0;
 
@@ -462,13 +464,22 @@ JSValue efx_js_drawBillboard(JSContext *ctx, JSValueConst this_val, int argc,
     }
     JS_FreeValue(ctx, bv);
 
+    JSValue pv = JS_GetPropertyStr(ctx, opts, "palette");
+    if (!JS_IsUndefined(pv)) {
+        if (efx_api_read_palette(ctx, pv, &palette) != 0) {
+            JS_FreeValue(ctx, pv);
+            return JS_EXCEPTION;
+        }
+    }
+    JS_FreeValue(ctx, pv);
+
     /* degenerate size: nothing recorded, nothing thrown */
     if (degenerate) {
         return JS_UNDEFINED;
     }
 
     int rc = efx_render_billboard(tex, pos, w, h, color, rotation, facing, normal,
-                                  depth_test, src, has_src, blend);
+                                  depth_test, src, has_src, blend, palette);
     if (rc == EFX_RENDER_ERR_HANDLE) {
         return efx_api_type_error(ctx, "expected a live Texture or RenderTarget");
     }
@@ -652,12 +663,13 @@ JSValue efx_js_drawSprites(JSContext *ctx, JSValueConst this_val, int argc,
         return efx_api_type_error(ctx, "sprites must be an array");
     }
     int blend = EFX_BLEND_INHERIT;
+    int palette = 0;
     if (argc >= 3 && !JS_IsUndefined(argv[2])) {
         if (!JS_IsObject(argv[2]) || JS_IsArray(argv[2])) {
             return efx_api_type_error(ctx, "drawSprites options must be an object");
         }
-        static const char *known[] = {"blend"};
-        if (efx_api_check_known_fields(ctx, argv[2], known, 1, "drawSprites") != 0) {
+        static const char *known[] = {"blend", "palette"};
+        if (efx_api_check_known_fields(ctx, argv[2], known, 2, "drawSprites") != 0) {
             return JS_EXCEPTION;
         }
         JSValue bv = JS_GetPropertyStr(ctx, argv[2], "blend");
@@ -668,6 +680,14 @@ JSValue efx_js_drawSprites(JSContext *ctx, JSValueConst this_val, int argc,
             }
         }
         JS_FreeValue(ctx, bv);
+        JSValue pv = JS_GetPropertyStr(ctx, argv[2], "palette");
+        if (!JS_IsUndefined(pv)) {
+            if (efx_api_read_palette(ctx, pv, &palette) != 0) {
+                JS_FreeValue(ctx, pv);
+                return JS_EXCEPTION;
+            }
+        }
+        JS_FreeValue(ctx, pv);
     }
     JSValue lv = JS_GetPropertyStr(ctx, argv[1], "length");
     int32_t n = 0;
@@ -696,7 +716,7 @@ JSValue efx_js_drawSprites(JSContext *ctx, JSValueConst this_val, int argc,
         float oy = s->has_origin ? s->origin[1] : s->h * 0.5f;
         int rc = efx_render_quad(s->x, s->y, s->w, s->h, tex, s->color,
                                  s->rotation, s->scale, s->src, s->has_src, ox,
-                                 oy, blend);
+                                 oy, blend, palette);
         if (rc == EFX_RENDER_ERR_BUDGET) {
             free(items);
             return efx_api_range_error(ctx, "display list budget exceeded");

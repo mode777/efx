@@ -138,6 +138,64 @@ static int image_jpeg(void) {
     return ok ? 0 : fail("jpeg size/opaque alpha");
 }
 
+static int image_indexed_png(void) {
+    int err = EFX_RESOURCE_OK;
+    efx_resource *r = efx_resource_open(EFX_RES_FIXTURES, &err);
+    if (!r) return fail("open fixtures dir");
+    size_t size = 0;
+    uint8_t *buf = efx_resource_read(r, "indexed.png", &size, &err);
+    if (!buf) { efx_resource_close(r); return fail("read indexed.png"); }
+    int ierr = EFX_IMAGE_OK;
+    efx_indexed_image *img = efx_image_decode_indexed(buf, size, &ierr);
+    efx_resource_free(buf);
+    if (!img || ierr != EFX_IMAGE_OK) {
+        efx_resource_close(r);
+        return fail("decode indexed png");
+    }
+    static const uint8_t expect[25] = {
+        0, 1, 2, 3, 4,
+        5, 4, 3, 2, 1,
+        1, 1, 1, 1, 1,
+        2, 3, 4, 5, 0,
+        3, 0, 5, 2, 4,
+    };
+    int ok = (img->width == 5 && img->height == 5 &&
+              memcmp(img->indices, expect, sizeof(expect)) == 0);
+    /* PLTE colors, tRNS alpha, duplicate palette entry preserved by index,
+       and unused entries transparent black */
+    if (ok) {
+        static const uint8_t pal_expect[] = {
+            255, 0, 0, 255,
+            0, 255, 0, 128,
+            0, 0, 255, 64,
+            255, 0, 0, 255,
+            255, 255, 255, 255,
+            0, 0, 0, 255,
+            0, 0, 0, 0,
+        };
+        if (memcmp(img->palette, pal_expect, sizeof(pal_expect)) != 0)
+            ok = 0;
+        if (img->palette[255 * 4 + 3] != 0) ok = 0;
+    }
+    efx_indexed_image_free(img);
+    /* reject non-indexed, interlaced, sub-byte, and truncated PNGs */
+    const char *bad[] = {"test_rgba.png", "corrupt.png",
+                         "indexed_interlaced.png", "indexed_4bit.png",
+                         "indexed_truncated.png"};
+    for (size_t i = 0; ok && i < sizeof(bad) / sizeof(bad[0]); i++) {
+        size_t n = 0;
+        uint8_t *b = efx_resource_read(r, bad[i], &n, &err);
+        if (!b) { ok = 0; break; }
+        int e2 = EFX_IMAGE_OK;
+        efx_indexed_image *x = efx_image_decode_indexed(b, n, &e2);
+        efx_resource_free(b);
+        if (x || e2 != EFX_IMAGE_ERR_DECODE) ok = 0;
+        efx_indexed_image_free(x);
+    }
+    efx_resource_close(r);
+    return ok ? 0 : fail("indexed png decode/reject");
+}
+
 static int image_corrupt(void) {
     int err = EFX_RESOURCE_OK;
     efx_resource *r = efx_resource_open(EFX_RES_FIXTURES, &err);
@@ -233,9 +291,10 @@ static int probe_root(void) {
 /* ---------------------------------------------------------- F6b glTF import */
 
 static void *gltf_mock_create(void *ud, int w, int h, const uint8_t *rgba,
-                              int wrap, int filter, int mipmaps, int dynamic) {
+                              int wrap, int filter, int mipmaps, int dynamic,
+                              int format) {
     (void)ud; (void)w; (void)h; (void)rgba; (void)wrap; (void)filter;
-    (void)mipmaps; (void)dynamic;
+    (void)mipmaps; (void)dynamic; (void)format;
     return malloc(8);
 }
 
@@ -244,8 +303,9 @@ static void gltf_mock_destroy(void *ud, void *native) {
     free(native);
 }
 
-static void gltf_mock_update(void *ud, void *native, const uint8_t *rgba) {
-    (void)ud; (void)native; (void)rgba;
+static void gltf_mock_update(void *ud, void *native, const uint8_t *rgba,
+                             int format) {
+    (void)ud; (void)native; (void)rgba; (void)format;
 }
 
 static const efx_render_sink gltf_sink = {
@@ -775,6 +835,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(dir_bad_root),
     EFX_CASE(image_png),
     EFX_CASE(image_jpeg),
+    EFX_CASE(image_indexed_png),
     EFX_CASE(image_corrupt),
     EFX_CASE(zip_read),
     EFX_CASE(zip_nested),

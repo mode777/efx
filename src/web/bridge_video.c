@@ -74,7 +74,8 @@ EMSCRIPTEN_KEEPALIVE double efx_bridge_open_video(const char *path, int loop,
                                              efx_video_height(v),
                                              efx_video_frame_rgba(v),
                                              EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 0, 1);
+                                             EFX_FILTER_LINEAR, 0, 1,
+                                             EFX_TEX_FORMAT_RGBA8);
     if (!tex) {
         efx_video_destroy(v);
         efx_resource_free(bytes);

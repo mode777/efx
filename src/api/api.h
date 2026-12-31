@@ -20,6 +20,8 @@ JSValue efx_js_set_camera2d_wire(JSContext *ctx, JSValueConst this_val, int argc
 JSValue efx_js_set_clip_rect_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_set_viewport3d_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_check_image_data(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue efx_js_check_material_map(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue efx_js_set_palette_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_create_image_data_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_create_texture_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_drawQuad(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
@@ -67,6 +69,7 @@ JSValue efx_js_setRenderScale(JSContext *ctx, JSValueConst this_val, int argc, J
 JSValue efx_js_loadText(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_loadData(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 JSValue efx_js_load_image_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+JSValue efx_js_load_indexed_image_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
 
 /* F6b — glTF mesh import */
 JSValue efx_js_load_meshdata_wire(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);

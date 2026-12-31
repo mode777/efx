@@ -115,9 +115,12 @@ behavior.
   material has no `blend`, and billboards, and is overridden by
   `DrawQuadOptions.blend`, `DrawSpritesOptions.blend`, `Material.blend`, and
   `DrawBillboardOptions.blend`. A particle system with no configured `blend`
-  inherits the state at `drawParticles` time. Clear color, cameras, lights, and
-  the scene ambient (`setAmbientLight`) remain plain state that persists until
-  changed. `setShadows` is the same kind
+  inherits the state at `drawParticles` time. `palette` is different: it is a
+  per-draw option with default `0` (not a frame-local default), and the palette
+  table it selects from is persistent plain state updated by
+  `setPalette(index, colors)`. Clear color, cameras, lights, the palette
+  table, and the scene ambient (`setAmbientLight`) remain plain state that
+  persists until changed or a game swap resets them. `setShadows` is the same kind
   of plain state, but it is a frame-global renderer effect (like the post
   chain), not per-draw state: one shadow map is generated per frame over a
   fixed near range (30 world units) of the view, receivers beyond that range
@@ -151,6 +154,26 @@ behavior.
   sequential viewports are valid. `screenRay` maps frame points through the
   live viewport (or the full surface when none is set) and throws `Error` for
   an empty viewport.
+- **Indexed textures and the palette table.** `createImageData(w, h, pixels,
+  { format: 'indexed8' })` takes one palette-index byte per pixel and
+  `createTexture` uploads it as a single-channel texture sampled nearest with
+  no mipmaps (linear filtering and mipmaps throw `TypeError`); `loadImage`
+  stays RGBA8, while `loadIndexedImage(path)` decodes indexed PNGs (color type
+  3, bit depth 8, non-interlaced, PLTE + optional tRNS) into an `indexed8`
+  ImageData plus 256 palette `Color` entries. The engine owns one fixed
+  256×256 RGBA8 palette table (256 palettes × 256 colors), initialized to the
+  opaque identity grayscale ramp (row 0 is the default) and reset on game
+  swap. `setPalette(index, colors)` replaces one row with exactly 256 `Color`
+  values; changes are visible to every draw played after the call and the
+  table is plain fixed state, not a resource class or slot bank. Indexed
+  textures render through an engine-owned canned palette-lookup shader path;
+  `drawQuad`, `drawSprites`, `drawBillboard`, and particle systems select a
+  palette row with the `palette` option (integer `0..255`, default `0`,
+  ignored for RGBA8 textures). The looked-up color is multiplied by the draw
+  tint and blended normally; consecutive indexed draws sharing texture, blend
+  mode, clip rect, and palette row batch together, while a palette change
+  starts a new run. Indexed textures are accepted by the 2D/billboard/particle
+  paths and rejected with `TypeError` as 3D material maps or alpha masks.
 - **2D shapes and strokes.** `drawRect`, `drawCircle`, and `drawPolygon` are
   mid-level draws over the same 2D frame, camera, blend state, and
   display-list order as `drawQuad`; every coordinate is in frame pixels.
@@ -341,9 +364,9 @@ fixed light bank is slot-based.
 | MeshData | 1..16 surfaces, each with its own attribute arrays + optional indices (Godot surface / glTF primitive); skinned meshes add `joints`/`weights` per surface | Native class | CPU | `createMeshData` / `loadMeshData` / `GltfDocument.createMeshData`; read-only `surfaceCount` |
 | GltfDocument | A parsed glTF/GLB container that extracts independent resources | Native class | CPU | `loadGltf(path)`; read-only `meshNames` / `animationNames`; `createMeshData(opts?)` / `createAnimationLibrary()` |
 | AnimationLibrary | Skeleton-free clips keyed by target bone name | Native class | CPU | `loadAnimationLibrary(path)` / `GltfDocument.createAnimationLibrary`; read-only `clipNames` / `clipInfo`; copied into a mesh by `Mesh.setAnimationLibrary` |
-| ImageData | Raw pixels + size + format | Native class | CPU | `createImageData` / `loadImage`; read-only `width` / `height` (throw `TypeError` when destroyed) |
+| ImageData | Raw pixels + size + format (`rgba8` or `indexed8`) | Native class | CPU | `createImageData` / `loadImage` / `loadIndexedImage`; read-only `width` / `height` (throw `TypeError` when destroyed) |
 | Mesh | GPU mesh (all surfaces uploaded); skinned meshes carry the skeleton and clips internally; per-surface material binding slot | Native class | GPU | `createMesh(meshData)`; read-only `surfaceCount`, `jointCount`, `jointNames`, `animationLibraryNames`, `bounds`; `pose(pose)`, `setSurfaceMaterial`, `setAnimationLibrary`, `removeAnimationLibrary`, `jointMatrix`, `skinMatrix` methods |
-| Texture | GPU texture | Native class | GPU | `createTexture(imageData, opts?)` (`wrap`/`filter`/`mipmaps`); read-only `width` / `height`; `efx.graphics.whiteTexture` is an engine-owned instance (destroy throws) |
+| Texture | GPU texture | Native class | GPU | `createTexture(imageData, opts?)` (`wrap`/`filter`/`mipmaps`; indexed8 is nearest-only, no mipmaps); read-only `width` / `height`; `efx.graphics.whiteTexture` is an engine-owned instance (destroy throws) |
 | RenderTarget | GPU render target (color + depth attachments, env-default formats) | Native class | GPU | `createRenderTarget(width, height)` (1..4096 per side); read-only `width` / `height`; a live RenderTarget is accepted **wherever a live Texture is** — `drawQuad`, material `map`s, `alphaMask` — with no alias Texture object |
 | Materials (Phong parameter objects) | — | JS-managed | — | Bound per surface via the `Mesh.setSurfaceMaterial` method / the `materials` array; per-channel `map`s and `alphaMask` reference native-backed `Texture`s the engine retains while bound; `unlit: true` bypasses lighting |
 | Post-effect chain entries | `{ effect, ...options, mix? }` option bags | JS-managed | — | Snapshotted at `setPostEffects` call time; no native handle and no `destroy()` |
@@ -356,6 +379,7 @@ fixed light bank is slot-based.
 | AudioStream | A streamed WAV/MP3 resource (decoded per playhead) | Native class | CPU | `loadAudioStream(path)`; no query properties |
 | Audio | One playing audio handle | Native class | CPU | `playAudio(source)`; read-only `playing`/`paused`; read-write `volume`/`pan`/`pitch`/`loop`; `stop`/`pause`/`resume`; dropping the handle does not stop the sound |
 | Lights | — | Slot-based | — | 4 point slots + 1 directional (fixed) |
+| Palette table | Fixed 256×256 RGBA8 palette table (256 palettes × 256 colors) | — (plain fixed state) | — | Updated by `setPalette(index, colors)`; not a resource class or slot bank; resets to the default grayscale ramp on game swap |
 
 **Resource lifecycle rules:**
 
@@ -444,6 +468,7 @@ future change.
 | Post-effect chain | 8 entries |
 | Particles per system | 65536 |
 | Render-target size | 4096 per side (positive integers) |
+| Palette table | 256 palettes × 256 colors (fixed engine-owned state, not a slot bank) |
 | Connected gamepads | 4 (fixed engine-owned bank reported by index) |
 | Concurrent streamed sources | 4 (fixed cap; deterministic policy when exceeded) |
 | Playback voices | 32 (fixed engine-owned bank; deterministic steal when all busy) |
@@ -610,7 +635,7 @@ in the generated reference (or to an open question below):
 | Alpha masks | `Material.alphaMask` |
 | Rendering to textures | `efx.graphics.createRenderTarget` / `efx.graphics.beginRenderTarget` |
 | Simple post processing | `efx.graphics.setPostEffects`, `efx.graphics.setRenderScale` |
-| Resource folder / zip root (`res://`-like) | `efx.io.loadText` / `efx.io.loadData` / `efx.graphics.loadImage` / `efx.graphics.loadMeshData` / `efx.graphics.loadGltf` |
+| Resource folder / zip root (`res://`-like) | `efx.io.loadText` / `efx.io.loadData` / `efx.graphics.loadImage` / `efx.graphics.loadIndexedImage` / `efx.graphics.loadMeshData` / `efx.graphics.loadGltf` |
 | REPL console mode | the `--repl` run mode (no new API) |
 | Skinning and animations | `Mesh.pose`, `DrawMeshOptions.skinned`, `AnimationLibrary`, `Mesh.jointMatrix` / `skinMatrix` |
 | PS2-era particle effects | `efx.graphics.createParticleSystem` / `efx.graphics.drawParticles` |

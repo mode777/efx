@@ -566,6 +566,10 @@ function __efxEnsureApi() {
                 if (rc === 4) {
                     throw new TypeError('using a destroyed resource');
                 }
+                if (rc === 5) {
+                    throw new TypeError(
+                        'update ImageData format must match the texture');
+                }
                 throw new TypeError(
                     'update requires a texture created with dynamic: true');
             },
@@ -1310,6 +1314,10 @@ function __efxEnsureApi() {
             }
             if (hasMap) {
                 maps[ci] = liveSample(ch.map).handle;
+                if (bridge['_efx_bridge_sample_indexed'](maps[ci])) {
+                    throw new TypeError(
+                        'indexed textures cannot be used as material maps');
+                }
             }
             if (ci === 2 && ch.shininess !== undefined) {
                 if (typeof ch.shininess !== 'number') {
@@ -1323,6 +1331,10 @@ function __efxEnsureApi() {
         }
         if (v.alphaMask !== undefined && v.alphaMask !== null) {
             maps[4] = liveSample(v.alphaMask).handle;
+            if (bridge['_efx_bridge_sample_indexed'](maps[4])) {
+                throw new TypeError(
+                    'indexed textures cannot be used as material maps');
+            }
         }
         if (v.blend !== undefined && v.blend !== null) {
             out[17] = __efxBlend(v.blend);
@@ -1460,6 +1472,19 @@ function __efxEnsureApi() {
     /* blend mode string -> EFX_BLEND_*; -1 means "use the frame's blend
        render state". A present non-mode value throws the canonical desktop
        text (cross-runtime parity). */
+    function __efxPalette(v) {
+        if (typeof v !== 'number') {
+            throw new TypeError('palette must be a number');
+        }
+        if (!isFinite(v)) {
+            throw new RangeError('palette must be a finite integer');
+        }
+        if (v !== Math.floor(v) || v < 0 || v > 255) {
+            throw new RangeError('palette must be an integer in 0..255');
+        }
+        return v;
+    }
+
     function __efxBlend(v) {
         if (v === undefined) {
             return -1;

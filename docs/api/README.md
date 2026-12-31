@@ -235,6 +235,7 @@ Records returned by queries and layout operations.
 
 | Interface | Description |
 | ------ | ------ |
+| [IndexedImage](interfaces/IndexedImage.md) | Result of `graphics.loadIndexedImage`: the decoded palette-index bitmap plus the PNG's palette colors. |
 | [PhysicsContact](interfaces/PhysicsContact.md) | One contact reported on a dynamic body's `contacts` list. |
 | [PhysicsMoveCollision](interfaces/PhysicsMoveCollision.md) | One collision reported by `Character.moveAndSlide`. |
 | [PhysicsMoveResult](interfaces/PhysicsMoveResult.md) | The result of `Character.moveAndSlide`. |

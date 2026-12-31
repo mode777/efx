@@ -550,7 +550,8 @@ interface EfxTexture {
   /**
    * Replace the full texture contents with same-size pixel data. Only
    * textures created with `{ dynamic: true }` support updates; every member
-   * throws `TypeError` on a destroyed texture or a size mismatch.
+   * throws `TypeError` on a destroyed texture or a size or pixel-format
+   * mismatch.
    *
    * @example
    * ```js
@@ -900,6 +901,12 @@ interface DrawQuadOptions {
   sourceRect?: SourceRect;
   /** Blend mode for this quad; overrides the frame's blend state for this draw only. */
   blend?: EfxBlendMode;
+  /**
+   * Palette row `0..255` selecting the fixed palette table entry used when
+   * `texture` is an indexed texture (default `0`). Ignored for RGBA8
+   * textures and render targets; the looked-up color is multiplied by `color`.
+   */
+  palette?: number;
 }
 
 /**
@@ -1041,8 +1048,12 @@ interface Camera2DOptions {
  * @inline
  */
 interface CreateImageDataOptions {
-  /** Pixel format; only `'rgba8'` is supported (default `'rgba8'`). Reserved for future options. */
-  format?: 'rgba8';
+  /**
+   * Pixel format (default `'rgba8'`). `'rgba8'` takes `width * height * 4`
+   * bytes in RGBA order; `'indexed8'` takes `width * height` palette-index
+   * bytes (each a color index `0..255`), for use with an indexed texture.
+   */
+  format?: 'rgba8' | 'indexed8';
 }
 
 /**
@@ -1060,15 +1071,21 @@ interface CreateImageDataOptions {
 interface TextureOptions {
   /** Texture wrap mode (default `'repeat'`). */
   wrap?: 'repeat' | 'clamp' | 'mirror';
-  /** Texture filter (default `'linear'`); also drives the mipmap filter. */
+  /**
+   * Texture filter (default `'linear'`; indexed textures default to and
+   * require `'nearest'`); also drives the mipmap filter.
+   */
   filter?: 'linear' | 'nearest';
-  /** Build and use a full mip chain (default `false`). */
+  /**
+   * Build and use a full mip chain (default `false`). Indexed textures do
+   * not support mipmaps (`mipmaps: true` throws `TypeError`).
+   */
   mipmaps?: boolean;
   /**
    * Create the texture for streaming pixel updates via
    * `EfxTexture.update` (default `false`). Dynamic textures are
    * single-level: combining `dynamic: true` with `mipmaps: true` throws
-   * `TypeError`.
+   * `TypeError`. Updates must match the texture's pixel format.
    */
   dynamic?: boolean;
 }
@@ -1780,6 +1797,11 @@ interface DrawBillboardOptions {
   depthTest?: boolean;
   /** Blend mode for this billboard; overrides the frame's blend state for this draw only. */
   blend?: EfxBlendMode;
+  /**
+   * Palette row `0..255` selecting the fixed palette table entry when the
+   * texture is an indexed texture (default `0`); ignored for RGBA8 textures.
+   */
+  palette?: number;
 }
 
 /**
@@ -1827,6 +1849,11 @@ interface SpriteOptions {
 interface DrawSpritesOptions {
   /** Blend mode applied to every sprite in the batch; overrides the frame's blend state. */
   blend?: EfxBlendMode;
+  /**
+   * Palette row `0..255` applied to every sprite in the batch (default `0`);
+   * used by indexed textures and ignored for RGBA8 textures.
+   */
+  palette?: number;
 }
 
 /**
@@ -1872,6 +1899,11 @@ interface ParticleSystemCreateOptions {
   normal?: Vec3;
   /** Blend mode; omitted or `null` inherits the frame's blend state at draw time. */
   blend?: EfxBlendMode | null;
+  /**
+   * Palette row `0..255` used for every particle quad when drawing an
+   * indexed texture (default `0`); ignored for RGBA8 textures.
+   */
+  palette?: number;
   /** Particles emitted per second (default 0). */
   emissionRate?: number;
   /** Emitter lifetime in seconds; `-1` is infinite. */
@@ -2693,6 +2725,19 @@ interface ScreenRay {
   direction: Vec3;
 }
 
+/**
+ * Result of `graphics.loadIndexedImage`: the decoded palette-index bitmap
+ * plus the PNG's palette colors.
+ *
+ * @group Results
+ */
+interface IndexedImage {
+  /** Live `indexed8` ImageData (one palette-index byte per pixel). */
+  image: EfxImageData;
+  /** 256 RGBA `Color` entries from PLTE/tRNS (unused entries transparent). */
+  palette: Color[];
+}
+
 interface EfxGraphics {
   // 2D drawing
 
@@ -2751,18 +2796,38 @@ interface EfxGraphics {
    */
   setViewport3D(rect: ViewportRect | null): void;
   /**
+   * Set one row of the fixed 256-palette table used by indexed textures.
+   *
+   * The engine owns a fixed 256×256 RGBA8 palette table (256 palettes × 256
+   * colors). All rows start as the opaque identity grayscale ramp, so palette
+   * row 0 renders an indexed texture as grayscale until replaced. This is
+   * persistent plain engine state (like the cameras and lights), not a
+   * resource class or slot bank: it resets to the default ramp on a game
+   * swap, and changes are visible to every draw played after the call
+   * (including records created earlier in the same frame).
+   *
+   * @param index - Palette row, an integer in `0..255` (palette 0 is the default).
+   * @param colors - Exactly 256 `Color` entries (`[r, g, b]` or `[r, g, b, a]`).
+   */
+  setPalette(index: number, colors: Color[]): void;
+  /**
    * Build CPU pixels as an ImageData.
    *
    * @param width - Image width in pixels (must be > 0).
    * @param height - Image height in pixels (must be > 0).
-   * @param pixels - Flat RGBA8 bytes of length `width * height * 4`.
-   * @param opts - Optional format (reserved for future options).
+   * @param pixels - Flat RGBA8 bytes of length `width * height * 4`, or palette-index bytes of length `width * height` with `{ format: 'indexed8' }`.
+   * @param opts - Optional pixel format (`'rgba8'` default or `'indexed8'`).
    * @returns The new ImageData.
    */
   createImageData(width: number, height: number, pixels: number[] | Uint8Array,
                   opts?: CreateImageDataOptions): EfxImageData;
   /**
    * Upload ImageData to a GPU texture.
+   *
+   * Indexed data is uploaded as a single-channel texture sampled with nearest
+   * filtering and no mipmaps; linear filtering and mipmaps throw `TypeError`
+   * for indexed data. Dynamic updates must use the same pixel format as the
+   * texture.
    *
    * @param imageData - Source pixels.
    * @param opts - Optional wrap, filter, and mipmap settings.
@@ -3045,6 +3110,18 @@ interface EfxGraphics {
    * @returns The decoded ImageData.
    */
   loadImage(path: string): EfxImageData;
+  /**
+   * Decode an indexed PNG resource to raw palette indices and its palette.
+   *
+   * Supports PNG color type 3 (indexed), bit depth 8, non-interlaced, with
+   * PLTE and optional tRNS; returns a live `indexed8` ImageData holding the
+   * original indices plus 256 `Color` entries (unused entries transparent).
+   * Compose with `setPalette` and `createTexture` to draw it.
+   *
+   * @param path - Resource-root-relative path.
+   * @returns `{ image, palette }`.
+   */
+  loadIndexedImage(path: string): IndexedImage;
 
   // glTF 2.0 static import
 

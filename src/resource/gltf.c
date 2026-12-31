@@ -377,7 +377,7 @@ static uint64_t ctx_texture(gltf_ctx *c, const cgltf_texture *t) {
     }
     uint64_t h = efx_render_texture_create(img->width, img->height,
                                            img->pixels, wrap, filter, mipmaps,
-                                           0);
+                                           0, EFX_TEX_FORMAT_RGBA8);
     if (!h) {
         c->err = EFX_GLTF_ERR_NOMEM;
         return 0;

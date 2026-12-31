@@ -110,6 +110,7 @@ const scenarios = [
     { name: 'modules', root: `${F}/modules`, exit: 0, consoleIncludes: ['s-10-modules-ok'], expectLoopStop: true },
     { name: 'module_throw', root: `${F}/modules_error`, exit: 1, consoleIncludes: ['intentional-module-throw'], expectLoopStop: true },
     { name: 'dpi_scale_2', root: `${F}/web/root_dpi`, exit: 0, consoleIncludes: ['dpi-ok'], expectLoopStop: true, deviceScaleFactor: 2 },
+    { name: 'palettes', root: `${F}/web/root_palette`, exit: 0, consoleIncludes: ['web-palette-ok'], expectLoopStop: true },
 ];
 
 let failures = 0;

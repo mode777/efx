@@ -398,10 +398,35 @@ efx.graphics.createParticleSystem(f11tex, 10, 1, { blend: null });
 cube.setSurfaceMaterial(0, { blend: 'additive' });
 // @ts-expect-error — blend is a fixed set
 efx.graphics.drawQuad(f11tex, 0, 0, { blend: 'multiply' });
-// @ts-expect-error — drawSprites options hold only blend
+// @ts-expect-error — drawSprites options hold only blend/palette
 efx.graphics.drawSprites(f11tex, [{ x: 0, y: 0 }], { bogus: true });
 // @ts-expect-error — particle blend is a mode or null
 efx.graphics.createParticleSystem(f11tex, 10, 1, { blend: 'multiply' });
+
+// Indexed textures and the fixed palette table (paletted-sprites)
+const idxImg: EfxImageData = efx.graphics.createImageData(
+  2, 2, new Uint8Array([0, 1, 2, 3]), { format: 'indexed8' });
+const idxTex: EfxTexture = efx.graphics.createTexture(idxImg);
+const paletteColors: Color[] = new Array(256).fill([0, 0, 0, 1]);
+efx.graphics.setPalette(0, paletteColors);
+efx.graphics.setPalette(255, paletteColors);
+const loadedIndexed: IndexedImage = efx.graphics.loadIndexedImage('hero.png');
+const loadedIdxImage: EfxImageData = loadedIndexed.image;
+const loadedIdxPalette: Color[] = loadedIndexed.palette;
+efx.graphics.drawQuad(idxTex, 0, 0, { palette: 1 });
+efx.graphics.drawSprites(idxTex, [{ x: 0, y: 0 }], { palette: 2 });
+efx.graphics.drawBillboard(idxTex, [0, 0, 0], { palette: 3 });
+efx.graphics.createParticleSystem(idxTex, 10, 1, { palette: 4 }).set({ palette: 5 });
+// @ts-expect-error — only rgba8/indexed8 formats are supported
+efx.graphics.createImageData(1, 1, [0], { format: 'rgb565' });
+// @ts-expect-error — palette indices are numbers
+efx.graphics.drawQuad(idxTex, 0, 0, { palette: 'one' });
+// @ts-expect-error — setPalette requires colors
+efx.graphics.setPalette(0);
+// @ts-expect-error — palette table index is a number
+efx.graphics.setPalette('0', paletteColors);
+void loadedIdxImage;
+void loadedIdxPalette;
 
 // F10 — CommonJS module authoring facilities: module-scoped, resolved from the
 // resource root, and never members of `efx`.

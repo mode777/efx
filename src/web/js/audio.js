@@ -172,6 +172,14 @@
                 throw new RangeError('invalid particle configuration');
             }
         },
+        setPalette: function (index, wire) {
+            var ptr = mallocCopyF32(wire);
+            var rc = bridge['_efx_bridge_set_palette'](index, ptr);
+            bridge['_free'](ptr);
+            __efxRc(rc, 'setPalette', {
+                12: [RangeError, 'palette index must be in 0..255'],
+            });
+        },
         setPostEffects: function (wire, count) {
             var ptr = wire ? mallocCopyF32(wire) : 0;
             var rc = bridge['_efx_bridge_set_post_effects'](ptr, count);
@@ -295,16 +303,24 @@
         },
         checkImageData: function (v) {
             liveImageData(v);
+            return bridge['_efx_bridge_imagedata_format'](v.__id);
         },
-        createImageData: function (w, h, bytes) {
-            var n = w * h * 4;
+        checkMaterialMap: function (handle) {
+            if (bridge['_efx_bridge_sample_indexed'](handle)) {
+                throw new TypeError(
+                    'indexed textures cannot be used as material maps');
+            }
+        },
+        createImageData: function (w, h, bytes, format) {
+            var n = w * h * (format === 1 ? 1 : 4);
             var ptr = bridge['_efx_bridge_imagedata_alloc'](n);
             if (!ptr) {
                 throw new Error('out of memory');
             }
             try {
                 HEAPU8.set(bytes, ptr);
-                var id = bridge['_efx_bridge_imagedata_commit'](w, h, ptr);
+                var id = bridge['_efx_bridge_imagedata_commit'](w, h, ptr,
+                                                                format ? 1 : 0);
                 if (!id) {
                     throw new Error('out of memory');
                 }
@@ -340,6 +356,31 @@
                 return -100;
             }
             return new EfxImageData(id);
+        },
+        loadIndexedImage: function (path) {
+            var p = __efxAllocCStr(path);
+            var palPtr = bridge['_malloc'](1024);
+            if (!palPtr) {
+                bridge['_free'](p);
+                return -5;
+            }
+            var id = bridge['_efx_bridge_load_indexed_image'](p, palPtr);
+            bridge['_free'](p);
+            if (id <= 0) {
+                bridge['_free'](palPtr);
+                return id < 0 ? id : -100;
+            }
+            var palette = new Array(256);
+            for (var i = 0; i < 256; i++) {
+                palette[i] = [
+                    HEAPU8[palPtr + i * 4] / 255,
+                    HEAPU8[palPtr + i * 4 + 1] / 255,
+                    HEAPU8[palPtr + i * 4 + 2] / 255,
+                    HEAPU8[palPtr + i * 4 + 3] / 255,
+                ];
+            }
+            bridge['_free'](palPtr);
+            return { image: new EfxImageData(id), palette: palette };
         },
         openVideo: function (path, loop, muted) {
             var p = __efxAllocCStr(path);

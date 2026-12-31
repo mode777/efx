@@ -7,6 +7,7 @@ static int ps_config_valid(const efx_particle_config *c) {
     if (c->facing < EFX_FACING_VIEW || c->facing > EFX_FACING_PLANE) return 0;
     if (c->space == EFX_SPACE_SCREEN && c->facing != EFX_FACING_VIEW) return 0;
     if (c->blend < EFX_BLEND_INHERIT || c->blend > EFX_BLEND_SUBTRACTIVE) return 0;
+    if (c->palette < 0 || c->palette > 255) return 0;
     if (!(c->life_min > 0.0f) || !(c->life_max >= c->life_min) ||
         !isfinite(c->life_min) || !isfinite(c->life_max)) {
         return 0;
@@ -591,7 +592,7 @@ int efx_render_billboard(uint64_t texture, const float pos[3], float w, float h,
                          const float color[4], float rotation, int facing,
                          const float normal[3], int depth_test,
                          const float src_rect[4], int has_src,
-                         int blend_override) {
+                         int blend_override, int palette) {
     ensure_state();
     if (!texture || !efx_render_sample_alive(texture)) {
         return EFX_RENDER_ERR_HANDLE;
@@ -617,6 +618,7 @@ int efx_render_billboard(uint64_t texture, const float pos[3], float w, float h,
     b->facing = (uint8_t)facing;
     b->depth_test = depth_test ? 1 : 0;
     b->blend = (uint8_t)(blend_override < 0 ? R.blend : blend_override);
+    b->palette = (uint8_t)((palette < 0 || palette > 255) ? 0 : palette);
     b->normal[0] = normal ? normal[0] : 0.0f;
     b->normal[1] = normal ? normal[1] : 1.0f;
     b->normal[2] = normal ? normal[2] : 0.0f;
@@ -660,6 +662,9 @@ int efx_render_particles_draw(uint64_t h) {
     efx_particle_record *pr = &rec.u.particles;
     pr->system = h;
     pr->blend = (uint8_t)(p->cfg.blend < 0 ? R.blend : p->cfg.blend);
+    pr->palette = (uint8_t)((p->cfg.palette < 0 || p->cfg.palette > 255)
+                                ? 0
+                                : p->cfg.palette);
     pr->camera = R.camera3d;
     pr->camera2d = R.camera;
     {

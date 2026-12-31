@@ -5,8 +5,8 @@
  * texture paths. The generation bump and the append-vs-reuse choice stay with
  * each caller (the queued path always appends; the live path scans for a free
  * slot), so observable handle sequencing is unchanged. */
-static void tex_slot_init(tex_slot *s, int w, int h, int wrap, int filter,
-                          int mipmaps, int dynamic, void *native) {
+static void tex_slot_init(tex_slot *s, int w, int h, int format, int wrap,
+                          int filter, int mipmaps, int dynamic, void *native) {
     s->used = 1;
     s->alive = 1;
     s->permanent = 0;
@@ -14,6 +14,7 @@ static void tex_slot_init(tex_slot *s, int w, int h, int wrap, int filter,
     s->release_pending = 0;
     s->w = w;
     s->h = h;
+    s->format = format;
     s->wrap = wrap;
     s->filter = filter;
     s->mipmaps = mipmaps;
@@ -21,8 +22,12 @@ static void tex_slot_init(tex_slot *s, int w, int h, int wrap, int filter,
     s->native = native;
 }
 
-uint64_t efx_render_texture_create(int w, int h, const uint8_t *rgba, int wrap,
-                                   int filter, int mipmaps, int dynamic) {
+uint64_t efx_render_texture_create(int w, int h, const uint8_t *pixels,
+                                   int wrap, int filter, int mipmaps,
+                                   int dynamic, int format) {
+    if (format != EFX_TEX_FORMAT_INDEXED8) {
+        format = EFX_TEX_FORMAT_RGBA8;
+    }
     if (wrap < EFX_TEX_WRAP_REPEAT || wrap > EFX_TEX_WRAP_MIRROR) {
         wrap = EFX_TEX_WRAP_REPEAT;
     }
@@ -34,13 +39,20 @@ uint64_t efx_render_texture_create(int w, int h, const uint8_t *rgba, int wrap,
     if (mipmaps && dynamic) {
         return 0; /* streaming textures are single-level by design */
     }
+    if (format == EFX_TEX_FORMAT_INDEXED8) {
+        /* index texels are palette lookups: never filtered or mipped */
+        filter = EFX_FILTER_NEAREST;
+        if (mipmaps) {
+            return 0;
+        }
+    }
     /* with a sink, upload now; without one, create a CPU-only slot: size
        queries and recorded draws work, nothing is uploaded or rendered
        (ADR 0052) */
     void *native = NULL;
     if (R.sink && R.sink->create_texture) {
-        native = R.sink->create_texture(R.sink->ud, w, h, rgba, wrap, filter,
-                                        mipmaps, dynamic);
+        native = R.sink->create_texture(R.sink->ud, w, h, pixels, wrap, filter,
+                                        mipmaps, dynamic, format);
         if (!native) {
             return 0;
         }
@@ -67,22 +79,22 @@ uint64_t efx_render_texture_create(int w, int h, const uint8_t *rgba, int wrap,
         s->gen = 0;
     }
     s->gen++;
-    tex_slot_init(s, w, h, wrap, filter, mipmaps, dynamic, native);
+    tex_slot_init(s, w, h, format, wrap, filter, mipmaps, dynamic, native);
     uint32_t idx = (uint32_t)(s - R.slots) + 1;
     return ((uint64_t)s->gen << 32) | (uint64_t)idx;
 }
 
-int efx_render_texture_update(uint64_t h, const uint8_t *rgba) {
+int efx_render_texture_update(uint64_t h, const uint8_t *pixels) {
     tex_slot *s = slot_get(h);
     if (!s || !s->alive) {
         return EFX_RENDER_ERR_HANDLE;
     }
-    if (!s->dynamic || !rgba) {
+    if (!s->dynamic || !pixels) {
         return EFX_RENDER_ERR_ARG;
     }
     /* no native in a CPU-only run (ADR 0052): validated, nothing to upload */
     if (s->native && R.sink && R.sink->update_texture) {
-        R.sink->update_texture(R.sink->ud, s->native, rgba);
+        R.sink->update_texture(R.sink->ud, s->native, pixels, s->format);
     }
     return EFX_RENDER_OK;
 }
@@ -242,6 +254,11 @@ int efx_render_texture_dynamic(uint64_t h) {
     return s ? (s->dynamic ? 1 : 0) : -1;
 }
 
+int efx_render_texture_format(uint64_t h) {
+    tex_slot *s = slot_get(h);
+    return s ? s->format : -1;
+}
+
 void *efx_render_texture_native(uint64_t h) {
     tex_slot *s = slot_get(h);
     return s ? s->native : NULL;
@@ -253,11 +270,83 @@ uint64_t efx_render_white_texture(void) {
     }
     static const uint8_t white[4] = {255, 255, 255, 255};
     uint64_t h = efx_render_texture_create(1, 1, white, EFX_TEX_WRAP_REPEAT,
-                                           EFX_FILTER_LINEAR, 0, 0);
+                                           EFX_FILTER_LINEAR, 0, 0,
+                                           EFX_TEX_FORMAT_RGBA8);
     if (h) {
         tex_slot *s = slot_get(h);
         s->permanent = 1;
         R.white_handle = h;
     }
     return h;
+}
+
+/* --------------------------------------------------------- palette table */
+
+void palette_reset_defaults(void) {
+    for (int row = 0; row < EFX_PALETTE_COUNT; row++) {
+        uint8_t *dst = R.palette + (size_t)row * EFX_PALETTE_COLORS * 4;
+        for (int i = 0; i < EFX_PALETTE_COLORS; i++) {
+            dst[i * 4 + 0] = (uint8_t)i;
+            dst[i * 4 + 1] = (uint8_t)i;
+            dst[i * 4 + 2] = (uint8_t)i;
+            dst[i * 4 + 3] = 255;
+        }
+    }
+    R.palette_dirty = 1;
+}
+
+int efx_render_palette_set(int index, const uint8_t rgba[EFX_PALETTE_COLORS * 4]) {
+    ensure_state();
+    if (index < 0 || index >= EFX_PALETTE_COUNT || !rgba) {
+        return EFX_RENDER_ERR_ARG;
+    }
+    memcpy(R.palette + (size_t)index * EFX_PALETTE_COLORS * 4, rgba,
+           (size_t)EFX_PALETTE_COLORS * 4);
+    R.palette_dirty = 1;
+    return EFX_RENDER_OK;
+}
+
+const uint8_t *efx_render_palette_data(void) {
+    ensure_state();
+    return R.palette;
+}
+
+/* create/update the hidden 256x256 atlas through the normal texture sink;
+ * callers upload once per dirty frame (full mip-0, Sokol primitive) */
+void efx_render_palette_sync(void) {
+    ensure_state();
+    if (!R.sink || !R.sink->create_texture) {
+        return;
+    }
+    if (!R.palette_handle) {
+        uint64_t h = efx_render_texture_create(
+            EFX_PALETTE_COLORS, EFX_PALETTE_COUNT, R.palette,
+            EFX_TEX_WRAP_CLAMP, EFX_FILTER_NEAREST, 0, 1,
+            EFX_TEX_FORMAT_RGBA8);
+        if (!h) {
+            return;
+        }
+        tex_slot *s = slot_get(h);
+        if (s) {
+            s->permanent = 1;
+        }
+        R.palette_handle = h;
+        R.palette_dirty = 0;
+        return;
+    }
+    if (R.palette_dirty) {
+        if (efx_render_texture_update(R.palette_handle, R.palette) ==
+            EFX_RENDER_OK) {
+            R.palette_dirty = 0;
+        }
+    }
+}
+
+uint64_t efx_render_palette_texture(void) {
+    ensure_state();
+    if (!R.sink) {
+        return 0;
+    }
+    efx_render_palette_sync();
+    return R.palette_handle;
 }

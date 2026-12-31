@@ -93,6 +93,41 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_load_image(const char *path) {
     int w = img->width;
     int h = img->height;
     efx_image_free(img);
-    return efx_bridge_imagedata_commit(w, h, px);
+    return efx_bridge_imagedata_commit(w, h, px, EFX_TEX_FORMAT_RGBA8);
+}
+
+/* Indexed PNG loader: returns the 1-based image-slot id (indexed8 format)
+ * and writes the 256x4 RGBA palette bytes to palette_out; negative codes
+ * mirror load_image's resource/decode contract. */
+EMSCRIPTEN_KEEPALIVE int efx_bridge_load_indexed_image(const char *path,
+                                                       uint8_t *palette_out) {
+    if (!W.resource) {
+        return -EFX_RESOURCE_ERR_OPEN;
+    }
+    size_t n = 0;
+    int e = EFX_RESOURCE_OK;
+    uint8_t *bytes = efx_resource_read(W.resource, path, &n, &e);
+    if (!bytes) {
+        return -e;
+    }
+    int ie = EFX_IMAGE_OK;
+    efx_indexed_image *img = efx_image_decode_indexed(bytes, n, &ie);
+    efx_resource_free(bytes);
+    if (!img) {
+        return ie == EFX_IMAGE_ERR_NOMEM ? -5 : -100;
+    }
+    if (palette_out) {
+        memcpy(palette_out, img->palette, 256 * 4);
+    }
+    uint8_t *indices = img->indices;
+    int w = img->width;
+    int h = img->height;
+    img->indices = NULL;
+    efx_indexed_image_free(img);
+    int id = efx_bridge_imagedata_commit(w, h, indices, EFX_TEX_FORMAT_INDEXED8);
+    if (!id) {
+        free(indices);
+    }
+    return id;
 }
 

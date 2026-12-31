@@ -19,6 +19,9 @@
 /* mock sink --------------------------------------------------------- */
 
 static int g_tex_created, g_tex_destroyed, g_tex_updated;
+static int g_last_tex_format = -1;
+static int g_last_tex_filter = -1;
+static int g_last_update_format = -1;
 static int g_mesh_created, g_mesh_destroyed;
 static int g_rt_created, g_rt_destroyed;
 static int g_last_mesh_surf_count;
@@ -27,9 +30,12 @@ static int g_last_mesh_index_total;
 static int g_last_mesh_skinned_total;
 
 static void *mock_create(void *ud, int w, int h, const uint8_t *rgba,
-                         int wrap, int filter, int mipmaps, int dynamic) {
-    (void)ud; (void)w; (void)h; (void)rgba; (void)wrap; (void)filter;
+                         int wrap, int filter, int mipmaps, int dynamic,
+                         int format) {
+    (void)ud; (void)w; (void)h; (void)rgba; (void)wrap;
     (void)mipmaps; (void)dynamic;
+    g_last_tex_format = format;
+    g_last_tex_filter = filter;
     g_tex_created++;
     return malloc(8);
 }
@@ -40,8 +46,10 @@ static void mock_destroy(void *ud, void *native) {
     free(native);
 }
 
-static void mock_update(void *ud, void *native, const uint8_t *rgba) {
+static void mock_update(void *ud, void *native, const uint8_t *rgba,
+                        int format) {
     (void)ud; (void)native; (void)rgba;
+    g_last_update_format = format;
     g_tex_updated++;
 }
 
@@ -181,10 +189,10 @@ static int value_snapshot(void) {
     efx_render_set_viewport(1024, 768);
     efx_camera2d cam = {640, 480, 320, 240, 1, 0};
     efx_render_set_camera(&cam);
-    efx_render_quad(0, 0, 32, 32, 0, NULL, 0, 1, NULL, 0, 16, 16, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 32, 32, 0, NULL, 0, 1, NULL, 0, 16, 16, EFX_BLEND_INHERIT, 0);
     efx_camera2d cam2 = {640, 480, 100, 100, 1, 0};
     efx_render_set_camera(&cam2);
-    efx_render_quad(0, 0, 32, 32, 0, NULL, 0, 1, NULL, 0, 16, 16, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 32, 32, 0, NULL, 0, 1, NULL, 0, 16, 16, EFX_BLEND_INHERIT, 0);
 
     /* camera at record time applies; second quad sees new camera */
     efx_affine expect = efx_camera_matrix(&cam, 640, 480);
@@ -207,7 +215,7 @@ static int value_snapshot(void) {
 static int default_camera_viewport(void) {
     install_mock_sink();
     efx_render_set_viewport(1024, 600);
-    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
     if (recs[0].u.quad.frame_w != 1024 || recs[0].u.quad.frame_h != 600)
@@ -219,7 +227,7 @@ static int default_camera_viewport(void) {
     /* frame set through camera wins over viewport */
     efx_camera2d cam = {640, 480, 320, 240, 1, 0};
     efx_render_set_camera(&cam);
-    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[1].u.quad.frame_w != 640 || recs[1].u.quad.frame_h != 480)
         return fail("explicit frame");
@@ -230,9 +238,9 @@ static int default_camera_viewport(void) {
 
 static int blend_snapshot(void) {
     install_mock_sink();
-    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     efx_render_set_blend(EFX_BLEND_ADDITIVE);
-    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     if (efx_render_set_blend(99) == 0) return fail("invalid blend accepted");
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
@@ -252,7 +260,7 @@ static int record_budget(void) {
     efx_render_install_sink(&sink);
     int pushed = 0;
     for (;;) {
-        int rc = efx_render_quad(0, 0, 1, 1, 0, NULL, 0, 1, NULL, 0, 0.5f, 0.5f, EFX_BLEND_INHERIT);
+        int rc = efx_render_quad(0, 0, 1, 1, 0, NULL, 0, 1, NULL, 0, 0.5f, 0.5f, EFX_BLEND_INHERIT, 0);
         if (rc == EFX_RENDER_ERR_BUDGET) break;
         if (rc != EFX_RENDER_OK) return fail("unexpected error in budget loop");
         pushed++;
@@ -273,7 +281,7 @@ static int record_budget(void) {
 static int texture_lifecycle(void) {
     install_mock_sink();
     uint8_t px[4] = {255, 0, 0, 255};
-    uint64_t t1 = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t t1 = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!t1 || !efx_render_texture_alive(t1)) return fail("texture create");
     int w = 0, h = 0;
     efx_render_texture_size(t1, &w, &h);
@@ -290,7 +298,7 @@ static int texture_lifecycle(void) {
         return fail("dead handle destroy");
     /* stale handle (generation bump) */
     uint64_t stale = t1;
-    uint64_t t2 = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t t2 = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!t2 || t2 == stale) return fail("handle reuse");
     if (efx_render_texture_alive(stale)) return fail("stale handle alive");
     if (efx_render_texture_destroy(stale) == EFX_RENDER_OK)
@@ -319,7 +327,7 @@ static int render_reset(void) {
     install_mock_sink();
     uint8_t px[4] = {255, 0, 0, 255};
     uint64_t t1 = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                            EFX_FILTER_LINEAR, 0, 0);
+                                            EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!t1 || !efx_render_texture_alive(t1)) return fail("create");
     float nondefault[4] = {0.2f, 0.3f, 0.4f, 1.0f};
     efx_render_set_clear_color(nondefault);
@@ -329,7 +337,7 @@ static int render_reset(void) {
     if (efx_render_texture_alive(t1)) return fail("stale texture alive");
     /* sink preserved: a new texture reaches the mock */
     uint64_t t2 = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT,
-                                            EFX_FILTER_LINEAR, 0, 0);
+                                            EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!t2) return fail("post-reset create");
     if (g_tex_created != 2) return fail("sink not preserved across reset");
     /* defaults re-applied */
@@ -347,7 +355,7 @@ static int render_reset(void) {
 static int texture_sinkless(void) {
     uint8_t px[4] = {1, 2, 3, 4};
     uint64_t t1 = efx_render_texture_create(2, 3, px, EFX_TEX_WRAP_REPEAT,
-                                            EFX_FILTER_LINEAR, 0, 0);
+                                            EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!t1 || !efx_render_texture_alive(t1)) return fail("sinkless create");
     int w = 0, h = 0;
     efx_render_texture_size(t1, &w, &h);
@@ -358,7 +366,7 @@ static int texture_sinkless(void) {
         return fail("sinkless destroy");
     if (efx_render_texture_alive(t1)) return fail("sinkless alive after destroy");
     uint64_t t2 = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT,
-                                            EFX_FILTER_LINEAR, 0, 0);
+                                            EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!t2) return fail("sinkless recreate");
     efx_render_shutdown();
     return 0;
@@ -369,11 +377,11 @@ static int texture_sinkless(void) {
 static int texture_mipmaps(void) {    install_mock_sink();
     uint8_t px[16] = {0};
     uint64_t plain = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                               EFX_FILTER_LINEAR, 0, 0);
+                                               EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     uint64_t mip = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 1, 0);
+                                             EFX_FILTER_LINEAR, 1, 0, EFX_TEX_FORMAT_RGBA8);
     uint64_t normalized = efx_render_texture_create(
-        2, 2, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 7, 0);
+        2, 2, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 7, 0, EFX_TEX_FORMAT_RGBA8);
     if (!plain || !mip || !normalized) return fail("texture create");
     int w = 0, f = 0, m = -1;
     efx_render_texture_sampler(plain, &w, &f, &m);
@@ -395,7 +403,7 @@ static int texture_dynamic_update(void) {
     install_mock_sink();
     uint8_t px[4] = {1, 2, 3, 4};
     uint64_t dyn = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 0, 1);
+                                             EFX_FILTER_LINEAR, 0, 1, EFX_TEX_FORMAT_RGBA8);
     if (!dyn || efx_render_texture_dynamic(dyn) != 1)
         return fail("dynamic create/query");
     if (g_tex_created != 1) return fail("dynamic create did not reach sink");
@@ -406,14 +414,14 @@ static int texture_dynamic_update(void) {
         return fail("NULL pixels");
     /* non-dynamic textures reject updates; the flag normalizes */
     uint64_t plain = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                               EFX_FILTER_LINEAR, 0, 0);
+                                               EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!plain || efx_render_texture_dynamic(plain) != 0)
         return fail("plain dynamic flag");
     if (efx_render_texture_update(plain, px) != EFX_RENDER_ERR_ARG)
         return fail("non-dynamic update accepted");
     /* dynamic and mipmaps are mutually exclusive */
     if (efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                  EFX_FILTER_LINEAR, 1, 1) != 0)
+                                  EFX_FILTER_LINEAR, 1, 1, EFX_TEX_FORMAT_RGBA8) != 0)
         return fail("dynamic + mipmaps accepted");
     /* bad handles */
     if (efx_render_texture_update(0, px) != EFX_RENDER_ERR_HANDLE)
@@ -437,7 +445,7 @@ static int texture_dynamic_sinkless(void) {
     g_tex_updated = 0; /* counter persists across cases */
     uint8_t px[4] = {5, 6, 7, 8};
     uint64_t t = efx_render_texture_create(2, 3, px, EFX_TEX_WRAP_REPEAT,
-                                           EFX_FILTER_LINEAR, 0, 1);
+                                           EFX_FILTER_LINEAR, 0, 1, EFX_TEX_FORMAT_RGBA8);
     if (!t || efx_render_texture_native(t) != NULL)
         return fail("sinkless dynamic create");
     if (efx_render_texture_dynamic(t) != 1) return fail("sinkless dynamic flag");
@@ -458,7 +466,7 @@ static int texture_dynamic_retained(void) {
 
     install_mock_sink();
     uint64_t tex = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 0, 1);
+                                             EFX_FILTER_LINEAR, 0, 1, EFX_TEX_FORMAT_RGBA8);
     if (!tex) return fail("create");
     efx_surface_src s;
     memset(&s, 0, sizeof(s));
@@ -505,10 +513,10 @@ static int texture_dynamic_retained(void) {
 static int record_fields(void) {
     install_mock_sink();
     uint8_t px[4] = {0, 0, 255, 255};
-    uint64_t tex = efx_render_texture_create(64, 32, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(64, 32, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     float color[4] = {1, 0.5, 0.25, 0.125};
     float src[4] = {8, 4, 16, 8};
-    efx_render_quad(1, 2, 30, 40, tex, color, 45, 2, src, 1, 15, 20, EFX_BLEND_INHERIT);
+    efx_render_quad(1, 2, 30, 40, tex, color, 45, 2, src, 1, 15, 20, EFX_BLEND_INHERIT, 0);
     int count = 0;
     const efx_record *r = efx_render_records(&count);
     if (count != 1) return fail("count");
@@ -520,7 +528,7 @@ static int record_fields(void) {
     if (!feq(r[0].u.quad.color[1], 0.5f) || !feq(r[0].u.quad.color[3], 0.125f))
         return fail("tint");
     /* default source rect = full texture */
-    efx_render_quad(0, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
     r = efx_render_records(&count);
     if (!feq(r[1].u.quad.sw, 64) || !feq(r[1].u.quad.sh, 32))
         return fail("default src");
@@ -535,16 +543,16 @@ static int record_fields(void) {
 static int batching(void) {
     install_mock_sink();
     uint8_t px[4] = {255, 255, 255, 255};
-    uint64_t t1 = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
-    uint64_t t2 = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t t1 = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
+    uint64_t t2 = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     /* sequence: A A B A  -> three runs (t1x2, t2, t1) */
-    efx_render_quad(0, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
-    efx_render_quad(5, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
+    efx_render_quad(5, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
     efx_render_set_blend(EFX_BLEND_ADDITIVE);
-    efx_render_quad(9, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
-    efx_render_quad(12, 0, 4, 4, t2, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
+    efx_render_quad(9, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
+    efx_render_quad(12, 0, 4, 4, t2, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
     efx_render_set_blend(EFX_BLEND_ALPHA);
-    efx_render_quad(15, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
+    efx_render_quad(15, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
     int run_count = 0;
     const efx_draw_run *runs = efx_render_runs(&run_count);
     if (run_count != 4) return fail("expected 4 runs");
@@ -737,7 +745,7 @@ static int mesh_sinkless(void) {
        CPU geometry; a later sink install does not upload it (ADR 0052) */
     g_tex_created = g_mesh_created = 0;
     uint8_t px[4] = {255, 0, 0, 255};
-    uint64_t t = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t t = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     (void)t;
     if (g_tex_created != 0) return fail("texture created without sink");
     efx_meshdata *md = make_two_surface_mesh();
@@ -872,21 +880,21 @@ static int blend_overrides(void) {
     install_mock_sink();
     uint8_t px[4] = {255, 255, 255, 255};
     uint64_t tex = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 0, 0);
+                                             EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     /* frame reset: a mode set before begin_frame is wiped to alpha */
     efx_render_set_blend(EFX_BLEND_ADDITIVE);
     efx_render_begin_frame();
     efx_render_quad(0, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     /* per-draw override wins over the frame state */
     efx_render_quad(0, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_SUBTRACTIVE);
+                    EFX_BLEND_SUBTRACTIVE, 0);
     /* billboard override */
     efx_camera3d cam = {{0, 2, 5}, {0, 0, 0}, 60, 0.1f, 100};
     efx_render_set_camera3d(&cam);
     float pos[3] = {0, 0, 0};
     efx_render_billboard(tex, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1, NULL,
-                         0, EFX_BLEND_ADDITIVE);
+                         0, EFX_BLEND_ADDITIVE, 0);
 
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
@@ -955,12 +963,12 @@ static int mesh_record_order(void) {    install_mock_sink();
     uint64_t m = efx_render_mesh_create(md);
     efx_meshdata_destroy(md);
     uint8_t px[4] = {255, 255, 255, 255};
-    uint64_t t = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t t = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     /* quads A A, mesh, quad B: quad runs must not span the mesh record */
-    efx_render_quad(0, 0, 4, 4, t, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
-    efx_render_quad(5, 0, 4, 4, t, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 4, 4, t, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
+    efx_render_quad(5, 0, 4, 4, t, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
     efx_render_mesh(m, NULL, NULL, 0, 1, 0);
-    efx_render_quad(9, 0, 4, 4, t, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT);
+    efx_render_quad(9, 0, 4, 4, t, NULL, 0, 1, NULL, 0, 2, 2, EFX_BLEND_INHERIT, 0);
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
     if (count != 4) return fail("record count");
@@ -990,17 +998,17 @@ static int mesh_record_texture_identity(void) {
     if (!mesh) return fail("interleaved mesh fixture");
     uint8_t px[4] = {255, 255, 255, 255};
     uint64_t atlas = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_CLAMP,
-                                               EFX_FILTER_NEAREST, 0, 0);
+                                               EFX_FILTER_NEAREST, 0, 0, EFX_TEX_FORMAT_RGBA8);
     uint64_t other = efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_REPEAT,
-                                               EFX_FILTER_LINEAR, 0, 0);
+                                               EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!atlas || !other) return fail("interleaved texture fixture");
     efx_render_quad(0, 0, 4, 4, atlas, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_mesh(mesh, NULL, NULL, 0, 1, 0);
     efx_render_quad(4, 0, 4, 4, atlas, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_quad(8, 0, 4, 4, other, NULL, 0, 1, NULL, 0, 1, 1,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
     if (count != 4) return fail("interleaved record count");
@@ -2188,7 +2196,7 @@ static int material_maps(void) {
         return fail("default has no maps");
 
     install_mock_sink();
-    uint64_t tex = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!tex) return fail("texture create");
     m.diffuse_map = tex;
     m.alpha_mask = tex;
@@ -2229,7 +2237,7 @@ static int map_retention(void) {
     uint32_t idx[3] = {0, 1, 2};
 
     install_mock_sink();
-    uint64_t tex = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(1, 1, px, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!tex) return fail("texture create");
     if (efx_render_texture_ref_count(tex) != 0) return fail("fresh ref count");
 
@@ -2443,7 +2451,7 @@ static int render_target_lifecycle(void) {
 static int target_deferred_release(void) {
     install_mock_sink();
     uint64_t rt = efx_render_target_create(64, 64);
-    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!rt || !tex) return fail("fixtures");
     /* binding an RT as a material map retains it (F4b rule extended) */
     efx_meshdata *md = make_two_surface_mesh();
@@ -2477,14 +2485,14 @@ static int segmentation(void) {
     install_mock_sink();
     efx_render_set_viewport(640, 480);
     uint64_t rt = efx_render_target_create(64, 64);
-    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!rt || !tex) return fail("fixtures");
     /* screen quad, target segment, screen quad again */
-    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     if (efx_render_begin_target(rt) != EFX_RENDER_OK) return fail("begin");
-    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     if (efx_render_end_target() != EFX_RENDER_OK) return fail("end");
-    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
 
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
@@ -2596,7 +2604,7 @@ static int viewport3d(void) {
     float bnormal[3] = {0, 0, 1};
     if (!white ||
         efx_render_billboard(white, bpos, 1, 1, NULL, 0, EFX_FACING_VIEW,
-                             bnormal, 1, NULL, 0, EFX_BLEND_INHERIT) !=
+                             bnormal, 1, NULL, 0, EFX_BLEND_INHERIT, 0) !=
             EFX_RENDER_OK)
         return fail("billboard record");
     recs = efx_render_records(&count);
@@ -2687,7 +2695,7 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(1, 10, 20, 30, 40) != EFX_RENDER_OK)
         return fail("set clip");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (count != 1) return fail("quad count");
     if (recs[0].u.quad.clip_x != 10 || recs[0].u.quad.clip_y != 20 ||
@@ -2698,7 +2706,7 @@ static int clip_rect(void) {
     efx_camera2d cam = {100, 100, 25, 35, 2, 30};
     efx_render_set_camera(&cam);
     efx_render_quad(20, 20, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[1].u.quad.clip_x != 10 || recs[1].u.quad.clip_y != 20 ||
         recs[1].u.quad.clip_w != 30 || recs[1].u.quad.clip_h != 40)
@@ -2708,7 +2716,7 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(1, 0, 0, 50, 50) != EFX_RENDER_OK)
         return fail("replace clip");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[2].u.quad.clip_w != 50 || recs[2].u.quad.clip_h != 50)
         return fail("replace clip bounds");
@@ -2727,7 +2735,7 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(0, 0, 0, 0, 0) != EFX_RENDER_OK)
         return fail("clear clip");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[4].u.quad.clip_w != 100 || recs[4].u.quad.clip_h != 100)
         return fail("clear clip bounds");
@@ -2738,7 +2746,7 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(1, 0, 0, -1, 10) != EFX_RENDER_ERR_ARG)
         return fail("negative clip accepted");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[5].u.quad.clip_w != 20 || recs[5].u.quad.clip_h != 20)
         return fail("failed set changed clip");
@@ -2750,7 +2758,7 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(1, 0.25f, 0.25f, 10, 10) != EFX_RENDER_OK)
         return fail("fractional clip");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[6].u.quad.clip_x != 0 || recs[6].u.quad.clip_y != 0 ||
         recs[6].u.quad.clip_w != 20 || recs[6].u.quad.clip_h != 10)
@@ -2760,14 +2768,14 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(1, 90, 90, 20, 20) != EFX_RENDER_OK)
         return fail("outside clip");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[7].u.quad.clip_w != 20 || recs[7].u.quad.clip_h != 10)
         return fail("outside clip bounds");
     if (efx_render_set_clip_rect(1, 0, 0, 0, 10) != EFX_RENDER_OK)
         return fail("empty clip");
     efx_render_quad(0, 0, 100, 100, 0, NULL, 0, 1, NULL, 0, 50, 50,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[8].u.quad.clip_w != 0 || recs[8].u.quad.clip_h != 10)
         return fail("empty clip bounds");
@@ -2777,10 +2785,10 @@ static int clip_rect(void) {
     efx_render_begin_frame();
     efx_render_set_clip_rect(1, 0, 0, 10, 10);
     efx_render_quad(0, 0, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_set_clip_rect(1, 20, 20, 10, 10);
     efx_render_quad(0, 0, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     int run_count = 0;
     const efx_draw_run *runs = efx_render_runs(&run_count);
     if (run_count != 2) return fail("clip did not split runs");
@@ -2790,7 +2798,7 @@ static int clip_rect(void) {
     /* frame reset: no clip leaks into the next frame */
     efx_render_begin_frame();
     efx_render_quad(0, 0, 10, 10, 0, NULL, 0, 1, NULL, 0, 5, 5,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     recs = efx_render_records(&count);
     if (recs[0].u.quad.clip_x != 0 || recs[0].u.quad.clip_y != 0 ||
         recs[0].u.quad.clip_w != 100 || recs[0].u.quad.clip_h != 100)
@@ -2805,7 +2813,7 @@ static int clip_rect(void) {
     if (efx_render_set_clip_rect(1, 5, 6, 10, 11) != EFX_RENDER_OK)
         return fail("rt clip");
     efx_render_quad(0, 0, 50, 50, 0, NULL, 0, 1, NULL, 0, 25, 25,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     if (efx_render_end_target() != EFX_RENDER_OK) return fail("rt end");
     recs = efx_render_records(&count);
     if (recs[count - 2].u.quad.clip_x != 5 ||
@@ -2826,7 +2834,7 @@ static int target_redirection(void) {
     if (!rt) return fail("create");
     /* the default camera frame follows the active target */
     if (efx_render_begin_target(rt) != EFX_RENDER_OK) return fail("begin");
-    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
     if (recs[count - 1].u.quad.frame_w != 256 ||
@@ -2867,20 +2875,20 @@ static int target_redirection(void) {
 static int feedback_guard(void) {
     install_mock_sink();
     uint64_t rt = efx_render_target_create(64, 64);
-    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!rt || !tex) return fail("fixtures");
     efx_meshdata *md = make_two_surface_mesh();
     uint64_t mesh = efx_render_mesh_create(md);
     efx_meshdata_destroy(md);
     if (!mesh) return fail("mesh");
     /* off-target draws are unaffected */
-    if (efx_render_quad(0, 0, 8, 8, rt, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+    if (efx_render_quad(0, 0, 8, 8, rt, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK)
         return fail("sampling a non-active target must succeed");
     /* quad sampling the active target is rejected at record time */
     if (efx_render_begin_target(rt) != EFX_RENDER_OK) return fail("begin");
     int before = 0;
     efx_render_records(&before);
-    if (efx_render_quad(0, 0, 8, 8, rt, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT) !=
+    if (efx_render_quad(0, 0, 8, 8, rt, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0) !=
         EFX_RENDER_ERR_FEEDBACK)
         return fail("quad feedback accepted");
     /* a mesh whose maps sample the active target is rejected too */
@@ -2895,7 +2903,7 @@ static int feedback_guard(void) {
     if (before != after) return fail("rejected draw recorded something");
     if (efx_render_end_target() != EFX_RENDER_OK) return fail("end");
     /* outside the segment the same draws record */
-    if (efx_render_quad(0, 0, 8, 8, rt, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+    if (efx_render_quad(0, 0, 8, 8, rt, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK)
         return fail("sampling after end must succeed");
     efx_render_end_frame();
     efx_render_shutdown();
@@ -3106,7 +3114,7 @@ static int post_user_target_raw(void) {
     install_mock_sink();
     efx_render_set_viewport(640, 480);
     uint64_t rt = efx_render_target_create(64, 64);
-    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0);
+    uint64_t tex = efx_render_texture_create(4, 4, NULL, EFX_TEX_WRAP_REPEAT, EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!rt || !tex) return fail("fixtures");
     efx_post_entry e;
     memset(&e, 0, sizeof(e));
@@ -3118,11 +3126,11 @@ static int post_user_target_raw(void) {
     if (!efx_render_post_active()) return fail("chain not active");
     /* a chained frame: a screen quad, a user-target segment, then a screen
        sample of that target */
-    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     if (efx_render_begin_target(rt) != EFX_RENDER_OK) return fail("begin");
-    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 8, 8, tex, NULL, 0, 1, NULL, 0, 4, 4, EFX_BLEND_INHERIT, 0);
     if (efx_render_end_target() != EFX_RENDER_OK) return fail("end");
-    efx_render_quad(0, 0, 64, 64, rt, NULL, 0, 1, NULL, 0, 32, 32, EFX_BLEND_INHERIT);
+    efx_render_quad(0, 0, 64, 64, rt, NULL, 0, 1, NULL, 0, 32, 32, EFX_BLEND_INHERIT, 0);
 
     int count = 0;
     const efx_record *recs = efx_render_records(&count);
@@ -3702,7 +3710,7 @@ static uint64_t make_test_texture(void) {
     static const uint8_t px[16] = {255, 0, 0, 255, 0, 255, 0, 255,
                                    0, 0, 255, 255, 255, 255, 255, 255};
     return efx_render_texture_create(2, 2, px, EFX_TEX_WRAP_CLAMP,
-                                     EFX_FILTER_NEAREST, 0, 0);
+                                     EFX_FILTER_NEAREST, 0, 0, EFX_TEX_FORMAT_RGBA8);
 }
 
 static void base_config(efx_particle_config *c, uint64_t tex) {
@@ -3896,7 +3904,7 @@ static int billboard_record_fields(void) {
     float color[4] = {0.5f, 0.25f, 0.1f, 0.8f};
     float src[4] = {0, 0, 1, 1};
     if (efx_render_billboard(tex, pos, 2.0f, 3.0f, color, 45.0f, EFX_FACING_Y,
-                             NULL, 1, src, 1, EFX_BLEND_INHERIT) != EFX_RENDER_OK) {
+                             NULL, 1, src, 1, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK) {
         return fail("billboard record");
     }
     int count = 0;
@@ -3913,7 +3921,7 @@ static int billboard_record_fields(void) {
     if (!feq(b->tw, 2) || !feq(b->sh, 1)) return fail("billboard src");
     /* invalid size rejected */
     if (efx_render_billboard(tex, pos, 0.0f, 1.0f, NULL, 0, EFX_FACING_VIEW,
-                             NULL, 1, NULL, 0, EFX_BLEND_INHERIT) == EFX_RENDER_OK)
+                             NULL, 1, NULL, 0, EFX_BLEND_INHERIT, 0) == EFX_RENDER_OK)
         return fail("billboard zero size accepted");
     efx_render_end_frame();
     efx_render_shutdown();
@@ -3924,9 +3932,9 @@ static int billboard_batching(void) {
     install_mock_sink();
     uint8_t px[4] = {255, 255, 255, 255};
     uint64_t t1 = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
-                                            EFX_FILTER_LINEAR, 0, 0);
+                                            EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     uint64_t t2 = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
-                                            EFX_FILTER_LINEAR, 0, 0);
+                                            EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     efx_camera3d cam = {{0, 2, 5}, {0, 0, 0}, 60, 0.1f, 100};
     efx_render_set_camera3d(&cam);
     float pos[3] = {0, 0, 0};
@@ -3938,7 +3946,7 @@ static int billboard_batching(void) {
 
     /* single record: one run */
     if (efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                             NULL, 0, EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+                             NULL, 0, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK)
         return fail("billboard 1");
     const efx_billboard_run *runs = efx_render_billboard_runs(&n);
     if (n != 1 || runs[0].start != 0 || runs[0].count != 1 ||
@@ -3948,16 +3956,16 @@ static int billboard_batching(void) {
 
     /* record-adjacent same-state records coalesce */
     if (efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                             NULL, 0, EFX_BLEND_INHERIT) != EFX_RENDER_OK ||
+                             NULL, 0, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK ||
         efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                             NULL, 0, EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+                             NULL, 0, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK)
         return fail("billboards 2-3");
     runs = efx_render_billboard_runs(&n);
     if (n != 1 || runs[0].count != 3) return fail("adjacent coalesce");
 
     /* texture difference splits */
     if (efx_render_billboard(t2, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                             NULL, 0, EFX_BLEND_INHERIT) != EFX_RENDER_OK)
+                             NULL, 0, EFX_BLEND_INHERIT, 0) != EFX_RENDER_OK)
         return fail("billboard 4");
     runs = efx_render_billboard_runs(&n);
     if (n != 2 || runs[1].texture != t2 || runs[1].start != 3)
@@ -3965,7 +3973,7 @@ static int billboard_batching(void) {
 
     /* blend difference splits */
     if (efx_render_billboard(t2, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                             NULL, 0, EFX_BLEND_ADDITIVE) != EFX_RENDER_OK)
+                             NULL, 0, EFX_BLEND_ADDITIVE, 0) != EFX_RENDER_OK)
         return fail("billboard 5");
     runs = efx_render_billboard_runs(&n);
     if (n != 3 || runs[2].blend != EFX_BLEND_ADDITIVE)
@@ -3973,7 +3981,7 @@ static int billboard_batching(void) {
 
     /* depth-test difference splits */
     if (efx_render_billboard(t2, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 0,
-                             NULL, 0, EFX_BLEND_ADDITIVE) != EFX_RENDER_OK)
+                             NULL, 0, EFX_BLEND_ADDITIVE, 0) != EFX_RENDER_OK)
         return fail("billboard 6");
     runs = efx_render_billboard_runs(&n);
     if (n != 4 || runs[3].depth_test != 0)
@@ -3983,11 +3991,11 @@ static int billboard_batching(void) {
     /* an intervening quad record breaks the run even though everything
        else matches (A quad B: two runs) */
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     efx_render_quad(0, 0, 4, 4, t1, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     runs = efx_render_billboard_runs(&n);
     if (n != 2 || runs[0].start != 0 || runs[1].start != 2 ||
         runs[0].count != 1 || runs[1].count != 1)
@@ -3999,10 +4007,10 @@ static int billboard_batching(void) {
     if (!rt) return fail("target create");
     efx_render_begin_target(rt);
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     efx_render_end_target();
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     runs = efx_render_billboard_runs(&n);
     if (n != 2) return fail("target break");
     efx_render_begin_frame();
@@ -4012,10 +4020,10 @@ static int billboard_batching(void) {
     uint64_t mesh = efx_render_mesh_create(md);
     efx_meshdata_destroy(md);
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     efx_render_mesh(mesh, NULL, NULL, 0, 1, 0);
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     runs = efx_render_billboard_runs(&n);
     if (n != 2) return fail("mesh break");
     efx_render_begin_frame();
@@ -4040,10 +4048,10 @@ static int billboard_batching(void) {
     uint64_t psys = efx_render_particles_create(&pc, &err);
     if (!psys) return fail("particle create");
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     efx_render_particles_draw(psys);
     efx_render_billboard(t1, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     runs = efx_render_billboard_runs(&n);
     if (n != 2) return fail("particle break");
     efx_render_particles_destroy(psys);
@@ -4246,13 +4254,13 @@ static int mesh_runs(void) {
     /* an intervening quad splits */
     uint8_t px[4] = {255, 255, 255, 255};
     uint64_t tex = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 0, 0);
+                                             EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     if (!tex) return fail("texture fixture");
     efx_render_begin_frame();
     reset_mesh_run_state();
     efx_render_mesh(m, NULL, NULL, 0, 1, 0);
     efx_render_quad(0, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_mesh(m, NULL, NULL, 0, 1, 0);
     efx_render_mesh_runs(&run_count);
     if (run_count != 0) return fail("quad break");
@@ -4263,7 +4271,7 @@ static int mesh_runs(void) {
     efx_render_mesh(m, NULL, NULL, 0, 1, 0);
     float bpos[3] = {0, 0, 0};
     efx_render_billboard(tex, bpos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
-                         NULL, 0, EFX_BLEND_INHERIT);
+                         NULL, 0, EFX_BLEND_INHERIT, 0);
     efx_render_mesh(m, NULL, NULL, 0, 1, 0);
     efx_render_mesh_runs(&run_count);
     if (run_count != 0) return fail("billboard break");
@@ -4492,15 +4500,15 @@ static int shape_batching(void) {
     efx_render_set_viewport(640, 480);
     uint8_t px[4] = {255, 255, 255, 255};
     uint64_t tex = efx_render_texture_create(4, 4, px, EFX_TEX_WRAP_REPEAT,
-                                             EFX_FILTER_LINEAR, 0, 0);
+                                             EFX_FILTER_LINEAR, 0, 0, EFX_TEX_FORMAT_RGBA8);
     efx_render_begin_frame();
     /* white quad + shape + white quad -> one run */
     efx_render_quad(0, 0, 4, 4, 0, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_shape_rect(5, 0, 4, 4, NULL, 0, 1, 0, 0, 0,
                           EFX_BLEND_INHERIT);
     efx_render_quad(10, 0, 4, 4, 0, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     int run_count = 0;
     const efx_draw_run *runs = efx_render_runs(&run_count);
     if (run_count != 1 || runs[0].count != 3) return fail("white merge");
@@ -4508,11 +4516,11 @@ static int shape_batching(void) {
     /* a real texture quad breaks the run around a shape */
     efx_render_begin_frame();
     efx_render_quad(0, 0, 4, 4, 0, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_shape_rect(5, 0, 4, 4, NULL, 0, 1, 0, 0, 0,
                           EFX_BLEND_INHERIT);
     efx_render_quad(10, 0, 4, 4, tex, NULL, 0, 1, NULL, 0, 2, 2,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     efx_render_shape_rect(15, 0, 4, 4, NULL, 0, 1, 0, 0, 0,
                           EFX_BLEND_INHERIT);
     runs = efx_render_runs(&run_count);
@@ -5129,12 +5137,12 @@ static int stroke_snapshot_order(void) {
     /* painter's order: records keep their insertion order */
     efx_render_begin_frame();
     efx_render_quad(0, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     if (efx_render_shape_rect_stroke(20, 0, 8, 8, NULL, 0, 1, 0, 0, 0, &s,
                                      EFX_BLEND_INHERIT) != EFX_RENDER_OK)
         return fail("order stroke");
     efx_render_quad(40, 0, 8, 8, 0, NULL, 0, 1, NULL, 0, 4, 4,
-                    EFX_BLEND_INHERIT);
+                    EFX_BLEND_INHERIT, 0);
     r = efx_render_records(&recs);
     if (recs != 3) return fail("order record count");
     if (r[0].type != EFX_RECORD_QUAD || r[1].type != EFX_RECORD_TRIANGLES ||
@@ -5142,6 +5150,230 @@ static int stroke_snapshot_order(void) {
         return fail("stroke painter order");
     if (!(r[0].sort_key < r[1].sort_key && r[1].sort_key < r[2].sort_key))
         return fail("stroke sort keys");
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+/* indexed textures: R8 format query, forced nearest sampling, no mipmaps,
+ * dynamic updates carry the format through to the sink */
+static int indexed_texture_format(void) {
+    efx_render_shutdown();
+    install_mock_sink();
+    efx_render_reset_state();
+    uint8_t idx[4] = {0, 1, 2, 3};
+    uint8_t idx2[4] = {3, 2, 1, 0};
+    g_tex_created = 0;
+    g_tex_updated = 0;
+    uint64_t t = efx_render_texture_create(2, 2, idx, EFX_TEX_WRAP_REPEAT,
+                                           EFX_FILTER_LINEAR, 0, 1,
+                                           EFX_TEX_FORMAT_INDEXED8);
+    if (!t || !efx_render_texture_alive(t)) return fail("indexed create");
+    if (efx_render_texture_format(t) != EFX_TEX_FORMAT_INDEXED8)
+        return fail("indexed format query");
+    int wrap = -1, filter = -1, mips = -1;
+    efx_render_texture_sampler(t, &wrap, &filter, &mips);
+    if (wrap != EFX_TEX_WRAP_REPEAT || filter != EFX_FILTER_NEAREST || mips != 0)
+        return fail("indexed sampler normalization");
+    if (g_last_tex_format != EFX_TEX_FORMAT_INDEXED8 ||
+        g_last_tex_filter != EFX_FILTER_NEAREST)
+        return fail("indexed sink create args");
+    if (efx_render_texture_update(t, idx2) != EFX_RENDER_OK)
+        return fail("indexed update");
+    if (g_tex_updated != 1 || g_last_update_format != EFX_TEX_FORMAT_INDEXED8)
+        return fail("indexed update sink args");
+    if (efx_render_texture_create(2, 2, idx, EFX_TEX_WRAP_REPEAT,
+                                  EFX_FILTER_NEAREST, 1, 0,
+                                  EFX_TEX_FORMAT_INDEXED8) != 0)
+        return fail("indexed mipmaps accepted");
+    if (efx_render_texture_create(2, 2, idx, EFX_TEX_WRAP_REPEAT,
+                                  EFX_FILTER_NEAREST, 1, 1,
+                                  EFX_TEX_FORMAT_INDEXED8) != 0)
+        return fail("indexed dynamic+mipmaps accepted");
+    uint8_t rgba[4] = {255, 0, 0, 255};
+    uint64_t tr = efx_render_texture_create(1, 1, rgba, EFX_TEX_WRAP_REPEAT,
+                                            EFX_FILTER_LINEAR, 0, 0,
+                                            EFX_TEX_FORMAT_RGBA8);
+    if (!tr || efx_render_texture_format(tr) != EFX_TEX_FORMAT_RGBA8 ||
+        g_last_tex_format != EFX_TEX_FORMAT_RGBA8 ||
+        g_last_tex_filter != EFX_FILTER_LINEAR)
+        return fail("rgba format unchanged");
+    if (efx_render_texture_format(0) != -1)
+        return fail("bad handle format");
+    efx_render_texture_destroy(t);
+    efx_render_texture_destroy(tr);
+    efx_render_end_frame();
+    efx_render_shutdown();
+    return 0;
+}
+
+/* fixed 256x256 palette table: grayscale default, row writes, dirty-frame
+ * coalescing, hidden atlas creation/update, reset on game swap */
+static int palette_table(void) {
+    efx_render_shutdown();
+    install_mock_sink();
+    efx_render_reset_state();
+    const uint8_t *p = efx_render_palette_data();
+    if (!p) return fail("palette data");
+    for (int i = 0; i < 256; i++) {
+        const uint8_t *e = p + (size_t)i * 4;
+        if (e[0] != i || e[1] != i || e[2] != i || e[3] != 255)
+            return fail("default palette ramp");
+    }
+    const uint8_t *row5 = p + (size_t)5 * 256 * 4;
+    if (row5[200 * 4] != 200 || row5[200 * 4 + 3] != 255)
+        return fail("default all rows ramp");
+    uint8_t row[256 * 4];
+    for (int i = 0; i < 256 * 4; i++) row[i] = (uint8_t)(i * 7 + 3);
+    if (efx_render_palette_set(3, row) != EFX_RENDER_OK)
+        return fail("set row");
+    p = efx_render_palette_data();
+    if (memcmp(p + (size_t)3 * 256 * 4, row, sizeof(row)) != 0)
+        return fail("set row bytes");
+    if (efx_render_palette_set(-1, row) != EFX_RENDER_ERR_ARG ||
+        efx_render_palette_set(256, row) != EFX_RENDER_ERR_ARG ||
+        efx_render_palette_set(0, NULL) != EFX_RENDER_ERR_ARG)
+        return fail("palette invalid index accepted");
+    if (memcmp(p + (size_t)3 * 256 * 4, row, sizeof(row)) != 0)
+        return fail("invalid set mutated row");
+    int created = g_tex_created, updated = g_tex_updated;
+    efx_render_palette_sync();
+    if (g_tex_created != created + 1 ||
+        g_last_tex_format != EFX_TEX_FORMAT_RGBA8)
+        return fail("palette atlas lazy create");
+    if (!efx_render_palette_texture()) return fail("palette handle missing");
+    int updated_after = g_tex_updated;
+    efx_render_palette_sync();
+    if (g_tex_updated != updated_after)
+        return fail("clean palette uploaded twice");
+    uint8_t row2[256 * 4];
+    memset(row2, 9, sizeof(row2));
+    efx_render_palette_set(4, row2);
+    efx_render_palette_set(5, row2);
+    efx_render_palette_sync();
+    if (g_tex_updated != updated_after + 1)
+        return fail("multiple setPalette not coalesced");
+    efx_render_palette_sync();
+    if (g_tex_updated != updated_after + 1)
+        return fail("clean palette update repeated");
+    /* game swap/reset restores the default ramp */
+    efx_render_reset();
+    p = efx_render_palette_data();
+    if (p[0] != 0 || p[3] != 255 || p[200 * 4] != 200 ||
+        p[(size_t)3 * 256 * 4] != 0)
+        return fail("palette not reset on game swap");
+    created = g_tex_created;
+    efx_render_palette_sync();
+    if (g_tex_created != created + 1)
+        return fail("palette atlas not recreated after reset");
+    (void)updated;
+    efx_render_shutdown();
+    return 0;
+}
+
+/* indexed draws: record palette fields, palette-aware quad/billboard runs,
+ * RGBA8 runs ignore palette, particle record snapshots config palette */
+static int palette_batching(void) {
+    efx_render_shutdown();
+    install_mock_sink();
+    efx_render_reset_state();
+    uint8_t idx[4] = {0, 1, 2, 3};
+    uint8_t rgba[4] = {255, 0, 0, 255};
+    uint64_t ti = efx_render_texture_create(2, 2, idx, EFX_TEX_WRAP_REPEAT,
+                                            EFX_FILTER_NEAREST, 0, 0,
+                                            EFX_TEX_FORMAT_INDEXED8);
+    uint64_t tr = efx_render_texture_create(2, 2, rgba, EFX_TEX_WRAP_REPEAT,
+                                            EFX_FILTER_LINEAR, 0, 0,
+                                            EFX_TEX_FORMAT_RGBA8);
+    if (!ti || !tr) return fail("fixtures");
+    efx_render_begin_frame();
+    efx_render_quad(0, 0, 2, 2, ti, NULL, 0, 1, NULL, 0, 1, 1,
+                    EFX_BLEND_INHERIT, 1);
+    efx_render_quad(3, 0, 2, 2, ti, NULL, 0, 1, NULL, 0, 1, 1,
+                    EFX_BLEND_INHERIT, 1);
+    efx_render_quad(6, 0, 2, 2, ti, NULL, 0, 1, NULL, 0, 1, 1,
+                    EFX_BLEND_INHERIT, 2);
+    efx_render_quad(9, 0, 2, 2, tr, NULL, 0, 1, NULL, 0, 1, 1,
+                    EFX_BLEND_INHERIT, 1);
+    efx_render_quad(12, 0, 2, 2, tr, NULL, 0, 1, NULL, 0, 1, 1,
+                    EFX_BLEND_INHERIT, 2);
+    int n = 0;
+    const efx_draw_run *runs = efx_render_runs(&n);
+    if (n != 3) return fail("indexed quad run count");
+    if (runs[0].texture != ti || runs[0].count != 2 ||
+        runs[0].palette != 1 || runs[1].count != 1 ||
+        runs[1].palette != 2 || runs[2].texture != tr ||
+        runs[2].count != 2 || runs[2].palette != 0)
+        return fail("indexed/rgba quad run keys");
+    const efx_record *recs = efx_render_records(NULL);
+    if (recs[0].u.quad.palette != 1 || recs[1].u.quad.palette != 1 ||
+        recs[2].u.quad.palette != 2 || recs[3].u.quad.palette != 1)
+        return fail("quad palette record fields");
+
+    efx_render_begin_frame();
+    efx_camera3d cam = {{0, 2, 5}, {0, 0, 0}, 60, 0.1f, 100};
+    efx_render_set_camera3d(&cam);
+    float pos[3] = {0, 0, 0};
+    efx_render_billboard(ti, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
+                         NULL, 0, EFX_BLEND_INHERIT, 1);
+    efx_render_billboard(ti, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
+                         NULL, 0, EFX_BLEND_INHERIT, 1);
+    efx_render_billboard(ti, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
+                         NULL, 0, EFX_BLEND_INHERIT, 2);
+    efx_render_billboard(tr, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
+                         NULL, 0, EFX_BLEND_INHERIT, 1);
+    efx_render_billboard(tr, pos, 1, 1, NULL, 0, EFX_FACING_VIEW, NULL, 1,
+                         NULL, 0, EFX_BLEND_INHERIT, 2);
+    const efx_billboard_run *bruns = efx_render_billboard_runs(&n);
+    if (n != 3) return fail("palette billboard run count");
+    if (bruns[0].texture != ti || bruns[0].count != 2 ||
+        bruns[0].palette != 1 || bruns[1].count != 1 ||
+        bruns[1].palette != 2 || bruns[2].texture != tr ||
+        bruns[2].count != 2 || bruns[2].palette != 0)
+        return fail("palette billboard run keys");
+    recs = efx_render_records(NULL);
+    if (recs[0].u.billboard.palette != 1 ||
+        recs[2].u.billboard.palette != 2)
+        return fail("billboard palette record fields");
+
+    efx_render_begin_frame();
+    efx_particle_config pc;
+    memset(&pc, 0, sizeof(pc));
+    pc.texture = ti;
+    pc.max = 4;
+    pc.space = EFX_SPACE_WORLD;
+    pc.facing = EFX_FACING_VIEW;
+    pc.blend = EFX_BLEND_INHERIT;
+    pc.palette = 4;
+    pc.life_min = 1;
+    pc.life_max = 1;
+    pc.emitter_lifetime = -1;
+    pc.speed_scale = 1;
+    pc.size_count = 1;
+    pc.sizes[0] = 1;
+    pc.color_count = 1;
+    pc.colors[0][0] = pc.colors[0][1] = 1;
+    pc.colors[0][2] = pc.colors[0][3] = 1;
+    int err = 0;
+    uint64_t ps = efx_render_particles_create(&pc, &err);
+    if (!ps) return fail("particle create");
+    efx_render_particles_draw(ps);
+    recs = efx_render_records(NULL);
+    if (recs[0].u.particles.palette != 4)
+        return fail("particle palette snapshot");
+    pc.palette = 5;
+    if (efx_render_particles_set(ps, &pc) != EFX_RENDER_OK)
+        return fail("particle palette set");
+    efx_render_particles_draw(ps);
+    recs = efx_render_records(NULL);
+    if (recs[0].u.particles.palette != 4 || recs[1].u.particles.palette != 5)
+        return fail("particle palette per-record snapshot");
+    pc.palette = 300;
+    if (efx_render_particles_set(ps, &pc) == EFX_RENDER_OK)
+        return fail("particle palette out of range accepted");
+    efx_render_particles_destroy(ps);
+    efx_render_texture_destroy(ti);
+    efx_render_texture_destroy(tr);
     efx_render_end_frame();
     efx_render_shutdown();
     return 0;
@@ -5161,6 +5393,9 @@ static const efx_test_case cases[] = {
     EFX_CASE(texture_dynamic_update),
     EFX_CASE(texture_dynamic_sinkless),
     EFX_CASE(texture_dynamic_retained),
+    EFX_CASE(indexed_texture_format),
+    EFX_CASE(palette_table),
+    EFX_CASE(palette_batching),
     EFX_CASE(record_fields),
     EFX_CASE(batching),
     EFX_CASE(shape_rect_circle),

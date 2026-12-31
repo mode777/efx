@@ -692,6 +692,10 @@ static JSValue efx_js_texture_update(JSContext *ctx, JSValueConst this_val,
         return efx_api_type_error(ctx,
                                   "update ImageData size must match the texture");
     }
+    if (d->format != efx_render_texture_format(t->handle)) {
+        return efx_api_type_error(ctx,
+                                  "update ImageData format must match the texture");
+    }
     int rc = efx_render_texture_update(t->handle, d->pixels);
     if (rc != EFX_RENDER_OK) {
         return efx_api_generic_error(ctx, "texture update failed");
@@ -1265,6 +1269,10 @@ static int efx_api_read_material_map(JSContext *ctx, JSValueConst ch, const char
         (void)name;
         return -1;
     }
+    if (efx_render_texture_format(*out) == EFX_TEX_FORMAT_INDEXED8) {
+        efx_api_type_error(ctx, "indexed textures cannot be used as material maps");
+        return -1;
+    }
     return 0;
 }
 
@@ -1291,6 +1299,28 @@ int efx_api_read_blend(JSContext *ctx, JSValueConst v, int *out) {
     }
     JS_FreeCString(ctx, s);
     *out = mode;
+    return 0;
+}
+
+/* per-draw palette row: integer 0..255 */
+int efx_api_read_palette(JSContext *ctx, JSValueConst v, int *out) {
+    if (!JS_IsNumber(v)) {
+        efx_api_type_error(ctx, "palette must be a number");
+        return -1;
+    }
+    double d = 0;
+    if (JS_ToFloat64(ctx, &d, v) < 0) {
+        return -1;
+    }
+    if (!isfinite(d)) {
+        efx_api_range_error(ctx, "palette must be a finite integer");
+        return -1;
+    }
+    if (d != floor(d) || d < 0.0 || d > 255.0) {
+        efx_api_range_error(ctx, "palette must be an integer in 0..255");
+        return -1;
+    }
+    *out = (int)d;
     return 0;
 }
 
@@ -1558,6 +1588,12 @@ int efx_api_read_material(JSContext *ctx, JSValueConst v, efx_material *out) {
         int rc = efx_api_get_live_sample(ctx, am, &out->alpha_mask);
         JS_FreeValue(ctx, am);
         if (rc != 0) {
+            return -1;
+        }
+        if (efx_render_texture_format(out->alpha_mask) ==
+            EFX_TEX_FORMAT_INDEXED8) {
+            efx_api_type_error(
+                ctx, "indexed textures cannot be used as material maps");
             return -1;
         }
     } else {

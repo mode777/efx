@@ -53,7 +53,7 @@
 2d.shape-line-linewidth: TypeError: lineWidth must be a finite number
 2d.shape-line-mode: TypeError: unknown drawLine option 'mode'
 2d.imagedata-short: RangeError: pixel bytes must be integers 0..255
-2d.imagedata-format: RangeError: unsupported image format (only 'rgba8')
+2d.imagedata-format: RangeError: unsupported image format (expected 'rgba8' or 'indexed8')
 2d.imagedata-unknown: TypeError: unknown option 'pixles'
 2d.imagedata-size: RangeError: width and height must be positive
 2d.quad-few: TypeError: drawQuad requires (texture, x, y, opts?)
