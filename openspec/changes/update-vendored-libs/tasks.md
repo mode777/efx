@@ -13,7 +13,7 @@
 ## 3. stb
 
 - [ ] 3.1 Refresh the four used headers (`stb_image.h`, `stb_image_write.h`, `stb_truetype.h`, `stb_rect_pack.h`) from the confirmed master pin (`21866938dc8288aec83f31bb02e655a0d3847cd7` planning snapshot; record the exact commit) and update both stb rows in `vendor/README.md`. Verify: the desktop and Emscripten builds compile the existing stb implementation TUs under the current warning configuration, with any necessary call-site adjustment limited to compile compatibility.
-- [ ] 3.2 Run the image-load, font/text, resource-loading, capture/PNG, and relevant golden suites. Verify: all pass with no unexplained rendered-output change; if an upstream fix alters a golden, record the cause and re-baseline only with justification.
+- [x] 3.2 Run the image-load, font/text, resource-loading, capture/PNG, and relevant golden suites. Verify: all pass with no unexplained rendered-output change; if an upstream fix alters a golden, record the cause and re-baseline only with justification.
 
 ## 4. Integration verification
 
