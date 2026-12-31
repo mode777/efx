@@ -114,7 +114,8 @@ typedef struct {
     sg_image image;
     sg_buffer buffer;
     size_t offset;
-    int w, h, bpp;
+    int x, y, w, h;
+    int row_pitch;
 } pipe_tex_upload;
 
 typedef struct {
@@ -375,19 +376,26 @@ static void *pipe_create_texture(void *ud, int w, int h, const uint8_t *pixels,
     return t;
 }
 
-/* dynamic textures replace the full mip-0 contents: stage the bytes in a
+/* dynamic textures replace one mip-0 region: stage the region bytes in a
  * transient staging buffer, then copy them into the persistent image at the
- * frame's upload flush (outside passes, before playback) */
-static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
-                                int format) {
+ * frame's upload flush (outside passes, before playback). Contiguous rows
+ * take one transient write; narrower source crops write one padded row at a
+ * time so every staging write offset stays 4-byte aligned. */
+static void pipe_update_texture(void *ud, void *native,
+                                const efx_texture_update_region *region,
+                                const uint8_t *pixels, int format) {
     (void)ud;
     pipe_tex *t = (pipe_tex *)native;
-    if (!t || !pixels) {
+    if (!t || !pixels || !region || region->w <= 0 || region->h <= 0 ||
+        region->src_w <= 0 || region->src_h <= 0) {
         return;
     }
     int bpp = format == EFX_TEX_FORMAT_INDEXED8 ? 1 : 4;
-    size_t bytes = (size_t)t->w * (size_t)t->h * (size_t)bpp;
-    if (bytes == 0) {
+    int row_bytes = region->w * bpp;
+    int contiguous = region->src_x == 0 && region->src_w == region->w;
+    int row_pitch = contiguous ? row_bytes : ((row_bytes + 3) & ~3);
+    size_t chunk_bytes = (size_t)row_pitch * (size_t)region->h;
+    if (chunk_bytes == 0) {
         return;
     }
     if (P.upload_n >= P.upload_cap) {
@@ -401,10 +409,10 @@ static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
         P.upload_cap = ncap;
     }
     size_t off = (P.stage_used + 3u) & ~(size_t)3u;
-    size_t need = off + bytes;
+    size_t need = off + chunk_bytes;
     if (P.stage_buf.id == SG_INVALID_ID || need > P.stage_size) {
         size_t nsize = P.stage_size ? P.stage_size : 64u * 1024u;
-        while (nsize < bytes) {
+        while (nsize < chunk_bytes) {
             nsize *= 2;
         }
         sg_buffer nb = sg_make_buffer(&(sg_buffer_desc){
@@ -426,19 +434,39 @@ static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
         P.stage_used = 0;
         off = 0;
     }
-    sg_write_buffer_transient(&(sg_write_buffer_desc){
-        .src.data = {.ptr = pixels, .size = bytes},
-        .dst = {.buffer = P.stage_buf, .offset = off},
-        .size = bytes,
-    });
-    P.stage_used = off + bytes;
+    if (contiguous) {
+        const uint8_t *src =
+            pixels + ((size_t)region->src_y * (size_t)region->src_w +
+                      (size_t)region->src_x) * (size_t)bpp;
+        sg_write_buffer_transient(&(sg_write_buffer_desc){
+            .src.data = {.ptr = src, .size = chunk_bytes},
+            .dst = {.buffer = P.stage_buf, .offset = off},
+            .size = chunk_bytes,
+        });
+    } else {
+        for (int row = 0; row < region->h; row++) {
+            const uint8_t *src =
+                pixels + ((size_t)(region->src_y + row) *
+                              (size_t)region->src_w +
+                          (size_t)region->src_x) * (size_t)bpp;
+            sg_write_buffer_transient(&(sg_write_buffer_desc){
+                .src.data = {.ptr = src, .size = (size_t)row_bytes},
+                .dst = {.buffer = P.stage_buf,
+                        .offset = off + (size_t)row * (size_t)row_pitch},
+                .size = (size_t)row_bytes,
+            });
+        }
+    }
+    P.stage_used = off + chunk_bytes;
     P.uploads[P.upload_n++] = (pipe_tex_upload){
         .image = t->img,
         .buffer = P.stage_buf,
         .offset = off,
-        .w = t->w,
-        .h = t->h,
-        .bpp = bpp,
+        .x = region->x,
+        .y = region->y,
+        .w = region->w,
+        .h = region->h,
+        .row_pitch = row_pitch,
     };
 }
 
@@ -447,17 +475,16 @@ static void pipe_update_texture(void *ud, void *native, const uint8_t *pixels,
 static void pipe_flush_texture_uploads(void) {
     for (int i = 0; i < P.upload_n; i++) {
         const pipe_tex_upload *u = &P.uploads[i];
-        int row = u->w * u->bpp;
-        int slice = row * u->h;
+        int slice = u->row_pitch * u->h;
         sg_copy_buffer_to_image(&(sg_copy_buffer_to_image_desc){
             .src = {.buffer = u->buffer,
                     .offset = u->offset,
-                    .bytes_per_row = row,
+                    .bytes_per_row = u->row_pitch,
                     .bytes_per_slice = slice},
             .dst = {.image = u->image,
                     .mip_level = 0,
-                    .x = 0,
-                    .y = 0,
+                    .x = u->x,
+                    .y = u->y,
                     .slice = 0},
             .size = {.width = u->w, .height = u->h, .num_slices = 1},
         });

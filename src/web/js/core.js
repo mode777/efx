@@ -550,9 +550,84 @@ function __efxEnsureApi() {
             /* dynamic textures only; hot draw-adjacent path — validation
                mirrors the desktop native (ADR 0049). Non-raw method: the
                factory wraps it with the liveness guard. */
-            update: function (imageData) {
+            update: function (imageData, x, y, opts) {
                 if (!(imageData instanceof EfxImageData)) {
                     throw new TypeError('expected an ImageData');
+                }
+                if (arguments.length >= 2) {
+                    if (arguments.length < 3 || typeof x !== 'number' ||
+                        !isFinite(x) || typeof y !== 'number' || !isFinite(y)) {
+                        throw new TypeError(
+                            'update x and y must be finite numbers');
+                    }
+                    if (x !== Math.floor(x) || y !== Math.floor(y)) {
+                        throw new RangeError('update x and y must be integers');
+                    }
+                    var sx = 0, sy = 0;
+                    var sw = imageData.width, sh = imageData.height;
+                    if (opts !== undefined) {
+                        if (!__efxIsObject(opts)) {
+                            throw new TypeError(
+                                'update options must be an object');
+                        }
+                        __efxCheckKnown(opts, ['sourceRect'], 'update');
+                        var sr = opts['sourceRect'];
+                        if (sr !== undefined) {
+                            if (!__efxIsObject(sr)) {
+                                throw new TypeError(
+                                    'sourceRect must be an object');
+                            }
+                            var keys = ['x', 'y', 'w', 'h'];
+                            var vals = [0, 0, 0, 0];
+                            for (var j = 0; j < 4; j++) {
+                                var v = sr[keys[j]];
+                                if (typeof v !== 'number' || !isFinite(v)) {
+                                    throw new TypeError(
+                                        'sourceRect fields must be finite numbers');
+                                }
+                                if (v !== Math.floor(v)) {
+                                    throw new RangeError(
+                                        'sourceRect fields must be integers');
+                                }
+                                vals[j] = v;
+                            }
+                            if (vals[2] <= 0 || vals[3] <= 0) {
+                                throw new RangeError(
+                                    'sourceRect extent must be > 0');
+                            }
+                            if (vals[0] < 0 || vals[1] < 0 ||
+                                vals[0] + vals[2] > sw ||
+                                vals[1] + vals[3] > sh) {
+                                throw new RangeError(
+                                    'sourceRect outside image bounds');
+                            }
+                            sx = vals[0];
+                            sy = vals[1];
+                            sw = vals[2];
+                            sh = vals[3];
+                        }
+                    }
+                    var rrc = bridge['_efx_bridge_texture_update_region'](
+                        this.__handle, imageData.__id, x, y, sx, sy, sw, sh);
+                    if (rrc === 0) {
+                        return;
+                    }
+                    if (rrc === 1) {
+                        throw new TypeError(
+                            'update requires a texture created with dynamic: true');
+                    }
+                    if (rrc === 4) {
+                        throw new TypeError('using a destroyed resource');
+                    }
+                    if (rrc === 5) {
+                        throw new TypeError(
+                            'update ImageData format must match the texture');
+                    }
+                    if (rrc === 6) {
+                        throw new RangeError(
+                            'update region outside texture bounds');
+                    }
+                    throw new Error('texture update failed');
                 }
                 var rc = bridge['_efx_bridge_texture_update'](
                     this.__handle, imageData.__id);

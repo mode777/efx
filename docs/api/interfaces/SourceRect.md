@@ -6,7 +6,9 @@
 
 # Interface: SourceRect
 
-A `{ x, y, w, h }` rectangle in texture pixels.
+A `{ x, y, w, h }` rectangle in texture pixels. Sampling regions accept
+finite pixel values; upload regions (`TextureUpdateOptions.sourceRect`)
+require integer pixel values.
 
 ## Properties
 

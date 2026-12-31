@@ -670,8 +670,70 @@ static JSValue efx_js_texture_getHeight(JSContext *ctx, JSValueConst this_val) {
 }
 
 
-/* texture.update(imageData) — hot-path native validation per ADR 0049:
- * liveness, ImageData type, dynamic opt-in, exact size (all TypeError) */
+/* strict integer argument/field readers for texture.update region validation */
+static int update_read_number(JSContext *ctx, JSValueConst v, double *out,
+                              const char *type_msg, const char *int_msg) {
+    if (!JS_IsNumber(v)) {
+        efx_api_type_error(ctx, type_msg);
+        return -1;
+    }
+    if (JS_ToFloat64(ctx, out, v) < 0 || !isfinite(*out)) {
+        efx_api_type_error(ctx, type_msg);
+        return -1;
+    }
+    if (floor(*out) != *out) {
+        efx_api_range_error(ctx, int_msg);
+        return -1;
+    }
+    return 0;
+}
+
+static int update_read_source_rect(JSContext *ctx, JSValueConst v, int img_w,
+                                   int img_h, int out[4]) {
+    if (!JS_IsObject(v)) {
+        efx_api_type_error(ctx, "sourceRect must be an object");
+        return -1;
+    }
+    static const char *keys[] = {"x", "y", "w", "h"};
+    double vals[4];
+    for (int i = 0; i < 4; i++) {
+        JSValue f = JS_GetPropertyStr(ctx, v, keys[i]);
+        int bad = !JS_IsNumber(f);
+        double d = 0.0;
+        if (!bad && (JS_ToFloat64(ctx, &d, f) < 0 || !isfinite(d))) {
+            bad = 1;
+        }
+        JS_FreeValue(ctx, f);
+        if (bad) {
+            efx_api_type_error(ctx,
+                               "sourceRect fields must be finite numbers");
+            return -1;
+        }
+        if (floor(d) != d) {
+            efx_api_range_error(ctx, "sourceRect fields must be integers");
+            return -1;
+        }
+        vals[i] = d;
+    }
+    if (vals[2] <= 0 || vals[3] <= 0) {
+        efx_api_range_error(ctx, "sourceRect extent must be > 0");
+        return -1;
+    }
+    if (vals[0] < 0 || vals[1] < 0 ||
+        vals[0] + vals[2] > (double)img_w ||
+        vals[1] + vals[3] > (double)img_h) {
+        efx_api_range_error(ctx, "sourceRect outside image bounds");
+        return -1;
+    }
+    for (int i = 0; i < 4; i++) {
+        out[i] = (int)vals[i];
+    }
+    return 0;
+}
+
+/* texture.update(imageData[, x, y, opts?]) — hot-path native validation per
+ * ADR 0049: liveness, ImageData type, exact-size full update or integer
+ * region placement (with optional sourceRect crop), atomic on throw */
 static JSValue efx_js_texture_update(JSContext *ctx, JSValueConst this_val,
                                      int argc, JSValueConst *argv) {
     efxjs_texture *t = get_live_texture(ctx, this_val);
@@ -685,21 +747,95 @@ static JSValue efx_js_texture_update(JSContext *ctx, JSValueConst this_val,
     if (!d) {
         return JS_EXCEPTION;
     }
-    if (!t->dynamic) {
-        return efx_api_type_error(ctx,
-                                  "update requires a texture created with dynamic: true");
+    if (argc == 1) {
+        /* unchanged exact-size full replacement */
+        if (!t->dynamic) {
+            return efx_api_type_error(
+                ctx, "update requires a texture created with dynamic: true");
+        }
+        int w = 0, h = 0;
+        efx_render_texture_size(t->handle, &w, &h);
+        if (d->w != w || d->h != h) {
+            return efx_api_type_error(
+                ctx, "update ImageData size must match the texture");
+        }
+        if (d->format != efx_render_texture_format(t->handle)) {
+            return efx_api_type_error(
+                ctx, "update ImageData format must match the texture");
+        }
+        int rc = efx_render_texture_update(t->handle, d->pixels);
+        if (rc != EFX_RENDER_OK) {
+            return efx_api_generic_error(ctx, "texture update failed");
+        }
+        return JS_UNDEFINED;
     }
-    int w = 0, h = 0;
-    efx_render_texture_size(t->handle, &w, &h);
-    if (d->w != w || d->h != h) {
+    /* region form: update(imageData, x, y, opts?) */
+    if (argc < 3) {
         return efx_api_type_error(ctx,
-                                  "update ImageData size must match the texture");
+                                  "update x and y must be finite numbers");
+    }
+    double xd = 0.0, yd = 0.0;
+    if (update_read_number(ctx, argv[1], &xd,
+                           "update x and y must be finite numbers",
+                           "update x and y must be integers") != 0 ||
+        update_read_number(ctx, argv[2], &yd,
+                           "update x and y must be finite numbers",
+                           "update x and y must be integers") != 0) {
+        return JS_EXCEPTION;
+    }
+    int sx = 0, sy = 0, sw = d->w, sh = d->h;
+    if (argc >= 4 && !JS_IsUndefined(argv[3])) {
+        if (!JS_IsObject(argv[3])) {
+            return efx_api_type_error(ctx,
+                                      "update options must be an object");
+        }
+        static const char *known[] = {"sourceRect"};
+        if (efx_api_check_known_fields(ctx, argv[3], known, 1,
+                                       "update") != 0) {
+            return JS_EXCEPTION;
+        }
+        JSValue srv = JS_GetPropertyStr(ctx, argv[3], "sourceRect");
+        if (!JS_IsUndefined(srv)) {
+            int sr[4];
+            int rr = update_read_source_rect(ctx, srv, d->w, d->h, sr);
+            JS_FreeValue(ctx, srv);
+            if (rr != 0) {
+                return JS_EXCEPTION;
+            }
+            sx = sr[0];
+            sy = sr[1];
+            sw = sr[2];
+            sh = sr[3];
+        } else {
+            JS_FreeValue(ctx, srv);
+        }
+    }
+    if (!t->dynamic) {
+        return efx_api_type_error(
+            ctx, "update requires a texture created with dynamic: true");
     }
     if (d->format != efx_render_texture_format(t->handle)) {
-        return efx_api_type_error(ctx,
-                                  "update ImageData format must match the texture");
+        return efx_api_type_error(
+            ctx, "update ImageData format must match the texture");
     }
-    int rc = efx_render_texture_update(t->handle, d->pixels);
+    int tw = 0, th = 0;
+    efx_render_texture_size(t->handle, &tw, &th);
+    if (xd < 0 || yd < 0 || xd + sw > (double)tw ||
+        yd + sh > (double)th) {
+        return efx_api_range_error(ctx,
+                                   "update region outside texture bounds");
+    }
+    efx_texture_update_region region = {
+        .x = (int)xd,
+        .y = (int)yd,
+        .src_x = sx,
+        .src_y = sy,
+        .w = sw,
+        .h = sh,
+        .src_w = d->w,
+        .src_h = d->h,
+    };
+    int rc = efx_render_texture_update_region(t->handle, &region, d->pixels);
     if (rc != EFX_RENDER_OK) {
         return efx_api_generic_error(ctx, "texture update failed");
     }

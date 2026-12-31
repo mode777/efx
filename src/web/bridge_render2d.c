@@ -140,6 +140,40 @@ EMSCRIPTEN_KEEPALIVE int efx_bridge_texture_update(double handle, int id) {
                : 1;
 }
 
+EMSCRIPTEN_KEEPALIVE int efx_bridge_texture_update_region(
+    double handle, int id, int x, int y, int src_x, int src_y, int w, int h) {
+    if (efx_render_texture_dynamic((uint64_t)handle) != 1) {
+        return 1; /* unknown, destroyed, or not a dynamic texture */
+    }
+    img_slot *s = img_get(id);
+    if (!s || !s->alive) {
+        return 4; /* not a live ImageData (JS checks the type first) */
+    }
+    if (s->format != efx_render_texture_format((uint64_t)handle)) {
+        return 5; /* pixel format mismatch */
+    }
+    int tw = 0, th = 0;
+    efx_render_texture_size((uint64_t)handle, &tw, &th);
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > tw || y + h > th ||
+        src_x < 0 || src_y < 0 || src_x + w > s->w || src_y + h > s->h) {
+        return 6; /* region outside destination/source bounds */
+    }
+    efx_texture_update_region region = {
+        .x = x,
+        .y = y,
+        .src_x = src_x,
+        .src_y = src_y,
+        .w = w,
+        .h = h,
+        .src_w = s->w,
+        .src_h = s->h,
+    };
+    return efx_render_texture_update_region((uint64_t)handle, &region,
+                                             s->pixels) == EFX_RENDER_OK
+               ? 0
+               : 1;
+}
+
 EMSCRIPTEN_KEEPALIVE void efx_bridge_texture_destroy(double handle) {
     efx_render_texture_destroy((uint64_t)handle);
 }

@@ -36,6 +36,9 @@ static int g_seq_filter[GLTF_SEQ_MAX];
 static int g_seq_mipmaps[GLTF_SEQ_MAX];
 static int g_seq_format[GLTF_SEQ_MAX];
 static int g_seq_n;
+static int g_update_n;
+static efx_texture_update_region g_update_regions[16];
+static int g_update_formats[16];
 
 static void *mock_create(void *ud, int w, int h, const uint8_t *rgba,
                          int wrap, int filter, int mipmaps, int dynamic,
@@ -57,9 +60,15 @@ static void mock_destroy(void *ud, void *native) {
     free(native);
 }
 
-static void mock_update(void *ud, void *native, const uint8_t *rgba,
-                        int format) {
-    (void)ud; (void)native; (void)rgba; (void)format;
+static void mock_update(void *ud, void *native,
+                        const efx_texture_update_region *region,
+                        const uint8_t *rgba, int format) {
+    (void)ud; (void)native; (void)rgba;
+    if (region && g_update_n < 16) {
+        g_update_regions[g_update_n] = *region;
+        g_update_formats[g_update_n] = format;
+    }
+    g_update_n++;
 }
 
 static const efx_render_sink g_sink = {
@@ -69,6 +78,7 @@ static const efx_render_sink g_sink = {
 static efx_runtime *g_rt;
 
 static int run_js(const char *code) {
+    g_update_n = 0;
     efx_render_install_sink(&g_sink);
     efx_render_reset_state();
     efx_render_set_viewport(1024, 600);
@@ -2212,6 +2222,56 @@ static int sprites_js(void) {
     return 0;
 }
 
+static int texture_region_js(void) {
+    const char *code =
+        T_HELPER
+        "var img = efx.graphics.createImageData(4, 4, new Uint8Array(4 * 4 * 4));"
+        "var patch = efx.graphics.createImageData(2, 2, new Uint8Array(2 * 2 * 4).fill(9));"
+        "var atlas = efx.graphics.createImageData(4, 4, new Uint8Array(4 * 4 * 4).fill(7));"
+        "var dyn = efx.graphics.createTexture(img, { dynamic: true });"
+        "var plain = efx.graphics.createTexture(img);"
+        "dyn.update(patch, 1, 2);"
+        "dyn.update(atlas, 0, 0, { sourceRect: { x: 1, y: 1, w: 2, h: 2 } });"
+        "dyn.update(patch, 2, 2);"
+        "t(function () { dyn.update(patch, 1); }, TypeError);"
+        "t(function () { dyn.update(patch, '1', 0); }, TypeError);"
+        "t(function () { dyn.update(patch, NaN, 0); }, TypeError);"
+        "t(function () { dyn.update(patch, 1.5, 0); }, RangeError);"
+        "t(function () { dyn.update(patch, 0, 0, 5); }, TypeError);"
+        "t(function () { dyn.update(patch, 0, 0, { x: 1 }); }, TypeError);"
+        "t(function () { dyn.update(patch, 0, 0, { sourceRect: 5 }); }, TypeError);"
+        "t(function () { dyn.update(patch, 0, 0, { sourceRect: { x: 0, y: 0, w: '1', h: 1 } }); }, TypeError);"
+        "t(function () { dyn.update(patch, 0, 0, { sourceRect: { x: 0.5, y: 0, w: 1, h: 1 } }); }, RangeError);"
+        "t(function () { dyn.update(patch, 0, 0, { sourceRect: { x: 0, y: 0, w: 0, h: 1 } }); }, RangeError);"
+        "t(function () { dyn.update(patch, 0, 0, { sourceRect: { x: 1, y: 0, w: 2, h: 1 } }); }, RangeError);"
+        "t(function () { dyn.update(patch, 3, 0); }, RangeError);"
+        "t(function () { dyn.update(patch, -1, 0); }, RangeError);"
+        "t(function () { plain.update(patch, 0, 0); }, TypeError);"
+        "var idx = efx.graphics.createImageData(2, 2, new Uint8Array(4), { format: 'indexed8' });"
+        "t(function () { dyn.update(idx, 0, 0); }, TypeError);"
+        "dyn.destroy();"
+        "t(function () { dyn.update(patch, 0, 0); }, TypeError);";
+    REQUIRE(!ok_js(code), "texture region js snippet");
+    REQUIRE(g_update_n == 3, "valid region updates reached sink");
+    REQUIRE(g_update_regions[0].x == 1 && g_update_regions[0].y == 2 &&
+                g_update_regions[0].src_x == 0 && g_update_regions[0].src_y == 0 &&
+                g_update_regions[0].w == 2 && g_update_regions[0].h == 2 &&
+                g_update_regions[0].src_w == 2 && g_update_regions[0].src_h == 2,
+            "first region descriptor");
+    REQUIRE(g_update_regions[1].x == 0 && g_update_regions[1].y == 0 &&
+                g_update_regions[1].src_x == 1 && g_update_regions[1].src_y == 1 &&
+                g_update_regions[1].w == 2 && g_update_regions[1].h == 2 &&
+                g_update_regions[1].src_w == 4 && g_update_regions[1].src_h == 4,
+            "sourceRect region descriptor");
+    REQUIRE(g_update_regions[2].x == 2 && g_update_regions[2].y == 2 &&
+                g_update_regions[2].w == 2 && g_update_regions[2].h == 2,
+            "overlap call order descriptor");
+    REQUIRE(g_update_formats[0] == EFX_TEX_FORMAT_RGBA8,
+            "region format forwarding");
+    end_js();
+    return 0;
+}
+
 static int indexed_image_js(void) {
     const char *code =
         "function kind(fn) { try { fn(); } catch (e) {"
@@ -3199,6 +3259,7 @@ static const efx_test_case cases[] = {
     EFX_CASE(particles_js),
     EFX_CASE(sprites_js),
     EFX_CASE(indexed_image_js),
+    EFX_CASE(texture_region_js),
     EFX_CASE(palette_js),
     EFX_CASE(palette_draw_js),
     EFX_CASE(indexed_material_js),

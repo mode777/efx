@@ -4825,7 +4825,7 @@
       "kind": "interface",
       "group": "Values",
       "signature": "interface SourceRect",
-      "summary": "A `{ x, y, w, h }` rectangle in texture pixels.",
+      "summary": "A `{ x, y, w, h }` rectangle in texture pixels. Sampling regions accept finite pixel values; upload regions (`TextureUpdateOptions.sourceRect`) require integer pixel values.",
       "fields": [
         {
           "name": "h",

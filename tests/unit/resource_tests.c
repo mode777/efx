@@ -303,9 +303,10 @@ static void gltf_mock_destroy(void *ud, void *native) {
     free(native);
 }
 
-static void gltf_mock_update(void *ud, void *native, const uint8_t *rgba,
-                             int format) {
-    (void)ud; (void)native; (void)rgba; (void)format;
+static void gltf_mock_update(void *ud, void *native,
+                             const efx_texture_update_region *region,
+                             const uint8_t *rgba, int format) {
+    (void)ud; (void)native; (void)region; (void)rgba; (void)format;
 }
 
 static const efx_render_sink gltf_sink = {

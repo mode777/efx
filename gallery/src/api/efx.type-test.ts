@@ -229,6 +229,17 @@ efx.graphics.createTexture(
 const dynImg: EfxImageData = efx.graphics.createImageData(2, 2, new Uint8Array(16));
 const dyn: EfxTexture = efx.graphics.createTexture(dynImg, { dynamic: true });
 dyn.update(dynImg);
+dyn.update(dynImg, 0, 0);
+dyn.update(dynImg, 1, 2, { sourceRect: { x: 0, y: 0, w: 1, h: 1 } });
+dyn.update(dynImg, 0, 0, {});
+// @ts-expect-error — region coordinates are positional, not an options bag
+dyn.update(dynImg, { x: 0, y: 0 });
+// @ts-expect-error — both x and y are required
+dyn.update(dynImg, 0);
+// @ts-expect-error — the update option bag only accepts sourceRect
+dyn.update(dynImg, 0, 0, { x: 1 });
+// @ts-expect-error — sourceRect fields must be numbers
+dyn.update(dynImg, 0, 0, { sourceRect: { x: 0, y: 0, w: '1', h: 1 } });
 dyn.destroy();
 // @ts-expect-error — dynamic is a boolean
 efx.graphics.createTexture(dynImg, { dynamic: 1 });

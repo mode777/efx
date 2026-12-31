@@ -167,7 +167,7 @@ Shared value records, primitive aliases, and descriptors.
 | [MeshSurfaceData](interfaces/MeshSurfaceData.md) | One mesh surface's attribute arrays (a Godot surface / glTF primitive). |
 | [PhongChannel](interfaces/PhongChannel.md) | A diffuse/emissive Phong channel. |
 | [PoseSample](interfaces/PoseSample.md) | One pose sample: a clip sampled at `time` (seconds) with an optional blend `weight` (normalized engine-side across an array; a single sample ignores it). `clip` is a Godot-style clip identifier: a bare name (or index) uses the default library; `'library/Clip'` addresses a named slot set with `Mesh.setAnimationLibrary`. |
-| [SourceRect](interfaces/SourceRect.md) | A `{ x, y, w, h }` rectangle in texture pixels. |
+| [SourceRect](interfaces/SourceRect.md) | A `{ x, y, w, h }` rectangle in texture pixels. Sampling regions accept finite pixel values; upload regions (`TextureUpdateOptions.sourceRect`) require integer pixel values. |
 | [SpecularChannel](interfaces/SpecularChannel.md) | The specular Phong channel (adds a shininess exponent). |
 | [SphereShape](interfaces/SphereShape.md) | A sphere collider. |
 | [ToonShading](interfaces/ToonShading.md) | A two-tone diffuse ramp for a lit material. When `Material.toon` is present, each light's geometric `max(N·L, 0)` factor is replaced by a smoothstep between `threshold - softness` and `threshold + softness` (clamped to `0..1`), or a hard step when `softness` is `0`. The lit tone remains the `diffuse` channel and the shadow tone remains the effective ambient; `specular` stays smooth Blinn-Phong. |

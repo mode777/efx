@@ -227,8 +227,25 @@ C('2d.texture-update-nonimage', function () { dynTex.update(5); });
 C('2d.texture-update-size', function () { dynTex.update(efx.graphics.createImageData(2, 2, new Uint8Array(16))); });
 C('2d.texture-update-plain', function () { tex.update(img); });
 C('2d.texture-update-ok', function () { dynTex.update(img); });
+C('2d.texture-update-region-ok', function () { dynTex.update(img, 0, 0); });
+C('2d.texture-update-region-missing', function () { dynTex.update(img, 1); });
+C('2d.texture-update-region-type', function () { dynTex.update(img, '1', 0); });
+C('2d.texture-update-region-nan', function () { dynTex.update(img, NaN, 0); });
+C('2d.texture-update-region-fractional', function () { dynTex.update(img, 1.5, 0); });
+C('2d.texture-update-region-opts', function () { dynTex.update(img, 0, 0, 5); });
+C('2d.texture-update-region-unknown', function () { dynTex.update(img, 0, 0, { x: 1 }); });
+C('2d.texture-update-region-sr-type', function () { dynTex.update(img, 0, 0, { sourceRect: 5 }); });
+C('2d.texture-update-region-sr-field', function () { dynTex.update(img, 0, 0, { sourceRect: { x: 0, y: 0, w: '1', h: 1 } }); });
+C('2d.texture-update-region-sr-fractional', function () { dynTex.update(img, 0, 0, { sourceRect: { x: 0.5, y: 0, w: 1, h: 1 } }); });
+C('2d.texture-update-region-sr-zero', function () { dynTex.update(img, 0, 0, { sourceRect: { x: 0, y: 0, w: 0, h: 1 } }); });
+C('2d.texture-update-region-sr-oob', function () { dynTex.update(img, 0, 0, { sourceRect: { x: 7, y: 0, w: 2, h: 1 } }); });
+C('2d.texture-update-region-oob', function () { dynTex.update(img, 7, 0); });
+C('2d.texture-update-region-plain', function () { tex.update(img, 0, 0); });
+var idxImg = efx.graphics.createImageData(8, 4, new Uint8Array(8 * 4), { format: 'indexed8' });
+C('2d.texture-update-region-format', function () { dynTex.update(idxImg, 0, 0); });
 dynTex.destroy();
 C('2d.texture-update-destroyed', function () { dynTex.update(img); });
+C('2d.texture-update-region-destroyed', function () { dynTex.update(img, 0, 0); });
 
 /* ------------------------------------------------------- video playback */
 

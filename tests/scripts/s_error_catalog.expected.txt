@@ -83,7 +83,23 @@
 2d.texture-update-size: TypeError: update ImageData size must match the texture
 2d.texture-update-plain: TypeError: update requires a texture created with dynamic: true
 2d.texture-update-ok: none: 
+2d.texture-update-region-ok: none: 
+2d.texture-update-region-missing: TypeError: update x and y must be finite numbers
+2d.texture-update-region-type: TypeError: update x and y must be finite numbers
+2d.texture-update-region-nan: TypeError: update x and y must be finite numbers
+2d.texture-update-region-fractional: RangeError: update x and y must be integers
+2d.texture-update-region-opts: TypeError: update options must be an object
+2d.texture-update-region-unknown: TypeError: unknown update option 'x'
+2d.texture-update-region-sr-type: TypeError: sourceRect must be an object
+2d.texture-update-region-sr-field: TypeError: sourceRect fields must be finite numbers
+2d.texture-update-region-sr-fractional: RangeError: sourceRect fields must be integers
+2d.texture-update-region-sr-zero: RangeError: sourceRect extent must be > 0
+2d.texture-update-region-sr-oob: RangeError: sourceRect outside image bounds
+2d.texture-update-region-oob: RangeError: update region outside texture bounds
+2d.texture-update-region-plain: TypeError: update requires a texture created with dynamic: true
+2d.texture-update-region-format: TypeError: update ImageData format must match the texture
 2d.texture-update-destroyed: TypeError: using a destroyed resource
+2d.texture-update-region-destroyed: TypeError: using a destroyed resource
 video.open-path-type: TypeError: openVideo requires a path string
 video.open-missing: Error: resource not found
 video.open-nonmpeg: Error: not a parseable MPEG-1 video: resource_probe.png

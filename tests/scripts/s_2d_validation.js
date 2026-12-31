@@ -58,6 +58,18 @@ catch (e) { efx.log('FAIL no-throw dynamic-update-reuse'); efx.quit(3); }
 expectThrow('dyn-update-nonimage', () => dyn.update(5));
 expectThrow('dyn-update-size', () => dyn.update(efx.graphics.createImageData(2, 2, new Uint8Array(16))));
 expectThrow('dyn-update-plain', () => tex.update(dynImg));
+const patch = efx.graphics.createImageData(2, 2, new Uint8Array(2 * 2 * 4));
+const atlas = efx.graphics.createImageData(4, 4, new Uint8Array(4 * 4 * 4));
+try { dyn.update(patch, 1, 1); }
+catch (e) { efx.log('FAIL no-throw dyn-region-update'); efx.quit(3); }
+try { dyn.update(atlas, 0, 0, { sourceRect: { x: 1, y: 1, w: 2, h: 2 } }); }
+catch (e) { efx.log('FAIL no-throw dyn-region-crop'); efx.quit(3); }
+expectThrow('dyn-region-missing', () => dyn.update(patch, 1));
+expectThrow('dyn-region-fractional', () => dyn.update(patch, 0.5, 0));
+expectThrow('dyn-region-oob', () => dyn.update(patch, 3, 3));
+expectThrow('dyn-region-options', () => dyn.update(patch, 0, 0, { nope: 1 }));
+expectThrow('dyn-region-source', () => dyn.update(atlas, 0, 0, { sourceRect: { x: 0, y: 0, w: 5, h: 1 } }));
+expectThrow('dyn-region-plain', () => tex.update(patch, 0, 0));
 try { efx.graphics.drawQuad(dyn, 0, 0, { size: [4, 4] }); }
 catch (e) { efx.log('FAIL no-throw quad-dynamic-texture: ' + e); efx.quit(3); }
 tex.destroy();
