@@ -37,10 +37,13 @@ be `'view'` (default) or `'y'`. `normal` is meaningful only for
 `facing: 'plane'`. `depthTest` SHALL be a boolean (default
 `true`). `blend` SHALL be a blend mode string (`'alpha'` | `'additive'` |
 `'subtractive'`) that overrides the frame's blend render state for this draw;
-when omitted the frame state at record time applies. Unknown fields and
+when omitted the frame state at record time applies. `palette` SHALL be an
+integer `0..255` selecting the palette row for an indexed texture (default
+`0`); it is ignored for RGBA8 textures. Unknown fields and
 wrongly-typed values SHALL throw `TypeError`; a non-finite array size entry
 SHALL throw `RangeError` and a non-finite scalar size SHALL throw `TypeError`
-(the pre-existing rule); an invalid `blend` SHALL throw `TypeError`; a throw
+(the pre-existing rule); an invalid `blend` or a non-integer/out-of-range
+`palette` SHALL throw `TypeError`/`RangeError` as appropriate; a throw
 records nothing.
 
 #### Scenario: View-facing billboard follows the camera
@@ -87,7 +90,8 @@ records nothing.
 
 - **WHEN** `drawBillboard` is called with no texture, a non-sample value, a
   destroyed Texture/RenderTarget, `size: [1]`, `facing: 'diagonal'`,
-  `depthTest: 1`, `blend: 'multiply'`, or an unknown option field
+  `depthTest: 1`, `blend: 'multiply'`, a non-integer or out-of-range
+  `palette`, or an unknown option field
 - **THEN** the call throws (`TypeError` or `RangeError` as appropriate) and
   records no billboard
 
@@ -146,15 +150,16 @@ any depth buffer.
 ### Requirement: Billboard playback batching
 
 The playback plan SHALL coalesce consecutive billboard records that share the
-same resolved texture, the same resolved blend mode, and the same depth-test
-setting into a single draw call, so that billboard-heavy frames do not pay one
-draw call and one pipeline/binding apply per record. Batching SHALL be an
+same resolved texture, the same resolved blend mode, the same depth-test
+setting, and (for indexed textures) the same palette row into a single draw
+call, so that billboard-heavy frames do not pay one draw
+call and one pipeline/binding apply per record. Batching SHALL be an
 optimization only: the rendered output of a batched frame SHALL be identical
 to the same frame played back with one draw per billboard, because coalesced
 records share one state and draw in record order from the shared vertex
 buffer. A run SHALL break at any intervening record of another kind (quad,
-mesh, particle, target switch) and whenever any of the three shared
-properties differs. Records that a run spans keep their individual record
+mesh, particle, target switch) and whenever any shared
+property differs. Records that a run spans keep their individual record
 order, camera snapshot, orientation, atlas region, rotation, and tint; only
 the draw-call granularity changes.
 
@@ -188,3 +193,26 @@ the draw-call granularity changes.
 - **THEN** the first run's billboards are occluded by the geometry and the
   second run's billboards draw over it, matching the per-record depth and
   blend behavior requirement
+
+### Requirement: Billboard palette selection
+
+A billboard drawing an indexed Texture SHALL resolve its color through the
+palette table row selected by its `palette` option (default `0`), then apply
+its tint and blend. A palette change between billboards SHALL start a new
+batched run; consecutive indexed billboards with the same palette row SHALL
+batch together. RGBA8 billboards ignore `palette` for rendering and batching.
+
+#### Scenario: Billboard palette selects a row
+
+- **WHEN** two billboards use the same indexed texture with `palette: 1` and `palette: 2`
+- **THEN** each billboard shows the colors of its selected palette row
+
+#### Scenario: Billboard palette change breaks the run
+
+- **WHEN** consecutive billboards use the same texture and depth-test setting but different `palette` values
+- **THEN** each palette group draws in its own run with its own palette row
+
+#### Scenario: Billboard default palette is row 0
+
+- **WHEN** a billboard with an indexed texture omits `palette`
+- **THEN** it uses palette row 0 and renders the default grayscale ramp when row 0 is unmodified

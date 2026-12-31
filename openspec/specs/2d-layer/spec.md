@@ -78,10 +78,13 @@ for a RenderTarget, target pixels — default the full texture; a region
 extending outside the texture bounds SHALL throw `RangeError`), `origin`
 (a `[px, py]` array of finite numbers — the pivot point for rotation and
 scale, expressed in quad-local frame pixels relative to the quad's top-left;
-default the determined size's center), and `blend` (a blend mode string
+default the determined size's center), `blend` (a blend mode string
 `'alpha'` | `'additive'` | `'subtractive'`; when present it overrides the
 frame's blend render state for this draw only, and when absent the frame
-state at record time applies). The origin offset SHALL NOT itself be
+state at record time applies), and `palette` (an integer `0..255` selecting
+the palette row for an indexed texture, default `0`; ignored for RGBA8
+textures; a non-number or non-integer value or one outside `0..255` SHALL
+throw and record nothing). The origin offset SHALL NOT itself be
 rotated or scaled, and an unrotated, unscaled quad SHALL place its top-left
 corner at `(x, y)` regardless of `origin`. Unknown or wrongly-typed option
 fields SHALL throw `TypeError`; a `blend` that is present but not one of the
@@ -157,8 +160,11 @@ three mode strings SHALL throw `TypeError` and record nothing.
 ### Requirement: Image and texture resources
 `createImageData({ width, height, pixels, format? })` SHALL build CPU-side
 pixel data: `pixels` is a flat byte array in RGBA8 order of length exactly
-`width × height × 4` (wrong length SHALL throw `RangeError`), and `format`
-defaults to `'rgba8'` (the only format in F2). `createTexture(imageData, opts?)`
+`width × height × 4` when `format` is `'rgba8'`, and a flat palette-index
+byte array of length exactly `width × height` when `format` is `'indexed8'`;
+wrong lengths SHALL throw `RangeError`, and `format` defaults to `'rgba8'`.
+An unsupported format value SHALL throw `RangeError` and create nothing.
+`createTexture(imageData, opts?)`
 SHALL upload image data to a GPU Texture — an opaque native-backed class
 released by `destroy()` with GC finalizer backstop (ADR 0011/0013); the
 ImageData remains valid afterwards. The optional `opts` object SHALL accept
@@ -175,14 +181,18 @@ SHALL NOT use mipmaps, preserving the existing behavior exactly. When
 pixels MAY be replaced after creation via `update(imageData)`, which SHALL
 accept only an ImageData of exactly the texture's `width` × `height` size and
 SHALL replace the full texture contents in one operation. `update` SHALL
-throw `TypeError` when the argument is not an ImageData, when its size does
-not match the texture, when the texture was not created with `dynamic: true`,
+throw `TypeError` when the argument is not an ImageData, when its size or
+pixel format does not match the texture, when the texture was not created
+with `dynamic: true`,
 or when the texture has been destroyed. An `update` SHALL be visible to every
 draw played after the call: texture bindings resolve at playback time, so a
 draw recorded before an `update` SHALL sample the updated pixels when it is
 played after it. A dynamic texture SHALL have a single mip level and SHALL
 NOT combine `mipmaps: true` with `dynamic: true` (passing both SHALL throw
-`TypeError`). In a run mode without a rendering surface, creating a dynamic
+`TypeError`). An `'indexed8'` texture SHALL be single-channel, sampled with
+nearest filtering, and SHALL reject `mipmaps: true` and `filter: 'linear'`
+with `TypeError`; omitting `filter` for an indexed texture SHALL sample
+nearest. In a run mode without a rendering surface, creating a dynamic
 texture and calling `update` SHALL be validated and accepted but upload
 nothing, like any created resource (ADR 0052). A live Texture SHALL expose read-only `width` and
 `height` properties naming its pixel size; reading either on a destroyed
@@ -228,7 +238,8 @@ SHALL be removed (hard cut, no alias).
 
 #### Scenario: Pixel buffer length is validated
 - **WHEN** `createImageData` receives a `pixels` array whose length does not
-  match `width × height × 4`
+  match `width × height × 4` for `'rgba8'` or `width × height` for
+  `'indexed8'`
 - **THEN** the call throws `RangeError`
 
 #### Scenario: Sampler options apply
@@ -402,14 +413,19 @@ pixels) plus the `drawQuad` options `size`, `sourceRect`, `color`, `rotation`,
 
 The optional trailing `opts` bag SHALL accept only `blend`, a batch-level
 blend mode string (`'alpha'` | `'additive'` | `'subtractive'`) applied to
-every sprite recorded by the call; an unknown field or an invalid `blend`
-value SHALL throw `TypeError` and record none of the call's sprites. Each
+every sprite recorded by the call, and `palette`, a batch-level integer
+`0..255` palette row (default `0`) applied to every sprite recorded by the
+call; an unknown field, an invalid `blend` value, or an invalid `palette`
+value SHALL throw (`TypeError` for wrong types, `RangeError` for an
+out-of-range integer) and record none of the call's sprites. Each
 recorded sprite SHALL snapshot the 2D camera in effect at the time of the
-call and the batch blend: `opts.blend` when supplied, otherwise the frame's
-blend render state at call time. There SHALL be no per-entry `blend` field.
+call, the batch blend: `opts.blend` when supplied, otherwise the frame's
+blend render state at call time, and the selected batch palette. There SHALL
+be no per-entry `blend` or `palette` field.
 The sprites SHALL play back in entry order, consistent with the display-list
-painter's-order contract. Consecutive sprites sharing a texture and blend mode
-SHALL render identically to the equivalent sequence of individual `drawQuad`
+painter's-order contract. Consecutive sprites sharing a texture, blend mode,
+and palette selection SHALL render identically to the equivalent sequence of
+individual `drawQuad`
 calls.
 
 #### Scenario: Equivalent to individual quad draws
@@ -443,7 +459,7 @@ calls.
 
 - **WHEN** `drawSprites` is called with a non-array `sprites`, with a missing
   or destroyed texture, with an entry missing `x`/`y` or holding an invalid
-  option, or with an unknown `opts` field or invalid `blend`
+  option, or with an unknown `opts` field or invalid `blend` or `palette`
 - **THEN** the call throws (`TypeError` or `RangeError` as appropriate) and
   records no sprites from the call
 
@@ -924,3 +940,167 @@ antialiased or blended. This rule applies unchanged to render-target pixels.
   size and a clip rect with fractional frame coordinates is set
 - **THEN** the kept surface pixels are exactly those whose centers map into the
   half-open frame-space rect, identically on every target
+
+### Requirement: Indexed8 image format
+
+`createImageData` SHALL accept `format: 'indexed8'`: `pixels` is a flat array
+or `Uint8Array` of exactly `width × height` bytes, each a palette index.
+Wrong lengths SHALL throw `RangeError`; unsupported formats SHALL throw
+`RangeError`. `format` defaults to `'rgba8'`. The returned `ImageData` has
+the same `width`/`height` and `destroy()` lifecycle as RGBA8 data.
+
+#### Scenario: Indexed image is built from one byte per pixel
+
+- **WHEN** a script calls `createImageData(2, 2, new Uint8Array([0, 1, 2, 3]), { format: 'indexed8' })`
+- **THEN** it receives a live `ImageData` with width 2 and height 2 that can be
+  passed to `createTexture`
+
+#### Scenario: Indexed image length is validated
+
+- **WHEN** `createImageData` is called with `format: 'indexed8'` and a pixel array whose length is not `width × height`
+- **THEN** the call throws `RangeError` and returns no ImageData
+
+#### Scenario: Unsupported image format is rejected
+
+- **WHEN** `createImageData` is called with `format: 'rgb565'` or another unsupported value
+- **THEN** the call throws `RangeError` and returns no ImageData
+
+### Requirement: Indexed texture upload and sampling
+
+`createTexture` SHALL upload an `'indexed8'` ImageData as a single-channel
+`R8` texture sampled nearest and without mipmaps; `filter: 'linear'` and
+`mipmaps: true` SHALL throw `TypeError`. `wrap` and `dynamic` follow normal
+rules; `update` accepts only same-size `'indexed8'` data and rejects
+`'rgba8'` with `TypeError`.
+
+#### Scenario: Indexed texture draws with nearest sampling
+
+- **WHEN** a script creates an indexed texture from a known index image with
+  no `filter` option and draws it enlarged
+- **THEN** the texture samples nearest-neighbor texels and the texture reports
+  the source `width` and `height`
+
+#### Scenario: Linear filtering and mipmaps are rejected for indexed textures
+
+- **WHEN** `createTexture` receives an `'indexed8'` ImageData with `filter: 'linear'` or `mipmaps: true`
+- **THEN** the call throws `TypeError` and creates no texture
+
+#### Scenario: Dynamic indexed texture updates match the format
+
+- **WHEN** a dynamic indexed texture is created, then updated with a same-size `'indexed8'` ImageData and drawn, and later updated with an `'rgba8'` ImageData
+- **THEN** the valid update replaces the indices and the later `'rgba8'` update throws `TypeError` without changing the texture
+
+#### Scenario: Indexed texture in CPU-only mode
+
+- **WHEN** a `--script` run creates an indexed texture and records a draw of it
+- **THEN** creation and recording are accepted without a rendering surface and `width`/`height` report the source size
+
+### Requirement: Fixed palette table
+
+The engine SHALL own a fixed 256×256 RGBA8 palette table: 256 palette rows,
+each with 256 colors. All rows SHALL start as the opaque identity grayscale
+ramp; row 0 is the default palette. The table is engine-owned fixed value
+state, not a resource class or slot bank; changes persist until game
+swap/reset and are visible to every draw played after the call, including
+earlier records in the same frame.
+
+#### Scenario: Default palette 0 renders grayscale indices
+
+- **WHEN** a script creates an indexed texture holding indices `0, 64, 128, 255` and draws it without changing any palette
+- **THEN** the resulting texels render as opaque grayscale ramps matching those index values
+
+#### Scenario: Palette updates are visible at playback
+
+- **WHEN** a script records a draw using palette row 1, then calls `setPalette(1, newColors)`, and the frame plays
+- **THEN** the played draw uses `newColors`, not the row contents at record time
+
+#### Scenario: Palette state is CPU-only without a surface
+
+- **WHEN** a `--script` run calls `setPalette(0, colors)` and records a draw of an indexed texture
+- **THEN** validation succeeds and palette state is stored without a GPU upload
+
+### Requirement: Palette updates
+
+`efx.graphics.setPalette(index, colors)` SHALL replace one palette table row,
+requiring an integer `index` in `0..255` and exactly 256 `Color` values (3-
+or 4-component). Invalid input SHALL throw `TypeError`/`RangeError` and leave
+the previous row unchanged; calls are accepted without a rendering surface
+and upload nothing there.
+
+#### Scenario: setPalette replaces a palette row
+
+- **WHEN** a script calls `setPalette(2, colors)` with 256 distinct colors and draws an indexed texture with `palette: 2`
+- **THEN** each index samples the corresponding color from row 2, including that color's alpha
+
+#### Scenario: Invalid palette updates leave the row unchanged
+
+- **WHEN** `setPalette` is called with a non-integer or out-of-range index, a wrong-length colors array, or an invalid color entry
+- **THEN** the call throws `TypeError` or `RangeError` and the previous palette row remains in effect
+
+### Requirement: Paletted draw selection
+
+Indexed textures SHALL render through an engine-owned palette-lookup path
+with the palette row as a per-draw uniform. Draws select a row with `palette`
+(integer `0..255`, default `0`); the looked-up color is multiplied by the
+draw tint and blended normally. Invalid palette values SHALL throw and record
+nothing. RGBA8 draws keep the existing path and ignore palette.
+
+#### Scenario: Per-draw palette selects a row
+
+- **WHEN** the same indexed texture is drawn twice in a frame with `palette: 1` and `palette: 2`, where those rows hold different colors
+- **THEN** the two draws show the colors of their respective palette rows
+
+#### Scenario: Draw tint and blending apply after palette lookup
+
+- **WHEN** an indexed draw with palette row 3 is tinted with `color: [1, 0.5, 0.5, 1]` and uses an additive or alpha blend
+- **THEN** the palette color is multiplied by the tint and blended like an equivalent RGBA8 texture
+
+#### Scenario: Invalid palette option throws and records nothing
+
+- **WHEN** `drawQuad`, `drawSprites`, `drawBillboard`, or `createParticleSystem` receives a non-integer or out-of-range `palette` value
+- **THEN** the call throws `TypeError` or `RangeError` and records/creates nothing
+
+#### Scenario: RGBA8 draws keep the existing path
+
+- **WHEN** a script draws RGBA8 textures with and without a `palette` option, alongside the existing golden scenes
+- **THEN** the rendered frames are pixel-identical to the pre-change output
+
+### Requirement: Paletted batching
+
+Consecutive indexed draws sharing texture, blend mode, clip rect, and palette
+row SHALL coalesce into one draw run; a palette change SHALL start a new run.
+RGBA8 runs SHALL NOT split on palette because RGBA8 draws ignore it.
+
+#### Scenario: Palette changes break batching without changing output
+
+- **WHEN** consecutive indexed draws alternate palette rows and are played back
+- **THEN** each run resolves its own palette row and the frame matches per-draw playback
+
+#### Scenario: Same-palette draws share a run
+
+- **WHEN** several consecutive indexed draws share a texture, blend, clip, and palette row
+- **THEN** playback issues one draw run and the frame is identical to per-draw playback
+
+#### Scenario: RGBA8 batching ignores palette
+
+- **WHEN** consecutive RGBA8 draws differ only by a supplied `palette` option
+- **THEN** they remain in the same draw run and render identically to draws without the option
+
+### Requirement: Indexed texture sampling compatibility
+
+An indexed Texture SHALL be accepted everywhere the quad shader path samples
+a texture — `drawQuad`, `drawSprites`, `drawBillboard`, and particle systems
+— and SHALL be rejected with `TypeError` when bound as a 3D mesh material map
+or alpha mask, where the RGBA material shader would otherwise sample a
+single-channel index as red. RenderTargets and RGBA8 Textures remain accepted
+wherever Textures are accepted.
+
+#### Scenario: Indexed texture is rejected as a material map
+
+- **WHEN** a script passes a live indexed Texture as a mesh material `map` or `alphaMask`
+- **THEN** the binding call throws `TypeError` and does not bind the map
+
+#### Scenario: Indexed texture is accepted for sprite paths
+
+- **WHEN** an indexed Texture is passed to `drawQuad`, `drawSprites`, `drawBillboard`, or `createParticleSystem`
+- **THEN** the call succeeds and records draws using palette lookup

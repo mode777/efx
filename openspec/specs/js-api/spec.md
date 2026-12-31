@@ -71,11 +71,12 @@ error behavior: `beginRenderTarget`, `createFont`, `createImageData`,
 `createTexture`, `drawBillboard`, `drawCircle`, `drawLine`, `drawMesh`,
 `drawParticles`, `drawPolygon`, `drawQuad`, `drawRect`, `drawSprites`,
 `drawText`, `endRenderTarget`, `loadAnimationLibrary`, `loadFontData`,
-`loadGltf`, `loadImage`, `loadMeshData`, `makeCapsule`, `makeCube`,
-`makeHeightfield`, `makePlane`, `makeSphere`, `screenRay`, `setAmbientLight`,
-`setBlendMode`, `setCamera2D`, `setCamera3D`, `setClearColor`, `setClipRect`,
-`setDirectionalLight`, `setFog`, `setLight`, `setPostEffects`, `setRenderScale`,
-`setShadows`, and `setViewport3D` —
+`loadGltf`, `loadImage`, `loadIndexedImage`, `loadMeshData`, `makeCapsule`,
+`makeCube`, `makeHeightfield`, `makePlane`, `makeSphere`, `screenRay`,
+`setAmbientLight`, `setBlendMode`, `setCamera2D`, `setCamera3D`,
+`setClearColor`, `setClipRect`, `setDirectionalLight`, `setFog`, `setLight`,
+`setPalette`, `setPostEffects`, `setRenderScale`, `setShadows`, and
+`setViewport3D` —
 plus the engine-owned read-only `whiteTexture` Texture property.
 `setAmbientLight` SHALL take a `Color` or `null` and configure the scene
 ambient defined by the `lighting` capability; it adds no resource, class, or
@@ -85,7 +86,10 @@ class, or slot bank, and it SHALL NOT clip 3D, billboard, particle, post-effect,
 or clear output. `setViewport3D` SHALL take a `ViewportRect` value or `null`
 and configure the single 3D viewport defined by the `3d-core` capability; it
 adds no resource, class, or slot bank, and it SHALL NOT clip 2D output, post
-effects, or clears. The operations on a native-backed class instance SHALL be methods on
+effects, or clears. `setPalette` SHALL configure the fixed palette table
+defined by the `2d-layer` capability; it adds no resource, class, or slot
+bank. `loadIndexedImage` SHALL decode indexed PNGs per the `resource-loading`
+capability. The operations on a native-backed class instance SHALL be methods on
 that class, not free functions: `poseMesh`, `setMeshSurfaceMaterial`,
 `setAnimationLibrary`, and `measureText` SHALL NOT be members of
 `efx.graphics` (see the Resource operation methods requirement). None of these
@@ -602,9 +606,12 @@ The script API SHALL provide a resource-loading layer that reads files from
 the resource root by relative path and returns engine resources. Each function
 SHALL be tagged with its layer in the reference: `efx.io.loadText` and
 `efx.io.loadData` — members of the `efx.io` sub-namespace — and
-`efx.graphics.loadImage` are C-implemented loaders. There SHALL be no separate
+`efx.graphics.loadImage` and `efx.graphics.loadIndexedImage` are
+C-implemented loaders. There SHALL be no separate
 texture loader: a texture is created by composing the public API,
-`efx.graphics.createTexture(efx.graphics.loadImage(path), opts?)`, matching the
+`efx.graphics.createTexture(efx.graphics.loadImage(path), opts?)` (or
+`createTexture(loadIndexedImage(path).image, opts?)` with palette setup),
+matching the
 mesh flow where `createMesh` consumes `loadMeshData`. Loading SHALL be
 synchronous from the script's point of view on every target. A missing,
 unreadable, or undecodable resource SHALL throw a standard ES6 `Error`; a
@@ -640,12 +647,16 @@ these functions.
 
 #### Scenario: Undecodable or missing resource throws
 - **WHEN** a script loads a path that does not exist or is not a decodable
-  image (for `loadImage`)
+  image (for `loadImage` or `loadIndexedImage`)
 - **THEN** the call throws an `Error` and no resource object is returned
 
 #### Scenario: Malformed argument throws TypeError
 - **WHEN** a script passes a non-string path to a load function
 - **THEN** the call throws `TypeError`
+
+#### Scenario: Indexed PNG loader composes with the palette API
+- **WHEN** a script calls `efx.graphics.loadIndexedImage(path)` for an indexed PNG in the root
+- **THEN** it receives an `indexed8` ImageData with read-only dimensions plus a 256-color palette, and composing `setPalette` with `createTexture` uploads an indexed texture with no separate texture loader
 
 ### Requirement: Gallery type document accuracy
 
@@ -1549,3 +1560,65 @@ from it in the same change.
 #### Scenario: Destroyed resources rejected
 - **WHEN** a destroyed `GltfDocument` or `AnimationLibrary` is used
 - **THEN** the call throws `TypeError` and performs no operation
+
+### Requirement: Palette table API
+
+The engine SHALL expose `efx.graphics.setPalette(index, colors)` and
+`efx.graphics.loadIndexedImage(path)` on desktop and web with identical
+behavior. The reference SHALL document the palette table as engine-owned
+fixed value state of 256 palettes × 256 colors (not a resource class or
+slot bank) and `CreateImageDataOptions.format` as `'rgba8' | 'indexed8'`; the
+declaration and generated reference SHALL be updated in the same change.
+
+#### Scenario: Palette and indexed loader are cataloged
+
+- **WHEN** the API reference is read after this change
+- **THEN** it catalogs `setPalette` and `loadIndexedImage` under `efx.graphics` with their signatures, validation, and the indexed format rules
+
+#### Scenario: Palette table is not a resource or slot bank
+
+- **WHEN** the reference's resource classification and fixed-limits sections are read
+- **THEN** the palette table is documented as fixed engine-owned value state of 256 palettes × 256 colors, no palette class or slot bank is exposed, and lights remain the only slot-based bank
+
+#### Scenario: Type document accepts indexed calls
+
+- **WHEN** a script type-checks `createImageData(w, h, bytes, { format: 'indexed8' })`, `setPalette(0, colors)`, `loadIndexedImage(path)`, and the per-draw `palette` options
+- **THEN** the gallery type document accepts those forms and rejects invalid palette/index types and indexed format on unsupported options
+
+### Requirement: Paletted draw options
+
+The per-draw `palette` option (integer `0..255`, default `0`) SHALL be part
+of `DrawQuadOptions`, `DrawSpritesOptions`, `DrawBillboardOptions`, and the
+particle-system creation options accepted by `createParticleSystem` and
+`ParticleSystem.set`. Indexed textures select that palette table row; RGBA8
+textures ignore it. The reference and type document SHALL document the
+option, its default, and its validation.
+
+#### Scenario: Palette option is documented on every draw path
+
+- **WHEN** the reference entries for `drawQuad`, `drawSprites`, `drawBillboard`, `createParticleSystem`, and `ParticleSystem.set` are read
+- **THEN** each documents the `palette` option with integer `0..255` validation, default `0`, and its effect on indexed textures versus RGBA8 textures
+
+#### Scenario: Invalid palette option is rejected on both runtimes
+
+- **WHEN** a script passes a non-integer or out-of-range `palette` value to any documented draw path on desktop and web
+- **THEN** both runtimes throw the same `TypeError` or `RangeError` and record or configure nothing
+
+### Requirement: Palette state model
+
+The API guidelines SHALL document the palette table as persistent plain state
+(like clear color, cameras, and lights), reset on game swap/reset, not as
+frame-local render state, and the palette index as a per-draw override rather
+than a frame default. Palette mutations apply at playback time to every draw
+played after the call. Palette lookup SHALL remain an engine-owned canned
+shader path with no script-visible shader or palette resource.
+
+#### Scenario: Guidelines document palette persistence
+
+- **WHEN** `docs/js-api.md` is read after this change
+- **THEN** it states the palette table persists until game swap/reset, `setPalette` is not a frame-local default, and `palette` is a per-draw option with default `0`
+
+#### Scenario: Game swap resets the palette table
+
+- **WHEN** a script sets a non-default palette, the game root is swapped, and the new script draws an indexed texture without setting a palette
+- **THEN** palette row 0 renders the default grayscale ramp and no previous game's palette state leaks into the new game
