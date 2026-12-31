@@ -15,7 +15,7 @@
 - [x] 3.1 Keep the `web-gallery` spec delta in sync with the implementation and run `npx openspec validate "add-palette-showcase" --type change --strict`; verify it passes.
 - [x] 3.2 Add `smoke_showcase_palette` to `tests/CMakeLists.txt` and an explicit **Palette Animation** click to `tools/run_gallery_smoke.mjs`; verify the native smoke passes locally or on the verification server and the gallery smoke reports the sample runs with no console/page errors.
 - [x] 3.3 Run local checks: `python3 gallery/scripts/gen-palette-assets.py --check`, `npm --prefix gallery run check`, and the relevant native ctest/smoke; verify no API docs drift (`docs/api/` and `docs/js-api.md` remain untouched because the API is unchanged).
-- [ ] 3.4 Commit and push the branch, run `python3 tools/verify_remote.py all feat/palette-showcase` per `AGENTS.md`, fix any failures, then dispatch the four-target GitHub Actions gate (`gh workflow run ci.yml --ref feat/palette-showcase`) and confirm all jobs pass.
+- [x] 3.4 Commit and push the branch, run `python3 tools/verify_remote.py all feat/palette-showcase` per `AGENTS.md`, fix any failures, then dispatch the four-target GitHub Actions gate (`gh workflow run ci.yml --ref feat/palette-showcase`) and confirm all jobs pass.
 
 ## Workflow follow-up
 
