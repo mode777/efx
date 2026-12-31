@@ -7,14 +7,14 @@ replacing the snapshot and editing the table below.
 | Path | Project | Pinned version | Source |
 |---|---|---|---|
 | `sokol/` | floooh/sokol | master @ `2e75443dbd4940b5aa8d76a8e479f8e4b270b9a3` | https://github.com/floooh/sokol (only `sokol_app.h`, `sokol_gfx.h`, `sokol_glue.h`, `sokol_audio.h`; Zlib) |
-| `quickjs-ng/` | quickjs-ng/quickjs | v0.17.0 (QJS 0.17.0) | https://github.com/quickjs-ng/quickjs, release tarball `v0.17.0.tar.gz` |
-| `stb/` | nothings/stb | master @ `2c980bb59875b0d32144a71867fbdebb2f77cd20` (`stb_image` v2.30, `stb_image_write` v1.16) | https://github.com/nothings/stb (only `stb_image.h`, `stb_image_write.h`) |
-| `stb/` | nothings/stb | master @ `2c980bb59875b0d32144a71867fbdebb2f77cd20` (`stb_truetype` v1.26, `stb_rect_pack` v1.01) | https://github.com/nothings/stb (only `stb_truetype.h`, `stb_rect_pack.h`) |
+| `quickjs-ng/` | quickjs-ng/quickjs | v0.19.0 (QJS 0.19.0) | https://github.com/quickjs-ng/quickjs, release tarball `v0.19.0.tar.gz` |
+| `stb/` | nothings/stb | master @ `21866938dc8288aec83f31bb02e655a0d3847cd7` (`stb_image` v2.34, `stb_image_write` v1.19) | https://github.com/nothings/stb (only `stb_image.h`, `stb_image_write.h`) |
+| `stb/` | nothings/stb | master @ `21866938dc8288aec83f31bb02e655a0d3847cd7` (`stb_truetype` v1.28, `stb_rect_pack` v1.02) | https://github.com/nothings/stb (only `stb_truetype.h`, `stb_rect_pack.h`) |
 | `miniz/` | richgel999/miniz | 3.1.2 @ `77d0dce8627735138c51770d1799a1ef48f2117d` | https://github.com/richgel999/miniz (`miniz-3.1.2.zip` release amalgamation: `miniz.c`, `miniz.h`, `LICENSE`) |
 | `glm/` | g-truc/glm | 1.0.3 @ `8d1fd52e5ab5590e2c81768ace50c72bae28f2ed` | https://github.com/g-truc/glm (core headers + `detail/` + `simd/` + `ext/` + `gtc/`; excludes `gtx/`, the C++20 module `glm.cppm`, `CMakeLists.txt`, umbrella `ext.hpp`) |
 | `cgltf/` | jkuhlmann/cgltf | v1.15 @ `360db1a95480fe102ae9c69b27c5d101167ff5ba` | https://github.com/jkuhlmann/cgltf (`cgltf.h` single header; MIT, in-header notice) |
 | `minigamepad/` | ColleagueRiley/minigamepad | main @ `a7f8fde128a3732053dd17ce9ced440ed9926125` (2026-06-13) | https://github.com/ColleagueRiley/minigamepad (`minigamepad.h` + `LICENSE`; Zlib, in-header notice mislabels it "libpng license") |
-| `dr_libs/` | mackron/dr_libs | master @ `dfe8377631000664666519fdb83da193fd8037f4` (2026-08-31) | https://github.com/mackron/dr_libs (`dr_wav.h`, `dr_mp3.h` + `LICENSE`; choice of public domain (Unlicense) **or** MIT-0) |
+| `dr_libs/` | mackron/dr_libs | master @ `113db5ac2a9c63eaef3da104b42356fba636ff66` (2026-12-31) | https://github.com/mackron/dr_libs (`dr_wav.h`, `dr_mp3.h` + `LICENSE`; choice of public domain (Unlicense) **or** MIT-0) |
 | `fastnoise-lite/` | Auburn/FastNoiseLite | master @ `785f37a9ad76e283586a379675085f2063ae03f7` (2026-10-11) | https://github.com/Auburn/FastNoiseLite (only `C/FastNoiseLite.h`, the official C99 port, + `LICENSE`; MIT) |
 | `pl_mpeg/` | phoboslab/pl_mpeg | master @ `c871f2be022ece7ef4f64230b4fb8e1fb9eb6023` (2026-10-16) | https://github.com/phoboslab/pl_mpeg (`pl_mpeg.h` single header; MIT via SPDX header notice only — no separate LICENSE file upstream) |
 | — (tool, not vendored) | floooh/sokol-tools-bin | master @ `11d0cf678105d614d675e6d9bd2aaf3eeff12f8c` (2026-08-29) | https://github.com/floooh/sokol-tools-bin (`bin/linux/sokol-shdc`) — generation-time tool for `shaders/quad.h`; never linked into the player |
